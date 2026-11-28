@@ -750,6 +750,13 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             run: go(libraryHref('everything')),
         },
         {
+            id: `go:${PATHS.catchup}`,
+            group: GO_TO,
+            label: 'From the past week',
+            keywords: ['catchup', 'week', 'rare'],
+            run: go(PATHS.catchup),
+        },
+        {
             id: 'go:day',
             group: GO_TO,
             label: 'Day…',

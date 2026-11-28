@@ -5,7 +5,7 @@ import { useLocation } from 'wouter';
 import { useShortcuts } from '@/hooks/use-shortcuts';
 import { api } from '@/lib/api';
 import { parseDigestDate } from '@/lib/digest-dates';
-import { entryHref, entryListPath, sourceOrigin } from '@/lib/paths';
+import { entryHref, entryListPath, PATHS, sourceOrigin } from '@/lib/paths';
 import { showShortcutNotice } from '@/lib/shortcuts';
 
 type ListedEntry = { entrySlug: string };
@@ -21,7 +21,13 @@ function neighbour(slugs: string[], slug: string, offset: number): string | unde
 }
 
 function edgeNotice(from: string | null, offset: number): string {
-    const place = sourceOrigin(from) ? ' from this source' : parseDigestDate(from) ? ' in this digest' : '';
+    const place = sourceOrigin(from)
+        ? ' from this source'
+        : from === PATHS.catchup
+          ? ' from the past week'
+          : parseDigestDate(from)
+            ? ' in this digest'
+            : '';
     return `No ${offset > 0 ? 'next' : 'previous'} post${place}`;
 }
 

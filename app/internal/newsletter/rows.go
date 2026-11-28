@@ -3,6 +3,7 @@ package newsletter
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"morgenblau/internal/database/db"
 )
@@ -126,4 +127,20 @@ func parseTags(value string) []string {
 		return nil
 	}
 	return tags
+}
+
+func catchupMessageFromRow(row db.ListNewsletterCatchupCandidatesRow) (CatchupMessage, error) {
+	message, err := messageFromFields(messageFields{id: row.ID, entrySlug: row.EntrySlug, sourceID: row.SourceID, sourceTitle: row.SourceTitle, sourcePrimary: row.SourcePrimary, title: row.Title, senderName: row.SenderName, senderAddress: row.SenderAddress, sentAt: row.SentAt, receivedAt: row.ReceivedAt, bodyHTMLBlocked: row.BodyHtmlBlocked, bodyHTMLRemote: row.BodyHtmlRemote, bodyText: row.BodyText, hasBlockedRemoteImages: row.HasBlockedRemoteImages, remoteImagesAllowed: row.RemoteImagesAllowed, saveID: row.SaveID, savedAt: row.SavedAt, saveTags: row.SaveTags})
+	if err != nil {
+		return CatchupMessage{}, err
+	}
+	var previous *time.Time
+	if row.PreviousReceivedAt != "" {
+		parsed, err := parseTime(row.PreviousReceivedAt)
+		if err != nil {
+			return CatchupMessage{}, err
+		}
+		previous = &parsed
+	}
+	return CatchupMessage{Message: message, PreviousReceivedAt: previous, RecentCount: row.RecentMessageCount, Opened: row.Opened}, nil
 }

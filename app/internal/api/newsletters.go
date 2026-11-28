@@ -303,6 +303,25 @@ func NewsletterRemoteImagesHandler(service newsletterMessageService) http.Handle
 	})
 }
 
+type newsletterOpener interface {
+	MarkOpened(ctx context.Context, did, messageID string) error
+}
+
+func NewsletterOpenHandler(service newsletterOpener) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		privateResponse(w)
+		sess, ok := requireSession(w, r)
+		if !ok {
+			return
+		}
+		if err := service.MarkOpened(r.Context(), sess.Data.AccountDID.String(), r.PathValue("id")); err != nil {
+			writeNewsletterError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
 func NewsletterMoveHandler(service newsletterMessageService) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		privateResponse(w)

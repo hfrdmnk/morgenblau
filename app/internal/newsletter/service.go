@@ -449,6 +449,44 @@ func (s *Service) ListDigestMessages(ctx context.Context, did string, start, end
 	return items, nil
 }
 
+func (s *Service) ListCatchupMessages(ctx context.Context, did string, start, end, frequencyStart time.Time) ([]CatchupMessage, error) {
+	if !start.Before(end) || !frequencyStart.Before(end) {
+		return nil, ErrInvalid
+	}
+	rows, err := s.read.ListNewsletterCatchupCandidates(ctx, db.ListNewsletterCatchupCandidatesParams{
+		Did: did, Since: formatTime(start), Until: formatTime(end), FrequencySince: formatTime(frequencyStart),
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]CatchupMessage, 0, len(rows))
+	for _, row := range rows {
+		item, err := catchupMessageFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+func (s *Service) MarkOpened(ctx context.Context, did, messageID string) error {
+	opened := formatTime(s.now())
+	var affected int64
+	err := database.WithTx(ctx, s.writer, func(q *db.Queries) error {
+		var err error
+		affected, err = q.MarkNewsletterMessageOpened(ctx, db.MarkNewsletterMessageOpenedParams{Did: did, ID: messageID, OpenedAt: opened})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Service) GetInlineAsset(ctx context.Context, did, token string) (InlineAsset, error) {
 	row, err := s.read.GetNewsletterInlineAsset(ctx, db.GetNewsletterInlineAssetParams{Did: did, Token: token})
 	if err != nil {

@@ -32,7 +32,7 @@ The sync engine and reconciliation guards live in [`internal/sync/`](internal/sy
 
 ## 3. Newsletter data stays private to its reader
 
-Newsletter addresses, messages, and saves are server-owned and scoped by DID in both service operations and relational constraints. They never enter the PDS or shared feed cache. A newsletter save stays private even when the message has a public web URL. Remote newsletter images remain blocked until the reader enables them for that message.
+Newsletter addresses, messages, and saves are server-owned and scoped by DID in both service operations and relational constraints. They never enter the PDS or shared feed cache. A newsletter save stays private even when the message has a public web URL. Remote newsletter images remain blocked until the reader enables them for that message. Newsletter opens share `entry_opens` with feed opens: it holds no content, only the owner DID, kind, slug and time, so it is the one table newsletter queries may join outside `newsletter_`.
 
 The schema and owner-scoped queries live in [`internal/database/`](internal/database/); private behavior lives in [`internal/newsletter/`](internal/newsletter/) and the newsletter API. See [SPEC.md](../SPEC.md#private-newsletter-data).
 
@@ -40,6 +40,7 @@ The schema and owner-scoped queries live in [`internal/database/`](internal/data
 
 - Relational owner scoping: `TestEveryNewsletterTableIsOwnerScopedBySchema` in [`newsletter_schema_test.go`](internal/database/newsletter_schema_test.go) and the cross-owner inserts in `TestNewsletterMigrationsFreshUpDown`.
 - DID filters in every query: `TestNewsletterQueriesAreScopedByOwnerDID` and `TestNewsletterTablesAreQueriedOnlyThroughSQLFiles` in [`newsletter_queries_test.go`](internal/database/newsletter_queries_test.go). An unscoped query needs an entry with its reason in `unscopedNewsletterQueries`.
+- Opens stay with their owner: `TestReadingIndexQueriesAreScopedByOwnerDID` binds every `entry_opens` reference to the caller DID, and `TestStopRetainsSavedIssueAndUnsaveDeletesIt` checks a deleted message takes its open with it.
 - Kept out of the PDS and shared tables: `TestNewsletterTablesStayInNewsletterQueries` for SQL, `TestNewsletterPackageCannotReachPDSOrFeedCache` and `TestOnlyAPIAndServerImportNewsletter` in [`boundary_test.go`](internal/newsletter/boundary_test.go), and `TestNewsletterDeclarationsNeverReachPDSOrSharedTableWrites` in [`newsletter_boundary_test.go`](internal/api/newsletter_boundary_test.go).
 - Private saves: `TestNewsletterSaveStaysPrivateWhenMessageHasPublicWebURL` in [`newsletter_integration_test.go`](internal/api/newsletter_integration_test.go) and `TestNewsletterSaveRouteWritesOnlyPrivateStorage` in [`newsletter_routes_test.go`](internal/server/newsletter_routes_test.go).
 - Remote images: `TestBlockedNewsletterBodyFetchesNothingRemote` in [`mime_test.go`](internal/newsletter/mime_test.go), `TestNewsletterSMTPToAuthenticatedEntryFlow`, `TestRemoteImagePermissionIsRememberedPerMessage`, and [`newsletter-images.test.tsx`](frontend/src/components/newsletter-images.test.tsx).

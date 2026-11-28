@@ -93,6 +93,7 @@ type Querier interface {
 	IsWebSourceFollowedByOthers(ctx context.Context, arg IsWebSourceFollowedByOthersParams) (bool, error)
 	// A session row is rewritten on sign-in and token refresh, so its newest updated_at approximates last use.
 	ListAccountsLastActive(ctx context.Context) ([]ListAccountsLastActiveRow, error)
+	ListCatchupCandidatesForUser(ctx context.Context, arg ListCatchupCandidatesForUserParams) ([]ListCatchupCandidatesForUserRow, error)
 	ListDigestForUser(ctx context.Context, arg ListDigestForUserParams) ([]ListDigestForUserRow, error)
 	// A web source counts as followed while a reader subscribes to either of its feed URLs or an outside feed reader fetched it lately.
 	// A setup the site refused has nothing to poll; an unsure one is polled, since the reader chose it from its preview.
@@ -105,6 +106,7 @@ type Querier interface {
 	ListFeedURLsForUser(ctx context.Context, did string) ([]string, error)
 	// A feed nobody follows only feeds a cache nobody reads; the sweep's orphaned_at lags by up to a sweep, so it is not the test.
 	ListFollowedFeedURLs(ctx context.Context) ([]string, error)
+	ListNewsletterCatchupCandidates(ctx context.Context, arg ListNewsletterCatchupCandidatesParams) ([]ListNewsletterCatchupCandidatesRow, error)
 	ListNewsletterMessagesForDigest(ctx context.Context, arg ListNewsletterMessagesForDigestParams) ([]ListNewsletterMessagesForDigestRow, error)
 	ListNewsletterMessagesForSource(ctx context.Context, arg ListNewsletterMessagesForSourceParams) ([]ListNewsletterMessagesForSourceRow, error)
 	ListNewsletterSaveTags(ctx context.Context, did string) ([]string, error)
@@ -139,6 +141,8 @@ type Querier interface {
 	ListWebSourceKnownItems(ctx context.Context, sourceID string) ([]ListWebSourceKnownItemsRow, error)
 	ListWebSourcePolls(ctx context.Context, arg ListWebSourcePollsParams) ([]WebSourcePoll, error)
 	ListWebSourcesCreatedSince(ctx context.Context, arg ListWebSourcesCreatedSinceParams) ([]string, error)
+	MarkFeedEntryOpened(ctx context.Context, arg MarkFeedEntryOpenedParams) (int64, error)
+	MarkNewsletterMessageOpened(ctx context.Context, arg MarkNewsletterMessageOpenedParams) (int64, error)
 	MarkNewsletterReceiptFailed(ctx context.Context, arg MarkNewsletterReceiptFailedParams) error
 	// Saved issues still reference a deleted source, so it stays as a hidden stopped row until they are gone; freeing its key lets the sender's next mail start a new source.
 	MarkNewsletterSourceDeleted(ctx context.Context, arg MarkNewsletterSourceDeletedParams) (int64, error)

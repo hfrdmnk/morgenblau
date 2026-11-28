@@ -52,6 +52,23 @@ func TestUndatedEntriesStayOutOfTheDigestAndSourceStats(t *testing.T) {
 		t.Errorf("digest has %d entries, want the 2 dated ones", len(digest))
 	}
 
+	catchup, err := q.ListCatchupCandidatesForUser(ctx, db.ListCatchupCandidatesForUserParams{
+		Did: did, Since: "0000-01-01T00:00:00Z", Until: "9999-01-01T00:00:00Z", FrequencySince: "0000-01-01T00:00:00Z",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := map[string]string{}
+	for _, row := range catchup {
+		previous[row.Url] = row.PreviousPublishedAt
+		if row.RecentPostCount != 2 {
+			t.Errorf("catchup counts %d recent posts for %s, want the 2 dated ones", row.RecentPostCount, row.Url)
+		}
+	}
+	if len(catchup) != 2 || previous["https://news.example.com/later"] != "2026-10-01T08:00:00Z" || previous["https://news.example.com/dated"] != "" {
+		t.Errorf("catchup previous posts = %v, want later after dated and nothing before dated", previous)
+	}
+
 	rows, err := q.ListUserSourcesWithStats(ctx, db.ListUserSourcesWithStatsParams{Did: did, Now: now})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("list: %v, %v", rows, err)

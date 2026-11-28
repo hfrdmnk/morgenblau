@@ -194,6 +194,37 @@ WHERE m.did = ?1 AND m.received_at >= ?2 AND m.received_at < ?3
   AND s.status = 'active'
 ORDER BY m.received_at DESC, m.id DESC;
 
+-- name: ListNewsletterCatchupCandidates :many
+SELECT m.id, m.entry_slug, m.source_id, m.title, m.sender_name, m.sender_address, m.sent_at, m.received_at,
+       m.body_html_blocked, m.body_html_remote, m.body_text, m.has_blocked_remote_images, m.remote_images_allowed,
+       EXISTS (
+           SELECT 1 FROM entry_opens o
+           WHERE o.did = m.did AND o.kind = 'newsletter' AND o.entry_slug = m.entry_slug AND o.opened_at < sqlc.arg(until)
+       ) AS opened,
+       s.title AS source_title, s.is_primary AS source_primary,
+       sv.id AS save_id, sv.created_at AS saved_at, sv.tags AS save_tags,
+       CAST(COALESCE((
+           SELECT MAX(p.received_at) FROM newsletter_messages p
+           WHERE p.did = m.did AND p.source_id = m.source_id AND p.received_at < m.received_at
+       ), '') AS TEXT) AS previous_received_at,
+       (
+           SELECT COUNT(*) FROM newsletter_messages c
+           WHERE c.did = m.did AND c.source_id = m.source_id AND c.received_at >= sqlc.arg(frequency_since) AND c.received_at < sqlc.arg(until)
+       ) AS recent_message_count
+FROM newsletter_messages m
+JOIN newsletter_sources s ON s.id = m.source_id AND s.did = m.did
+LEFT JOIN newsletter_saves sv ON sv.message_id = m.id AND sv.did = m.did
+WHERE m.did = sqlc.arg(did) AND m.received_at >= sqlc.arg(since) AND m.received_at < sqlc.arg(until)
+  AND s.status = 'active'
+ORDER BY m.received_at DESC, m.id DESC;
+
+-- name: MarkNewsletterMessageOpened :execrows
+INSERT INTO entry_opens (did, kind, entry_slug, opened_at)
+SELECT m.did, 'newsletter', m.entry_slug, ?3
+FROM newsletter_messages m
+WHERE m.did = ?1 AND m.id = ?2
+ON CONFLICT (did, kind, entry_slug) DO UPDATE SET opened_at = entry_opens.opened_at;
+
 -- name: AllowNewsletterRemoteImages :exec
 UPDATE newsletter_messages SET remote_images_allowed = 1, updated_at = ?3
 WHERE did = ?1 AND id = ?2;

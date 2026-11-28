@@ -18,6 +18,7 @@ import { Text } from '@/design/text';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useCommands } from '@/hooks/use-commands';
 import { useEntrySave, useSaveState } from '@/hooks/use-entry-save';
+import { useEntryOpen } from '@/hooks/use-entry-open';
 import { useEntrySteps } from '@/hooks/use-entry-steps';
 import { useOnline } from '@/hooks/use-online';
 import { useReaderFont } from '@/hooks/use-reader-font';
@@ -224,6 +225,7 @@ function Reader({
 }) {
     const [entry, setEntry] = useState(initialEntry);
     const save = useEntrySave(initialEntry);
+    useEntryOpen(initialEntry, live);
     return (
         <Frame aria-labelledby="entry-title" as="article">
             <ReaderHeader entry={entry} />

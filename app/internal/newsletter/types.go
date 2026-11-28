@@ -77,6 +77,13 @@ type Message struct {
 	SaveTags               []string
 }
 
+type CatchupMessage struct {
+	Message
+	PreviousReceivedAt *time.Time
+	RecentCount        int64
+	Opened             bool
+}
+
 type MoveTarget struct {
 	SourceID       string
 	NewSourceTitle string

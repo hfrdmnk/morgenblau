@@ -178,6 +178,11 @@ func TestStopRetainsSavedIssueAndUnsaveDeletesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, id := range []string{"saved", "unsaved"} {
+		if err := service.MarkOpened(ctx, "did:plc:alice", id); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	stopped, err := service.StopSource(ctx, "did:plc:alice", sourceID)
 	if err != nil {
@@ -192,11 +197,17 @@ func TestStopRetainsSavedIssueAndUnsaveDeletesIt(t *testing.T) {
 	if got := countRows(t, reader, "newsletter_messages"); got != 1 {
 		t.Fatalf("message count after stop = %d, want 1", got)
 	}
+	if got := countRows(t, reader, "entry_opens"); got != 1 {
+		t.Fatalf("open count after stop = %d, want only the saved issue's", got)
+	}
 	if err := service.DeleteSave(ctx, "did:plc:alice", save.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := countRows(t, reader, "newsletter_messages"); got != 0 {
 		t.Fatalf("message count after unsave = %d, want 0", got)
+	}
+	if got := countRows(t, reader, "entry_opens"); got != 0 {
+		t.Fatalf("open count after unsave = %d, want 0", got)
 	}
 }
 
@@ -372,6 +383,53 @@ func TestListDigestMessagesRequiresDateBounds(t *testing.T) {
 	service, _, _ := newTestService(t)
 	if _, err := service.ListDigestMessages(context.Background(), "did:plc:alice", time.Time{}, time.Time{}); err != ErrInvalid {
 		t.Fatalf("ListDigestMessages without bounds error = %v, want ErrInvalid", err)
+	}
+}
+
+func TestCatchupMessagesCarryTheirSourcesRhythmAndTheOwnersOpens(t *testing.T) {
+	service, _, writer := newTestService(t)
+	ctx := context.Background()
+	start := testNow.Add(-7 * 24 * time.Hour)
+	sourceID := seedSource(t, writer, "did:plc:alice", "source-a", SourceActive)
+	seedMessageAt(t, writer, "did:plc:alice", sourceID, "old", "catchup-old", testNow.Add(-40*24*time.Hour))
+	seedMessageAt(t, writer, "did:plc:alice", sourceID, "recent", "catchup-recent", testNow.Add(-2*24*time.Hour))
+	seedMessageAt(t, writer, "did:plc:alice", sourceID, "latest", "catchup-latest", testNow.Add(-time.Hour))
+	bobSource := seedSource(t, writer, "did:plc:bob", "source-b", SourceActive)
+	seedMessageAt(t, writer, "did:plc:bob", bobSource, "bob", "catchup-bob", testNow.Add(-time.Hour))
+
+	if err := service.MarkOpened(ctx, "did:plc:alice", "recent"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.MarkOpened(ctx, "did:plc:alice", "bob"); err != ErrNotFound {
+		t.Fatalf("opening another owner's message error = %v, want ErrNotFound", err)
+	}
+
+	sameDay, err := service.ListCatchupMessages(ctx, "did:plc:alice", start, testNow, testNow.Add(-30*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sameDay) != 2 || sameDay[1].Opened {
+		t.Fatalf("catchup ending at the open = %+v, want the open not to count yet", sameDay)
+	}
+	items, err := service.ListCatchupMessages(ctx, "did:plc:alice", start, testNow.Add(time.Second), testNow.Add(-30*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].ID != "latest" || items[1].ID != "recent" {
+		t.Fatalf("catchup items = %+v", items)
+	}
+	latest, recent := items[0], items[1]
+	if latest.Opened || !recent.Opened {
+		t.Errorf("opened = latest %v, recent %v; want only recent", latest.Opened, recent.Opened)
+	}
+	if latest.PreviousReceivedAt == nil || !latest.PreviousReceivedAt.Equal(recent.ReceivedAt) {
+		t.Errorf("latest previous = %v, want the recent issue", latest.PreviousReceivedAt)
+	}
+	if recent.PreviousReceivedAt == nil || !recent.PreviousReceivedAt.Equal(testNow.Add(-40*24*time.Hour)) {
+		t.Errorf("recent previous = %v, want the old issue outside the window", recent.PreviousReceivedAt)
+	}
+	if latest.RecentCount != 2 {
+		t.Errorf("recent count = %d, want the 2 issues since the frequency bound", latest.RecentCount)
 	}
 }
 

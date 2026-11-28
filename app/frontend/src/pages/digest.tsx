@@ -4,7 +4,7 @@ import { useLocation } from 'wouter';
 import { useSearch } from 'wouter/use-browser-location';
 
 import { AddSourceDialog } from '@/components/add-source-dialog';
-import { ChevronDownIcon } from '@/components/icons';
+import { ArrowRightIcon, ChevronDownIcon } from '@/components/icons';
 import { ItemList, ListError, ListItem } from '@/components/item-list';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/status-state';
@@ -23,7 +23,7 @@ import { useSources, type FeedSource } from '@/hooks/use-sources';
 import { subscriptionChanges } from '@/lib/add-source';
 import { ACTIONS } from '@/lib/commands';
 import { addCalendarDays, selectedDigestDate, startOfToday, toDateKey } from '@/lib/digest-dates';
-import { digestHref, entryHref, readerSourceHref } from '@/lib/paths';
+import { digestHref, entryHref, PATHS, readerSourceHref } from '@/lib/paths';
 import { entryExcerpt } from '@/lib/reader';
 import { showShortcutNotice } from '@/lib/shortcuts';
 
@@ -43,6 +43,12 @@ export function Digest() {
                 {dayName.format(selectedDate)}
             </Text>
             <DigestContent date={selectedKey} state={digest} />
+            {selectedKey === toDateKey(today) && digest.status === 'loaded' ? (
+                <Link href={PATHS.catchup} variant="back">
+                    <Text as="span">From the past week</Text>
+                    <ArrowRightIcon size="md" />
+                </Link>
+            ) : null}
         </Frame>
     );
 }

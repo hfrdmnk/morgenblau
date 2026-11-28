@@ -327,3 +327,19 @@ test('adding a first source never flashes the quiet-day copy before the digest r
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
 });
+
+test('only today links to the past week', async () => {
+    const today = await renderDigest([feedEntry('today', 'Today post', false)]);
+    const link = [...today.querySelectorAll('a')].find((a) => a.textContent === 'From the past week');
+    expect(link?.getAttribute('href')).toBe('/catchup');
+
+    act(() => cleanup());
+    window.history.replaceState(null, '', '/?date=2026-10-01');
+    try {
+        const pastDay = await renderDigest([feedEntry('old', 'Old post', false)]);
+        expect(pastDay.textContent).not.toContain('From the past week');
+    } finally {
+        act(() => cleanup());
+        window.history.replaceState(null, '', '/');
+    }
+});

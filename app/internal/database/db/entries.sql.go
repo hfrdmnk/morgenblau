@@ -49,6 +49,112 @@ func (q *Queries) GetFeedEntryBySlug(ctx context.Context, entrySlug string) (Fee
 	return i, err
 }
 
+const listCatchupCandidatesForUser = `-- name: ListCatchupCandidatesForUser :many
+SELECT
+    e.id, e.feed_url, e.entry_slug, e.url, e.title, e.content_html, e.content_type,
+    e.published_at, e.metadata,
+    us.rkey AS subscription_rkey,
+    us.is_primary,
+    us.title AS feed_title,
+    f.title AS catalog_title,
+    f.site_url AS feed_site_url,
+    f.icon_url AS feed_icon_url,
+    CAST(COALESCE((
+        SELECT MAX(p.published_at) FROM feed_entries p
+        WHERE p.feed_url = e.feed_url AND p.published_at < e.published_at
+    ), '') AS TEXT) AS previous_published_at,
+    (
+        SELECT COUNT(*) FROM feed_entries c
+        WHERE c.feed_url = e.feed_url AND c.published_at >= ?1 AND c.published_at < ?2
+    ) AS recent_post_count,
+    EXISTS (
+        SELECT 1 FROM entry_opens o
+        WHERE o.did = us.did AND o.kind = 'feed' AND o.entry_slug = e.entry_slug AND o.opened_at < ?2
+    ) AS opened
+FROM feed_entries e
+JOIN feeds f ON f.feed_url = e.feed_url
+JOIN user_subscriptions us ON us.feed_url = e.feed_url
+WHERE us.did = ?3
+  AND e.published_at >= ?4
+  AND e.published_at < ?2
+ORDER BY e.published_at DESC, e.id DESC
+`
+
+type ListCatchupCandidatesForUserParams struct {
+	FrequencySince string `json:"frequency_since"`
+	Until          string `json:"until"`
+	Did            string `json:"did"`
+	Since          string `json:"since"`
+}
+
+type ListCatchupCandidatesForUserRow struct {
+	ID                  int64   `json:"id"`
+	FeedUrl             string  `json:"feed_url"`
+	EntrySlug           string  `json:"entry_slug"`
+	Url                 string  `json:"url"`
+	Title               *string `json:"title"`
+	ContentHtml         *string `json:"content_html"`
+	ContentType         string  `json:"content_type"`
+	PublishedAt         string  `json:"published_at"`
+	Metadata            *string `json:"metadata"`
+	SubscriptionRkey    string  `json:"subscription_rkey"`
+	IsPrimary           int64   `json:"is_primary"`
+	FeedTitle           *string `json:"feed_title"`
+	CatalogTitle        *string `json:"catalog_title"`
+	FeedSiteUrl         *string `json:"feed_site_url"`
+	FeedIconUrl         *string `json:"feed_icon_url"`
+	PreviousPublishedAt string  `json:"previous_published_at"`
+	RecentPostCount     int64   `json:"recent_post_count"`
+	Opened              bool    `json:"opened"`
+}
+
+func (q *Queries) ListCatchupCandidatesForUser(ctx context.Context, arg ListCatchupCandidatesForUserParams) ([]ListCatchupCandidatesForUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCatchupCandidatesForUser,
+		arg.FrequencySince,
+		arg.Until,
+		arg.Did,
+		arg.Since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCatchupCandidatesForUserRow
+	for rows.Next() {
+		var i ListCatchupCandidatesForUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FeedUrl,
+			&i.EntrySlug,
+			&i.Url,
+			&i.Title,
+			&i.ContentHtml,
+			&i.ContentType,
+			&i.PublishedAt,
+			&i.Metadata,
+			&i.SubscriptionRkey,
+			&i.IsPrimary,
+			&i.FeedTitle,
+			&i.CatalogTitle,
+			&i.FeedSiteUrl,
+			&i.FeedIconUrl,
+			&i.PreviousPublishedAt,
+			&i.RecentPostCount,
+			&i.Opened,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDigestForUser = `-- name: ListDigestForUser :many
 SELECT
     e.id, e.feed_url, e.guid, e.entry_slug, e.url, e.title, e.content_html, e.content_type,
@@ -251,6 +357,29 @@ func (q *Queries) ListFeedEntriesForDiff(ctx context.Context, feedUrl string) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const markFeedEntryOpened = `-- name: MarkFeedEntryOpened :execrows
+INSERT INTO entry_opens (did, kind, entry_slug, opened_at)
+SELECT us.did, 'feed', e.entry_slug, ?1
+FROM feed_entries e
+JOIN user_subscriptions us ON us.feed_url = e.feed_url AND us.did = ?2
+WHERE e.entry_slug = ?3
+ON CONFLICT (did, kind, entry_slug) DO UPDATE SET opened_at = entry_opens.opened_at
+`
+
+type MarkFeedEntryOpenedParams struct {
+	OpenedAt  string `json:"opened_at"`
+	Did       string `json:"did"`
+	EntrySlug string `json:"entry_slug"`
+}
+
+func (q *Queries) MarkFeedEntryOpened(ctx context.Context, arg MarkFeedEntryOpenedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markFeedEntryOpened, arg.OpenedAt, arg.Did, arg.EntrySlug)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateFeedEntryExtractedBody = `-- name: UpdateFeedEntryExtractedBody :exec

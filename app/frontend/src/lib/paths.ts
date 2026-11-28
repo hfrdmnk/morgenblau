@@ -4,6 +4,7 @@ import { librarySort, libraryView, type LibrarySave, type LibrarySort, type Libr
 export const PATHS = {
     login: '/login',
     digest: '/',
+    catchup: '/catchup',
     library: '/library',
     sources: '/sources',
     settings: '/settings',
@@ -23,7 +24,9 @@ export const APP_MODES = [
 ] as const;
 
 export function appMode(path: string) {
-    return APP_MODES.find(({ href }) => path === href || (href !== PATHS.digest && path.startsWith(`${href}/`)));
+    return APP_MODES.find(({ href }) =>
+        href === PATHS.digest ? path === href || path === PATHS.catchup : path === href || path.startsWith(`${href}/`),
+    );
 }
 
 export function isSettingsPath(path: string): boolean {
@@ -95,6 +98,7 @@ export function readerBack(from: string | null): { href: string; label: string }
     if (source) return { href: source, label: 'Back to source' };
     const library = libraryOrigin(from);
     if (library) return { href: library, label: 'Back to Library' };
+    if (from === PATHS.catchup) return { href: PATHS.catchup, label: 'Back to the past week' };
     const date = parseDigestDate(from);
     return { href: digestHref(date ? toDateKey(date) : undefined), label: 'Back to digest' };
 }
@@ -113,10 +117,15 @@ export function entryListPath(from: string | null, timezone: string): string | n
             ? `/api/newsletters/${newsletter[1]}/entries`
             : `/api/subscriptions/${source.slice(PATHS.sources.length + 1)}/entries`;
     }
+    if (from === PATHS.catchup) return catchupApiPath(timezone);
     if (!from || !parseDigestDate(from)) return null;
     return digestApiPath(from, timezone);
 }
 
 export function digestApiPath(date: string, timezone: string): string {
     return `/api/digest?${new URLSearchParams({ date, timezone })}`;
+}
+
+export function catchupApiPath(timezone: string): string {
+    return `/api/catchup?${new URLSearchParams({ timezone })}`;
 }

@@ -876,6 +876,112 @@ func (q *Queries) GetNextNewsletterReceipt(ctx context.Context, nextAttemptAt *s
 	return i, err
 }
 
+const listNewsletterCatchupCandidates = `-- name: ListNewsletterCatchupCandidates :many
+SELECT m.id, m.entry_slug, m.source_id, m.title, m.sender_name, m.sender_address, m.sent_at, m.received_at,
+       m.body_html_blocked, m.body_html_remote, m.body_text, m.has_blocked_remote_images, m.remote_images_allowed,
+       EXISTS (
+           SELECT 1 FROM entry_opens o
+           WHERE o.did = m.did AND o.kind = 'newsletter' AND o.entry_slug = m.entry_slug AND o.opened_at < ?1
+       ) AS opened,
+       s.title AS source_title, s.is_primary AS source_primary,
+       sv.id AS save_id, sv.created_at AS saved_at, sv.tags AS save_tags,
+       CAST(COALESCE((
+           SELECT MAX(p.received_at) FROM newsletter_messages p
+           WHERE p.did = m.did AND p.source_id = m.source_id AND p.received_at < m.received_at
+       ), '') AS TEXT) AS previous_received_at,
+       (
+           SELECT COUNT(*) FROM newsletter_messages c
+           WHERE c.did = m.did AND c.source_id = m.source_id AND c.received_at >= ?2 AND c.received_at < ?1
+       ) AS recent_message_count
+FROM newsletter_messages m
+JOIN newsletter_sources s ON s.id = m.source_id AND s.did = m.did
+LEFT JOIN newsletter_saves sv ON sv.message_id = m.id AND sv.did = m.did
+WHERE m.did = ?3 AND m.received_at >= ?4 AND m.received_at < ?1
+  AND s.status = 'active'
+ORDER BY m.received_at DESC, m.id DESC
+`
+
+type ListNewsletterCatchupCandidatesParams struct {
+	Until          string `json:"until"`
+	FrequencySince string `json:"frequency_since"`
+	Did            string `json:"did"`
+	Since          string `json:"since"`
+}
+
+type ListNewsletterCatchupCandidatesRow struct {
+	ID                     string  `json:"id"`
+	EntrySlug              string  `json:"entry_slug"`
+	SourceID               string  `json:"source_id"`
+	Title                  *string `json:"title"`
+	SenderName             *string `json:"sender_name"`
+	SenderAddress          string  `json:"sender_address"`
+	SentAt                 *string `json:"sent_at"`
+	ReceivedAt             string  `json:"received_at"`
+	BodyHtmlBlocked        *string `json:"body_html_blocked"`
+	BodyHtmlRemote         *string `json:"body_html_remote"`
+	BodyText               *string `json:"body_text"`
+	HasBlockedRemoteImages int64   `json:"has_blocked_remote_images"`
+	RemoteImagesAllowed    int64   `json:"remote_images_allowed"`
+	Opened                 bool    `json:"opened"`
+	SourceTitle            string  `json:"source_title"`
+	SourcePrimary          int64   `json:"source_primary"`
+	SaveID                 *string `json:"save_id"`
+	SavedAt                *string `json:"saved_at"`
+	SaveTags               *string `json:"save_tags"`
+	PreviousReceivedAt     string  `json:"previous_received_at"`
+	RecentMessageCount     int64   `json:"recent_message_count"`
+}
+
+func (q *Queries) ListNewsletterCatchupCandidates(ctx context.Context, arg ListNewsletterCatchupCandidatesParams) ([]ListNewsletterCatchupCandidatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNewsletterCatchupCandidates,
+		arg.Until,
+		arg.FrequencySince,
+		arg.Did,
+		arg.Since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNewsletterCatchupCandidatesRow
+	for rows.Next() {
+		var i ListNewsletterCatchupCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntrySlug,
+			&i.SourceID,
+			&i.Title,
+			&i.SenderName,
+			&i.SenderAddress,
+			&i.SentAt,
+			&i.ReceivedAt,
+			&i.BodyHtmlBlocked,
+			&i.BodyHtmlRemote,
+			&i.BodyText,
+			&i.HasBlockedRemoteImages,
+			&i.RemoteImagesAllowed,
+			&i.Opened,
+			&i.SourceTitle,
+			&i.SourcePrimary,
+			&i.SaveID,
+			&i.SavedAt,
+			&i.SaveTags,
+			&i.PreviousReceivedAt,
+			&i.RecentMessageCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNewsletterMessagesForDigest = `-- name: ListNewsletterMessagesForDigest :many
 SELECT m.id, m.did, m.source_id, m.entry_slug, m.dedupe_key, m.message_id, m.title, m.sender_name, m.sender_address, m.sent_at, m.received_at, m.body_html_blocked, m.body_html_remote, m.body_text, m.has_blocked_remote_images, m.remote_images_allowed, m.attachment_summary, m.storage_bytes, m.created_at, m.updated_at, s.title AS source_title, s.status AS source_status, s.is_primary AS source_primary,
        sv.id AS save_id, sv.created_at AS saved_at, sv.tags AS save_tags
@@ -1259,6 +1365,28 @@ func (q *Queries) ListNewsletterSources(ctx context.Context, arg ListNewsletterS
 		return nil, err
 	}
 	return items, nil
+}
+
+const markNewsletterMessageOpened = `-- name: MarkNewsletterMessageOpened :execrows
+INSERT INTO entry_opens (did, kind, entry_slug, opened_at)
+SELECT m.did, 'newsletter', m.entry_slug, ?3
+FROM newsletter_messages m
+WHERE m.did = ?1 AND m.id = ?2
+ON CONFLICT (did, kind, entry_slug) DO UPDATE SET opened_at = entry_opens.opened_at
+`
+
+type MarkNewsletterMessageOpenedParams struct {
+	Did      string `json:"did"`
+	ID       string `json:"id"`
+	OpenedAt string `json:"opened_at"`
+}
+
+func (q *Queries) MarkNewsletterMessageOpened(ctx context.Context, arg MarkNewsletterMessageOpenedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markNewsletterMessageOpened, arg.Did, arg.ID, arg.OpenedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const markNewsletterReceiptFailed = `-- name: MarkNewsletterReceiptFailed :exec

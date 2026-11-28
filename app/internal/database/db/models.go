@@ -4,6 +4,13 @@
 
 package db
 
+type EntryOpen struct {
+	Did       string `json:"did"`
+	Kind      string `json:"kind"`
+	EntrySlug string `json:"entry_slug"`
+	OpenedAt  string `json:"opened_at"`
+}
+
 type Feed struct {
 	FeedUrl             string  `json:"feed_url"`
 	Kind                string  `json:"kind"`

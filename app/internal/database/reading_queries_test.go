@@ -64,6 +64,7 @@ func TestReadingOwnerScopeProblems(t *testing.T) {
 		{"correlated other owner", "SELECT (SELECT COUNT(*) FROM user_saves s WHERE s.feed_url = us.feed_url) FROM user_subscriptions us WHERE us.did = ?", []string{"s.did is not bound to the owner DID"}},
 		{"insert without owner", "INSERT INTO user_saves (rkey, item_url) VALUES (?, ?)", []string{"insert does not set did"}},
 		{"insert with owner", "INSERT INTO user_saves (did, rkey, item_url) VALUES (?, ?, ?)", nil},
+		{"open of another reader", "SELECT EXISTS (SELECT 1 FROM entry_opens o WHERE o.entry_slug = e.entry_slug) FROM feed_entries e JOIN user_subscriptions us ON us.feed_url = e.feed_url WHERE us.did = ?", []string{"o.did is not bound to the owner DID"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := ownerScopeProblems(tc.sql, readingTableRefs(tc.sql))
@@ -77,7 +78,7 @@ func TestReadingOwnerScopeProblems(t *testing.T) {
 func readingTableRefs(sql string) []tableRef {
 	var owned []tableRef
 	for _, ref := range sqlTableRefs(sql) {
-		if ref.table == "user_subscriptions" || ref.table == "user_saves" {
+		if ref.table == "user_subscriptions" || ref.table == "user_saves" || ref.table == entryOpensTable {
 			owned = append(owned, ref)
 		}
 	}
