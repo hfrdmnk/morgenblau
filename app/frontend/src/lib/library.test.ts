@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
-import { groupSaves, librarySort, libraryView, matchesQuery, savedPhrase, type LibrarySave } from '@/lib/library';
+import {
+    completeTag,
+    groupSaves,
+    librarySort,
+    libraryView,
+    savedPhrase,
+    searchSaves,
+    tagSuggestions,
+    type LibrarySave,
+} from '@/lib/library';
 
 const save = (title: string, createdAt: string, source?: string): LibrarySave => ({
     rkey: `${title}-${createdAt}`,
@@ -78,6 +87,7 @@ describe('Library search', () => {
         source: { title: 'Example Travel Journal' },
     };
     const designed: LibrarySave = { ...zurich, rkey: 'd', title: 'Why design matters', tags: ['design'] };
+    const matchesQuery = (save: LibrarySave, query: string) => searchSaves([save], query).length === 1;
 
     test('every word must match, ignoring case and accents, in the title, source, host or tags', () => {
         expect(matchesQuery(zurich, 'GRÜßE AUS')).toBe(true);
@@ -94,5 +104,49 @@ describe('Library search', () => {
         expect(matchesQuery({ ...designed, tags: [] }, '#design')).toBe(false);
         expect(matchesQuery(zurich, '#TRAVEL zürich')).toBe(true);
         expect(matchesQuery(zurich, '#')).toBe(true);
+    });
+
+    test('#tag takes in the following words when together they name a tag in the Library', () => {
+        const advice = { ...zurich, rkey: 'a', title: 'Advice', tags: ['Life  advice'] };
+        const life = { ...zurich, rkey: 'l', title: 'Advice for life', tags: ['life'] };
+        expect(searchSaves([advice, life], '#life advice')).toEqual([advice]);
+        expect(searchSaves([advice, life], '#Life Advice journal')).toEqual([advice]);
+        expect(searchSaves([advice, life], 'advice #life')).toEqual([life]);
+        expect(searchSaves([advice, life], '#life')).toEqual([life]);
+        expect(searchSaves([life], '#life advice')).toEqual([life]);
+    });
+
+    test('a tag can hold a word that starts with #', () => {
+        const issue = { ...zurich, rkey: 'i', tags: ['Issue #5'] };
+        const split = { ...zurich, rkey: 's', tags: ['issue', '5'] };
+        expect(searchSaves([issue, split], '#issue #5')).toEqual([issue]);
+        expect(searchSaves([issue, split], '#5 #issue')).toEqual([split]);
+    });
+
+    test('a trailing #draft suggests tags by prefix, most used first, among saves the earlier words match', () => {
+        const saves = [zurich, designed, { ...designed, rkey: 'd2', tags: ['design', 'machine learning', 'Travel'] }];
+        expect(tagSuggestions(saves, '#')).toEqual(['design', 'travel', 'Design-notes', 'machine learning']);
+        expect(tagSuggestions(saves, 'why #DÉS')).toEqual(['design']);
+        expect(tagSuggestions(saves, 'zürich #')).toEqual(['Design-notes', 'travel']);
+        expect(tagSuggestions(saves, '#travel #')).toEqual(['design', 'Design-notes', 'machine learning']);
+        expect(tagSuggestions(saves, '#des ')).toEqual([]);
+        expect(tagSuggestions(saves, 'a#des')).toEqual([]);
+        expect(tagSuggestions(saves, 'design')).toEqual([]);
+        expect(tagSuggestions(saves, '#machine l')).toEqual(['machine learning']);
+        expect(tagSuggestions(saves, '#machine learning ')).toEqual([]);
+        expect(tagSuggestions(saves, '#machine learning #')).toEqual(['design', 'Travel']);
+    });
+
+    test('a tag typed in full is suggested before longer, more used tags it begins', () => {
+        const advice = { ...zurich, tags: ['life advice'] };
+        const saves = [advice, { ...advice, rkey: 'a2' }, { ...zurich, rkey: 'l', tags: ['Life'] }];
+        expect(tagSuggestions(saves, '#lif')).toEqual(['life advice', 'Life']);
+        expect(tagSuggestions(saves, '#LIFE')).toEqual(['Life', 'life advice']);
+    });
+
+    test('completing a tag replaces only the trailing #draft', () => {
+        expect(completeTag('zürich #des', 'design')).toBe('zürich #design ');
+        expect(completeTag('#', '$&')).toBe('#$& ');
+        expect(completeTag('why #machine l', 'Machine learning')).toBe('why #Machine learning ');
     });
 });

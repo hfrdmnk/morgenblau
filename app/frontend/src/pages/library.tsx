@@ -14,6 +14,7 @@ import {
     ContextMenuSeparator,
     ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { Autocomplete, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { PostList } from '@/components/ui/post-list';
@@ -29,15 +30,17 @@ import { useShortcuts } from '@/hooks/use-shortcuts';
 import { useSources } from '@/hooks/use-sources';
 import { ACTIONS, openInTab } from '@/lib/commands';
 import {
+    completeTag,
     groupSaves,
     librarySort,
     libraryView,
-    matchesQuery,
     RECENT_SIZE,
     saveKey,
+    searchSaves,
     savedLabel,
     saveSourceLabel,
     saveTitle,
+    tagSuggestions,
     type LibrarySave,
     type LibrarySort,
 } from '@/lib/library';
@@ -140,7 +143,7 @@ function Everything({
         return (
             <EmptyState description="Everything you save shows up here." symbol="shelf" title="Nothing saved yet." />
         );
-    const found = saves.filter((save) => matchesQuery(save, query));
+    const found = searchSaves(saves, query);
     const groups = groupSaves(found, sort);
     return (
         <Frame gap="4xl">
@@ -163,7 +166,14 @@ function Everything({
                     </Frame>
                 </Frame>
                 {open ? (
-                    <SearchField autoFocus={focus} inputRef={input} onChange={change} onClose={close} query={query} />
+                    <SearchField
+                        autoFocus={focus}
+                        inputRef={input}
+                        onChange={change}
+                        onClose={close}
+                        query={query}
+                        saves={saves}
+                    />
                 ) : null}
             </Frame>
             {found.length ? (
@@ -227,33 +237,58 @@ function useLibrarySearch(sort: LibrarySort, initialQuery: string) {
 }
 
 function SearchField({
+    saves,
     query,
     autoFocus,
     inputRef,
     onChange,
     onClose,
 }: {
+    saves: LibrarySave[];
     query: string;
     autoFocus: boolean;
     inputRef: RefObject<HTMLInputElement | null>;
     onChange: (query: string) => void;
     onClose: () => void;
 }) {
+    const [open, setOpen] = useState(false);
+    const tags = tagSuggestions(saves, query);
+    const shown = open && tags.length > 0;
     return (
-        <Input
-            aria-label="Search your Library"
-            autoFocus={autoFocus}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={(event) => {
-                if (event.key !== 'Escape') return;
-                event.preventDefault();
-                onClose();
-            }}
-            placeholder="Search titles, sites and #tags"
-            ref={inputRef}
-            spellCheck={false}
+        <Autocomplete
+            autoHighlight
+            filter={null}
+            items={tags}
+            itemToStringValue={(tag: string) => completeTag(query, tag)}
+            onOpenChange={setOpen}
+            onValueChange={onChange}
+            open={shown}
             value={query}
-        />
+        >
+            <ComboboxInput
+                aria-label="Search your Library"
+                autoFocus={autoFocus}
+                onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || shown) return;
+                    event.preventDefault();
+                    event.preventBaseUIHandler();
+                    onClose();
+                }}
+                placeholder="Search titles, sites and #tags"
+                ref={inputRef}
+                render={<Input />}
+                spellCheck={false}
+            />
+            <ComboboxContent>
+                <ComboboxList>
+                    {(tag: string) => (
+                        <ComboboxItem key={tag} value={tag}>
+                            #{tag}
+                        </ComboboxItem>
+                    )}
+                </ComboboxList>
+            </ComboboxContent>
+        </Autocomplete>
     );
 }
 
