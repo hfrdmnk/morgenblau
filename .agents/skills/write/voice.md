@@ -20,6 +20,7 @@ Each rule carries its why, so it can be applied to cases it doesn't name. `unslo
 - Never open with what other tools do to set up what Morgenblau does. Say what Morgenblau does directly. Why: "Most tools do it this way, we do it this way. We shouldn't have a pattern like this" (Billow).
 - End the sentence when its point is made. Delete whatever follows the main clause, such as ", all at a glance", and reread it. If the point still stands, leave it deleted. If the extra fact matters, give it its own sentence: "You can even filter out Shorts." Why: the tail reads "so ambiguous and a bit LLM-speaky", and he cut it every time (Billow).
 - Describe things in the app literally. Entries, sources and saves are objects in an app: they "show up" or are "in" a place, they never "land", "sit" or "live" somewhere. Write "Your feed subscriptions and saves are records in your own ATProto account", not "live in your own ATProto account" as morgen.blue says. Why: "this land word is a bit … pretentious" and "this sit right is a bit weird because they are objects in a UI" (Billow).
+- Say how often a source publishes in plain terms: "publishes less frequently", "rarely publishes". Never call a source "quiet" or "quieter", as in the draft "Quieter sources first, from the seven days before today." Why: "Quiet Source is an LLMism".
 - Never put "right" in front of a place: "in your library", not "right in your library". Why: "Drop the right" (Billow). It's an intensifier with nothing behind it.
 - Never echo a word's root within one sentence, as in "save … what you saved". Name the thing instead. Repeating a noun across sentences to keep track of it is still fine. Why: "The repetition of signed … is a bit weird" (Billow).
 - Use "when" for a condition or a moment, never "once": "When you reach the end of the list, you're done." Why: "once reads off, use when" (Billow), and his own sentence above.
@@ -49,6 +50,8 @@ Marketing:
 - "You can even filter out Shorts." (own version, morgen.blue)
 - "Morgenblau gathers what they publish into one web newspaper per day." (own version, morgen.blue FAQ)
 
-Product copy: none yet.
+Product copy:
+
+- "A source that publishes less frequently ranks higher." (own version, the From the past week page)
 
 Announcements: none yet.
