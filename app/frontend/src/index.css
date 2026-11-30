@@ -99,6 +99,7 @@
     --shadow-hairline-destructive: inset 0 0 0 1px var(--destructive);
     --shadow-hairline-success: inset 0 0 0 1px var(--success);
     --shadow-hairline-ring: inset 0 0 0 1px var(--ring);
+    --shadow-hairline-inverse: inset 0 0 0 1px color-mix(in oklab, var(--background) 25%, transparent);
     --shadow-image-edge: 0 0 0 1px oklch(from var(--foreground) l c h / 0.08);
     --shadow-raised: inset 0 2px 0 0 var(--btn-highlight);
     --color-success-soft: var(--success-soft);
@@ -109,6 +110,7 @@
     --color-bar: color-mix(in oklab, var(--background) 95%, transparent);
     --color-foreground-faint: color-mix(in oklab, var(--foreground) 5%, transparent);
     --color-foreground-soft: color-mix(in oklab, var(--foreground) 75%, transparent);
+    --color-background-soft: color-mix(in oklab, var(--background) 75%, transparent);
     --color-secondary-soft: color-mix(in oklab, var(--secondary) 60%, transparent);
     --color-track: color-mix(in oklab, var(--secondary) 50%, transparent);
     --color-input-soft: color-mix(in oklab, var(--input) 50%, transparent);

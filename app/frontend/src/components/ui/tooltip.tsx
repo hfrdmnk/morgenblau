@@ -1,5 +1,6 @@
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
 
+import { Keys } from '@/components/ui/kbd';
 import { cn } from 'cn';
 
 function TooltipProvider({ ...props }: TooltipPrimitive.Provider.Props) {
@@ -20,10 +21,11 @@ function TooltipContent({
     sideOffset = 6,
     align = 'center',
     alignOffset = 0,
+    keys,
     children,
     ...props
 }: TooltipPrimitive.Popup.Props &
-    Pick<TooltipPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
+    Pick<TooltipPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & { keys?: string }) {
     return (
         <TooltipPrimitive.Portal>
             <TooltipPrimitive.Positioner
@@ -41,7 +43,14 @@ function TooltipContent({
                     )}
                     {...props}
                 >
-                    {children}
+                    {keys ? (
+                        <span className="flex items-center gap-2 [&_kbd]:text-background-soft [&_kbd]:shadow-hairline-inverse">
+                            {children}
+                            <Keys keys={keys} />
+                        </span>
+                    ) : (
+                        children
+                    )}
                     <TooltipPrimitive.Arrow className="size-2.5 rotate-45 rounded-xs bg-foreground data-[side=bottom]:-top-1 data-[side=left]:-right-1 data-[side=right]:-left-1 data-[side=top]:-bottom-1" />
                 </TooltipPrimitive.Popup>
             </TooltipPrimitive.Positioner>

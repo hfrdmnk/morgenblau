@@ -37,6 +37,7 @@ export type Command = {
     keywords?: string[];
     detail?: string;
     icon?: string | null;
+    shortcut?: string;
     searchOnly?: boolean;
 } & (
     { run: () => Outcome } | { toggle: { on: boolean; set: (on: boolean) => Promise<unknown> } } | { step: CommandStep }

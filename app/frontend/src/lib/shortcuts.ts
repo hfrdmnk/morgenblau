@@ -24,8 +24,11 @@ export function isCommandMenuKey(event: KeyboardEvent): boolean {
     );
 }
 
+export const shortcutList = new EventTarget();
+
 export const SHORTCUTS = [
     { keys: 'Mod+K', label: 'Command menu', where: 'Anywhere' },
+    { keys: '?', label: 'Keyboard shortcuts', where: 'Anywhere' },
     { keys: 'Shift+D', label: 'Digest', where: 'Anywhere' },
     { keys: 'Shift+S', label: 'Sources', where: 'Anywhere' },
     { keys: 'Shift+L', label: 'Library', where: 'Anywhere' },
@@ -41,6 +44,9 @@ export const SHORTCUTS = [
     { keys: 'ArrowLeft k', label: 'Previous post', where: 'Reader' },
     { keys: 'ArrowRight j', label: 'Next post', where: 'Reader' },
     { keys: 'Escape', label: 'Back', where: 'Reader' },
+    { keys: 's', label: 'Save or remove from Library', where: 'Reader' },
+    { keys: 'o', label: 'Open original', where: 'Reader' },
+    { keys: 'c', label: 'Copy link', where: 'Reader' },
     { keys: 't', label: 'Add tags after saving', where: 'Reader' },
     { keys: 'ArrowUp', label: 'Previous passage', where: 'Video transcript' },
     { keys: 'ArrowDown', label: 'Next passage', where: 'Video transcript' },

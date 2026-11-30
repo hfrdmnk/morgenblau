@@ -20,6 +20,7 @@ import { IconDotGrid1x3Horizontal as CentralMoreIcon } from '@central-icons-reac
 import { IconExclamationTriangle as CentralAlertIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconExclamationTriangle';
 import { IconLayersThree as CentralSourcesActiveIcon } from '@central-icons-react/round-filled-radius-2-stroke-1.5/IconLayersThree';
 import { IconLayersThree as CentralSourcesIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconLayersThree';
+import { IconKeyboard as CentralKeyboardIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconKeyboard';
 import { IconLoader as CentralLoadingIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconLoader';
 import { IconPencil as CentralPenIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconPencil';
 import { IconMagnifyingGlass as CentralSearchIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconMagnifyingGlass';
@@ -99,6 +100,7 @@ export const CloseIcon = icon(CentralCloseIcon);
 export const MoreIcon = icon(CentralMoreIcon);
 export const AlertIcon = icon(CentralAlertIcon);
 export const SourcesIcon = icon(CentralSourcesIcon);
+export const KeyboardIcon = icon(CentralKeyboardIcon);
 export const LoadingIcon = icon(CentralLoadingIcon);
 export const PenIcon = icon(CentralPenIcon);
 export const PlusIcon = icon(CentralPlusIcon);

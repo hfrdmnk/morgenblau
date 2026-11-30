@@ -73,12 +73,26 @@ function useDayShortcuts(selected: Date, today: Date, entries: DigestEntry[]) {
         'Shift+T': () => (isToday ? showShortcutNotice('Already showing today') : show(today)),
     });
     useCommands([
-        { id: 'day:previous', group: ACTIONS, label: 'Previous day', keywords: ['earlier', 'back'], run: earlier },
+        {
+            id: 'day:previous',
+            group: ACTIONS,
+            label: 'Previous day',
+            keywords: ['earlier', 'back'],
+            shortcut: 'ArrowLeft',
+            run: earlier,
+        },
         ...(isToday
             ? []
             : [
-                  { id: 'day:next', group: ACTIONS, label: 'Next day', keywords: ['later', 'forward'], run: later },
-                  { id: 'day:today', group: ACTIONS, label: 'Today', run: () => show(today) },
+                  {
+                      id: 'day:next',
+                      group: ACTIONS,
+                      label: 'Next day',
+                      keywords: ['later', 'forward'],
+                      shortcut: 'ArrowRight',
+                      run: later,
+                  },
+                  { id: 'day:today', group: ACTIONS, label: 'Today', shortcut: 'Shift+T', run: () => show(today) },
               ]),
         ...entries.map((entry) => ({
             id: `headline:${entry.entrySlug}`,

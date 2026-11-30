@@ -41,7 +41,7 @@ function SavedEnd({ save, tags, savedAt }: { save: EntrySave; tags: string[]; sa
                         <EndAction label={tagLabel} onClick={() => setEditing(!editing)} pressed={editing}>
                             <TagIcon />
                         </EndAction>
-                        <EndAction label="Remove from Library" onClick={() => announceRemove(save, tags)}>
+                        <EndAction keys="s" label="Remove from Library" onClick={() => announceRemove(save, tags)}>
                             <TrashIcon />
                         </EndAction>
                     </>
@@ -84,11 +84,13 @@ function SavedTags({
 
 function EndAction({
     label,
+    keys,
     onClick,
     pressed,
     children,
 }: {
     label: string;
+    keys?: string;
     onClick: () => void;
     pressed?: boolean;
     children: ReactNode;
@@ -102,7 +104,7 @@ function EndAction({
                     </Button>
                 }
             />
-            <TooltipContent>{label}</TooltipContent>
+            <TooltipContent keys={keys}>{label}</TooltipContent>
         </Tooltip>
     );
 }

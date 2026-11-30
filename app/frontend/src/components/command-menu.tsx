@@ -15,7 +15,7 @@ import {
     CommandSearch,
     CommandToggle,
 } from '@/components/ui/command';
-import { Kbd } from '@/components/ui/kbd';
+import { Keys } from '@/components/ui/kbd';
 import { SourceIcon } from '@/components/ui/source-icon';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
@@ -45,7 +45,7 @@ import { addCalendarDays, parseDayQuery, startOfToday, toDateKey } from '@/lib/d
 import { downloadOpml } from '@/lib/opml';
 import { fold, saveHost, saveKey, saveSourceLabel, saveTitle, type LibrarySave } from '@/lib/library';
 import { APP_MODES, digestHref, libraryHref, newsletterSourceHref, PATHS, saveHref, sourceHref } from '@/lib/paths';
-import { isCommandMenuKey, SHORTCUTS } from '@/lib/shortcuts';
+import { isCommandMenuKey, shortcutKey, shortcutList, SHORTCUTS } from '@/lib/shortcuts';
 import { displayURL, feedTitle, newsletterTitle } from '@/lib/source-display';
 import { addTags, GONE, hasOverlongTag, isGone, MAX_TAG_LENGTH, MAX_TAGS } from '@/lib/source-edit';
 
@@ -63,18 +63,34 @@ export function CommandMenu() {
 
     useEffect(() => {
         if (!enabled) return;
+        function rememberOpener() {
+            if (!popup.current?.contains(document.activeElement))
+                opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }
+        function showShortcuts() {
+            rememberOpener();
+            setStep(SHORTCUTS_STEP);
+            setOpen(true);
+        }
         function onKeyDown(event: KeyboardEvent) {
+            if (['?', 'Shift+?'].includes(shortcutKey(event) ?? '')) {
+                event.preventDefault();
+                return showShortcuts();
+            }
             if (!isCommandMenuKey(event)) return;
             const target = event.target instanceof Element ? event.target : null;
             if (target?.closest('[role="dialog"], [role="alertdialog"]') && !popup.current?.contains(target)) return;
             event.preventDefault();
-            if (!popup.current?.contains(document.activeElement))
-                opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            rememberOpener();
             setStep(null);
             setOpen((value) => !value);
         }
         window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+        shortcutList.addEventListener('open', showShortcuts);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            shortcutList.removeEventListener('open', showShortcuts);
+        };
     }, [enabled]);
 
     return (
@@ -306,33 +322,6 @@ function Label({ children, detail }: { children: ReactNode; detail?: string }) {
     );
 }
 
-const APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
-const KEY_NAMES: Record<string, string> = {
-    Mod: APPLE ? '⌘' : 'Ctrl',
-    Shift: '⇧',
-    ArrowLeft: '←',
-    ArrowRight: '→',
-    ArrowUp: '↑',
-    ArrowDown: '↓',
-    Enter: '↵',
-    Escape: 'Esc',
-};
-
-function Keys({ keys }: { keys: string }) {
-    return (
-        <Frame as="span" direction="row" gap="2xs" shrink={false}>
-            {keys.split(' ').map((combo) => (
-                <Kbd key={combo}>
-                    {combo
-                        .split('+')
-                        .map((key) => KEY_NAMES[key] ?? key.toUpperCase())
-                        .join(APPLE ? '' : ' ')}
-                </Kbd>
-            ))}
-        </Frame>
-    );
-}
-
 function ListNote({ children }: { children: ReactNode }) {
     return (
         <Frame paddingX="m" paddingY="2xl">
@@ -454,6 +443,7 @@ function RootView({
                         >
                             {command.icon ? <SourceIcon src={command.icon} /> : null}
                             <Label detail={command.detail}>{command.label}</Label>
+                            {command.shortcut ? <Keys keys={command.shortcut} /> : null}
                             {busy === command.id && run.pending ? (
                                 <Busy />
                             ) : (
@@ -716,6 +706,19 @@ function logOut() {
     form.submit();
 }
 
+const SHORTCUTS_STEP: CommandStep = {
+    kind: 'choice',
+    title: 'Keyboard shortcuts',
+    placeholder: 'Find a shortcut',
+    options: SHORTCUTS.map(({ keys, label, where }) => ({
+        value: `${where}:${label}`,
+        label,
+        detail: where,
+        shortcut: keys,
+    })),
+    submit: () => {},
+};
+
 function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
     const [location, navigate] = useLocation();
     const [font, setFont] = useReaderFont();
@@ -734,11 +737,12 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             : [];
 
     const navigation: Command[] = [
-        ...APP_MODES.map(({ label, href }) => ({
+        ...APP_MODES.map(({ label, href, shortcut }) => ({
             id: `go:${href}`,
             group: GO_TO,
             label,
             detail: href === PATHS.library ? 'Recent' : undefined,
+            shortcut,
             run: go(href),
         })),
         {
@@ -954,18 +958,8 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             group: ACTIONS,
             label: 'Keyboard shortcuts',
             keywords: ['keys', 'help', 'hotkeys'],
-            step: {
-                kind: 'choice',
-                title: 'Keyboard shortcuts',
-                placeholder: 'Find a shortcut',
-                options: SHORTCUTS.map(({ keys, label, where }) => ({
-                    value: `${where}:${label}`,
-                    label,
-                    detail: where,
-                    shortcut: keys,
-                })),
-                submit: () => {},
-            },
+            shortcut: '?',
+            step: SHORTCUTS_STEP,
         },
         { id: 'log-out', group: ACTIONS, label: 'Log out', keywords: ['sign out', 'logout'], run: logOut },
     ];

@@ -246,6 +246,19 @@ test('closing the menu opened from nowhere leaves focus off the page, not on its
     expect(document.activeElement).toBe(document.body);
 });
 
+test('? opens the keyboard shortcuts list from the page, while a ? typed into a field stays text', async () => {
+    await render();
+    document.querySelector<HTMLInputElement>('input[aria-label="A field on the page"]')!.focus();
+    await press('?', { shiftKey: true });
+    expect(menuInput()).toBeNull();
+
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await press('?', { shiftKey: true });
+    expect(menuInput()?.getAttribute('aria-label')).toBe('Keyboard shortcuts');
+    await type('search');
+    expect(document.querySelector('[cmdk-item][data-selected="true"]')?.textContent).toContain('Search your Library');
+});
+
 test('a step edits in place: Escape steps back out, and Enter submits what was typed', async () => {
     await render();
     renames.length = 0;

@@ -9,6 +9,7 @@ import {
     ArrowRightIcon,
     DigestActiveIcon,
     DigestIcon,
+    KeyboardIcon,
     LibraryActiveIcon,
     LibraryIcon,
     MorgenblauMark,
@@ -29,6 +30,7 @@ import {
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/components/ui/link';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import type { AppNavigationState } from '@/hooks/use-app-location';
@@ -37,6 +39,7 @@ import { useHeightProperty } from '@/hooks/use-height-property';
 import { addCalendarDays, digestDateRange, selectedDigestDate, startOfToday, toDateKey } from '@/lib/digest-dates';
 import { libraryView } from '@/lib/library';
 import { APP_MODES, appMode, digestHref, isSettingsPath, libraryHref, PATHS } from '@/lib/paths';
+import { shortcutList } from '@/lib/shortcuts';
 
 const artwork = {
     [PATHS.digest]: { Icon: DigestIcon, ActiveIcon: DigestActiveIcon },
@@ -102,6 +105,7 @@ export function AppHeader() {
                     minHeight="control"
                     rowStart={1}
                 >
+                    <ShortcutsButton />
                     {profile.kind === 'ready' && profile.profile.feedback ? <FeedbackDialog /> : null}
                     <AddSourceDialog />
                     <Skeleton
@@ -136,6 +140,28 @@ export function AppHeader() {
                 })}
             </ModeNav>
         </>
+    );
+}
+
+function ShortcutsButton() {
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <Button
+                        aria-keyshortcuts="?"
+                        aria-label="Keyboard shortcuts"
+                        hideOnTouch
+                        onClick={() => shortcutList.dispatchEvent(new Event('open'))}
+                        size="icon-sm"
+                        variant="subtle"
+                    >
+                        <KeyboardIcon size="xl" />
+                    </Button>
+                }
+            />
+            <TooltipContent keys="?">Keyboard shortcuts</TooltipContent>
+        </Tooltip>
     );
 }
 

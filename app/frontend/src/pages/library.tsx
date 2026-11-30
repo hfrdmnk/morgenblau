@@ -1,5 +1,4 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import { toast } from 'sonner';
 import { useLocation } from 'wouter';
 import { useHistoryState, useSearch } from 'wouter/use-browser-location';
 
@@ -16,7 +15,6 @@ import {
 } from '@/components/ui/context-menu';
 import { Autocomplete, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
-import { Kbd } from '@/components/ui/kbd';
 import { PostList } from '@/components/ui/post-list';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -24,6 +22,7 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import type { AppNavigationState } from '@/hooks/use-app-location';
 import { useCommands } from '@/hooks/use-commands';
+import { copyLink } from '@/hooks/use-copy';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useSaveRemoval } from '@/hooks/use-save-removal';
 import { useShortcuts } from '@/hooks/use-shortcuts';
@@ -351,13 +350,6 @@ function linkOf(save: LibrarySave): string | null {
     return save.kind === 'newsletter' ? null : (save.targetUrl ?? save.itemUrl);
 }
 
-function copyLink(link: string) {
-    void navigator.clipboard.writeText(link).then(
-        () => toast('Link copied'),
-        () => toast.error('Couldn’t copy the link'),
-    );
-}
-
 function selectedSave(saves: LibrarySave[]): LibrarySave | undefined {
     const rows = [...document.querySelectorAll('[data-slot=post-list] [data-post]')];
     const row = document.querySelector('[data-slot=post-list] [data-post][data-selected]');
@@ -449,11 +441,11 @@ function SaveItem({
             rowActions={
                 <>
                     {link ? (
-                        <RowAction keys="C" label="Copy link" onClick={() => copyLink(link)}>
+                        <RowAction keys="c" label="Copy link" onClick={() => copyLink(link)}>
                             <CopyIcon />
                         </RowAction>
                     ) : null}
-                    <RowAction keys="⌫" label="Remove from Library" onClick={() => removal.remove(save)}>
+                    <RowAction keys="Backspace" label="Remove from Library" onClick={() => removal.remove(save)}>
                         <TrashIcon />
                     </RowAction>
                 </>
@@ -494,12 +486,7 @@ function RowAction({
                     </Button>
                 }
             />
-            <TooltipContent>
-                <Frame align="center" as="span" direction="row" gap="s">
-                    {label}
-                    <Kbd>{keys}</Kbd>
-                </Frame>
-            </TooltipContent>
+            <TooltipContent keys={keys}>{label}</TooltipContent>
         </Tooltip>
     );
 }

@@ -17,6 +17,7 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useCommands } from '@/hooks/use-commands';
+import { copyLink } from '@/hooks/use-copy';
 import { useEntrySave, useSaveState } from '@/hooks/use-entry-save';
 import { useEntryOpen } from '@/hooks/use-entry-open';
 import { useEntrySteps } from '@/hooks/use-entry-steps';
@@ -48,9 +49,9 @@ export function Entry() {
     const steps = useEntrySteps(slug, from);
     useShortcuts({ Escape: () => navigate(back) });
     const navigation: Command[] = [
-        { id: 'entry:previous', group: ACTIONS, label: 'Previous post', run: steps.previous },
-        { id: 'entry:next', group: ACTIONS, label: 'Next post', run: steps.next },
-        { id: 'entry:back', group: ACTIONS, label: backLabel, run: () => navigate(back) },
+        { id: 'entry:previous', group: ACTIONS, label: 'Previous post', shortcut: 'ArrowLeft', run: steps.previous },
+        { id: 'entry:next', group: ACTIONS, label: 'Next post', shortcut: 'ArrowRight', run: steps.next },
+        { id: 'entry:back', group: ACTIONS, label: backLabel, shortcut: 'Escape', run: () => navigate(back) },
     ];
 
     return (
@@ -259,6 +260,8 @@ function ReaderCommands({
 }) {
     const [, navigate] = useLocation();
     const sourceLink = readerSourceHref(entry.source);
+    const original = httpURL(entry.url);
+    useShortcuts(original ? { o: () => openInTab(original), c: () => copyLink(original) } : {});
     useCommands([
         ...originalCommands(entry),
         ...(sourceLink
@@ -281,11 +284,18 @@ function originalCommands(entry: ReaderEntry): Command[] {
     const original = httpURL(entry.url);
     if (!original) return [];
     return [
-        { id: 'entry:original', group: ACTIONS, label: sourceActionLabel(entry), run: () => openInTab(original) },
+        {
+            id: 'entry:original',
+            group: ACTIONS,
+            label: sourceActionLabel(entry),
+            shortcut: 'o',
+            run: () => openInTab(original),
+        },
         {
             id: 'entry:copy-link',
             group: ACTIONS,
             label: 'Copy link to original',
+            shortcut: 'c',
             run: () => copied(original, 'Link copied'),
         },
     ];
@@ -307,12 +317,20 @@ function imageCommands(entry: ReaderEntry, onChange: (entry: ReaderEntry) => voi
 
 function SaveCommands({ save }: { save: EntrySave }) {
     const { saved, tags } = useSaveState(save);
+    useShortcuts({
+        s: () => {
+            if (saved) return announceRemove(save, tags);
+            save.save();
+            announceSave(save);
+        },
+    });
     useCommands([
         {
             id: 'entry:save',
             group: ACTIONS,
             label: 'Saved to Library',
             keywords: ['save', 'bookmark', 'library', 'remove'],
+            shortcut: 's',
             toggle: {
                 on: saved,
                 set: (on) => {

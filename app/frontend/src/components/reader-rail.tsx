@@ -36,7 +36,7 @@ function RailActions({ entry, save, side }: { entry: ReaderEntry; save: EntrySav
         <>
             {save ? <SaveButton save={save} side={side} /> : null}
             {original ? (
-                <RailTooltip label={label} side={side}>
+                <RailTooltip keys="o" label={label} side={side}>
                     <RailLink aria-label={label} href={original} rel="noopener noreferrer" target="_blank">
                         <ExternalLinkIcon size="lg" />
                     </RailLink>
@@ -47,11 +47,23 @@ function RailActions({ entry, save, side }: { entry: ReaderEntry; save: EntrySav
     );
 }
 
-function RailTooltip({ label, side, children }: { label: string; side: TooltipSide; children: ReactElement }) {
+function RailTooltip({
+    label,
+    keys,
+    side,
+    children,
+}: {
+    label: string;
+    keys: string;
+    side: TooltipSide;
+    children: ReactElement;
+}) {
     return (
         <Tooltip>
             <TooltipTrigger render={children} />
-            <TooltipContent side={side}>{label}</TooltipContent>
+            <TooltipContent keys={keys} side={side}>
+                {label}
+            </TooltipContent>
         </Tooltip>
     );
 }
@@ -70,7 +82,7 @@ function SaveButton({ save, side }: { save: EntrySave; side: TooltipSide }) {
     const label = saved ? 'Remove from Library' : 'Save to Library';
 
     return (
-        <RailTooltip label={label} side={side}>
+        <RailTooltip keys="s" label={label} side={side}>
             <RailButton aria-label={label} aria-pressed={saved} onClick={toggle} tone={saved ? 'on' : 'idle'}>
                 <BookmarkIcon size="lg" />
             </RailButton>
@@ -93,7 +105,7 @@ function CopyLinkButton({ url, side }: { url: string; side: TooltipSide }) {
     const state = copied ? COPY_LINK.copied : COPY_LINK.idle;
 
     return (
-        <RailTooltip label={state.label} side={side}>
+        <RailTooltip keys="c" label={state.label} side={side}>
             <RailButton aria-label={state.label} onClick={copy} tone={state.tone}>
                 <IconCrossfade size="lg" icon={state.icon} instant={instant} name={state.label} />
                 <Text aria-live="polite" as="span" visuallyHidden>
