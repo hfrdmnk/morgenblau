@@ -1,14 +1,21 @@
 import { useState, type KeyboardEvent } from 'react';
 
-import { DownloadIcon, SettingsIcon, ShieldIcon, UploadIcon } from '@/components/icons';
+import { DownloadIcon, KeyboardIcon, SettingsIcon, ShieldIcon, UploadIcon } from '@/components/icons';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Button } from '@/components/ui/button';
-import { MenuLink, MenuList, MenuPopup } from '@/components/ui/menu';
+import { MenuButton, MenuLink, MenuList, MenuPopup } from '@/components/ui/menu';
 import { Popover, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import type { AppProfile } from '@/lib/app-profile-context';
-import { PATHS } from '@/lib/paths';
+import { PATHS, SETTINGS_PAGES } from '@/lib/paths';
+import { shortcutList } from '@/lib/shortcuts';
+
+const settingsIcons = {
+    [PATHS.general]: SettingsIcon,
+    [PATHS.import]: UploadIcon,
+    [PATHS.export]: DownloadIcon,
+} as const;
 
 export function AccountMenu({ profile }: { profile: AppProfile }) {
     const accountName = profile.displayName?.trim() || `@${profile.handle}`;
@@ -33,24 +40,32 @@ export function AccountMenu({ profile }: { profile: AppProfile }) {
                     </PopoverDescription>
                 </PopoverHeader>
                 <MenuList aria-label="Account">
-                    <MenuLink href={PATHS.general} onClick={() => setOpen(false)}>
-                        <SettingsIcon size="md" />
-                        <Text as="span">General</Text>
-                    </MenuLink>
-                    <MenuLink href={PATHS.import} onClick={() => setOpen(false)}>
-                        <UploadIcon size="md" />
-                        <Text as="span">Import</Text>
-                    </MenuLink>
-                    <MenuLink href={PATHS.export} onClick={() => setOpen(false)}>
-                        <DownloadIcon size="md" />
-                        <Text as="span">Export</Text>
-                    </MenuLink>
+                    {SETTINGS_PAGES.map(({ label, href, shortcut }) => {
+                        const Icon = settingsIcons[href];
+                        return (
+                            <MenuLink href={href} key={href} keys={shortcut} onClick={() => setOpen(false)}>
+                                <Icon size="md" />
+                                <Text as="span">{label}</Text>
+                            </MenuLink>
+                        );
+                    })}
                     {profile.isAdmin ? (
                         <MenuLink href={PATHS.admin} onClick={() => setOpen(false)}>
                             <ShieldIcon size="md" />
                             <Text as="span">Admin</Text>
                         </MenuLink>
                     ) : null}
+                    <MenuButton
+                        hideOnTouch
+                        keys="?"
+                        onClick={() => {
+                            setOpen(false);
+                            shortcutList.dispatchEvent(new Event('open'));
+                        }}
+                    >
+                        <KeyboardIcon size="md" />
+                        <Text as="span">Keyboard shortcuts</Text>
+                    </MenuButton>
                 </MenuList>
                 <Frame as="form" method="POST" action={PATHS.oauthLogout}>
                     <Button type="submit" variant="secondary">

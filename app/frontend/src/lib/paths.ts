@@ -23,6 +23,12 @@ export const APP_MODES = [
     { label: 'Library', href: PATHS.library, shortcut: 'Shift+L' },
 ] as const;
 
+export const SETTINGS_PAGES = [
+    { label: 'General', href: PATHS.general, shortcut: ',' },
+    { label: 'Import', href: PATHS.import, shortcut: 'Shift+I' },
+    { label: 'Export', href: PATHS.export, shortcut: 'Shift+E' },
+] as const;
+
 export function appMode(path: string) {
     return APP_MODES.find(({ href }) =>
         href === PATHS.digest ? path === href || path === PATHS.catchup : path === href || path.startsWith(`${href}/`),

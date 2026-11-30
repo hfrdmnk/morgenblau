@@ -9,7 +9,6 @@ import {
     ArrowRightIcon,
     DigestActiveIcon,
     DigestIcon,
-    KeyboardIcon,
     LibraryActiveIcon,
     LibraryIcon,
     MorgenblauMark,
@@ -30,7 +29,6 @@ import {
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/components/ui/link';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import type { AppNavigationState } from '@/hooks/use-app-location';
@@ -38,8 +36,7 @@ import { useAppProfile } from '@/hooks/use-app-profile';
 import { useHeightProperty } from '@/hooks/use-height-property';
 import { addCalendarDays, digestDateRange, selectedDigestDate, startOfToday, toDateKey } from '@/lib/digest-dates';
 import { libraryView } from '@/lib/library';
-import { APP_MODES, appMode, digestHref, isSettingsPath, libraryHref, PATHS } from '@/lib/paths';
-import { shortcutList } from '@/lib/shortcuts';
+import { APP_MODES, appMode, digestHref, isSettingsPath, libraryHref, PATHS, SETTINGS_PAGES } from '@/lib/paths';
 
 const artwork = {
     [PATHS.digest]: { Icon: DigestIcon, ActiveIcon: DigestActiveIcon },
@@ -51,12 +48,6 @@ const libraryViews = [
     { label: 'Recent', view: 'recent' },
     { label: 'Everything', view: 'everything' },
 ] as const;
-
-const settingsTabs = [
-    { label: 'General', href: PATHS.general },
-    { label: 'Import', href: PATHS.import },
-    { label: 'Export', href: PATHS.export },
-];
 
 const dayNumber = new Intl.DateTimeFormat(undefined, { day: '2-digit' });
 const monthName = new Intl.DateTimeFormat(undefined, { month: 'short' });
@@ -105,7 +96,6 @@ export function AppHeader() {
                     minHeight="control"
                     rowStart={1}
                 >
-                    <ShortcutsButton />
                     {profile.kind === 'ready' && profile.profile.feedback ? <FeedbackDialog /> : null}
                     <AddSourceDialog />
                     <Skeleton
@@ -143,28 +133,6 @@ export function AppHeader() {
     );
 }
 
-function ShortcutsButton() {
-    return (
-        <Tooltip>
-            <TooltipTrigger
-                render={
-                    <Button
-                        aria-keyshortcuts="?"
-                        aria-label="Keyboard shortcuts"
-                        hideOnTouch
-                        onClick={() => shortcutList.dispatchEvent(new Event('open'))}
-                        size="icon-sm"
-                        variant="subtle"
-                    >
-                        <KeyboardIcon size="xl" />
-                    </Button>
-                }
-            />
-            <TooltipContent keys="?">Keyboard shortcuts</TooltipContent>
-        </Tooltip>
-    );
-}
-
 function SettingsReturnLink() {
     const state: AppNavigationState | null = window.history.state;
     const returnTo = state?.settingsReturn ?? { href: PATHS.digest, scrollY: 0 };
@@ -199,7 +167,7 @@ function SettingsNav({ location }: { location: string }) {
     const selected = location === PATHS.settings ? PATHS.general : location;
     return (
         <PageNav label="Settings">
-            {settingsTabs.map(({ label, href }) => (
+            {SETTINGS_PAGES.map(({ label, href }) => (
                 <PageTab current={selected === href} href={href} key={href}>
                     {label}
                 </PageTab>

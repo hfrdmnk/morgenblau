@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import { useLocation } from 'wouter';
 
-import { APP_MODES } from '@/lib/paths';
+import { APP_MODES, SETTINGS_PAGES } from '@/lib/paths';
 import { shortcutKey } from '@/lib/shortcuts';
 
 export function useShortcuts(shortcuts: Partial<Record<string, () => void>>) {
@@ -23,7 +23,7 @@ export function useModeShortcuts() {
     const [location, navigate] = useLocation();
     useShortcuts(
         Object.fromEntries(
-            APP_MODES.map(({ href, shortcut }) => [
+            [...APP_MODES, ...SETTINGS_PAGES].map(({ href, shortcut }) => [
                 shortcut,
                 () => {
                     if (location !== href) navigate(href);

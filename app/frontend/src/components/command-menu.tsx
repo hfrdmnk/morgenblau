@@ -781,6 +781,7 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             group: GO_TO,
             label: 'General settings',
             keywords: ['settings', 'preferences'],
+            shortcut: ',',
             run: go(PATHS.general),
         },
         {
@@ -788,6 +789,7 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             group: GO_TO,
             label: 'Import sources',
             keywords: ['settings', 'opml', 'youtube', 'takeout'],
+            shortcut: 'Shift+I',
             run: go(PATHS.import),
         },
         {
@@ -795,6 +797,7 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             group: GO_TO,
             label: 'Export sources',
             keywords: ['settings', 'opml', 'public', 'following'],
+            shortcut: 'Shift+E',
             run: go(PATHS.export),
         },
     ];
