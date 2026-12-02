@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { submit } from '@/lib/inertia-submit';
 
 export const MAX_FEEDBACK_IMAGES = 5;
 export const MAX_FEEDBACK_IMAGE_BYTES = 12 * 1024 * 1024;
@@ -24,10 +24,7 @@ function browserContext(): [string, string][] {
     ];
 }
 
-export function sendFeedback(message: string, images: File[], signal?: AbortSignal) {
-    const form = new FormData();
-    form.append('message', message);
-    form.append('context', JSON.stringify(browserContext()));
-    for (const image of images) form.append('images', image, image.name);
-    return api('/api/feedback', { method: 'POST', body: form, signal });
+export function sendFeedback(message: string, images: File[]) {
+    const data = { message, context: JSON.stringify(browserContext()) };
+    return submit('post', '/feedback', { data: images.length > 0 ? { ...data, images } : data, only: ['auth'] });
 }

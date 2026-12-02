@@ -61,7 +61,7 @@ func CurrentProfile(ctx context.Context) Profile {
 		DisplayName:       found.DisplayName,
 		Avatar:            profiles.AvatarPath(found),
 		IsAdmin:           svc.Admins.Includes(did),
-		FeedbackEnabled:   svc.FeedbackEnabled,
+		FeedbackEnabled:   svc.FeedbackTo != "",
 		NewsletterAddress: newsletterAddress(ctx, user.ID),
 	}
 }
