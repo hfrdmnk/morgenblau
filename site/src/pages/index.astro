@@ -2,7 +2,6 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/newsreader/standard.css';
 import '@fontsource-variable/newsreader/standard-italic.css';
-import '@fontsource/reenie-beanie';
 import '../styles/global.css';
 import AppDigest from '../components/AppDigest.astro';
 import Logo from '../components/Logo.astro';
@@ -278,10 +277,13 @@ const faqSchema = {
 	.dog { bottom: 1%; right: 1%; width: 47%; z-index: 2; transform: rotate(3deg); }
 	.dog::before { transform: translateX(-50%) rotate(4deg); }
 	/* Captions are written on the page beside each print, counter-rotated so they read level. */
-	.print figcaption { position: absolute; display: flex; gap: 6px; font: 400 clamp(25px, 2.6vw, 30px)/1.15 var(--hand); color: oklch(from var(--foreground) l c h / 0.85); text-wrap: balance; }
-	.print svg { flex: none; width: 44px; height: auto; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.8; }
+	.print figcaption { position: absolute; display: flex; gap: 6px; font: 400 clamp(21px, 2.2vw, 25px)/1.15 var(--hand); color: oklch(from var(--foreground) l c h / 0.85); text-wrap: balance; }
+	/* 0.06em matches the font's own stroke; non-scaling keeps it independent of the viewBox scale. */
+	.print svg { flex: none; width: 44px; height: auto; fill: none; stroke: currentColor; stroke-width: 0.06em; stroke-linecap: round; stroke-linejoin: round; }
+	.print svg path { vector-effect: non-scaling-stroke; }
 	.me figcaption { top: 6%; left: calc(100% + 18px); width: 58%; flex-direction: column; transform: rotate(2.5deg); }
-	.dog figcaption { bottom: 8%; right: calc(100% + 8px); width: 100%; align-items: flex-end; justify-content: flex-end; gap: 2px; text-align: right; transform: rotate(-3deg); }
+	/* Top-anchored so a narrow print's extra wrapped lines grow down, away from the portrait; it may use the free space left of the print. */
+	.dog figcaption { top: 72%; right: calc(100% + 8px); width: min(6em + 46px, 52 / 47 * 100%); align-items: flex-end; justify-content: flex-end; gap: 2px; text-align: right; transform: rotate(-3deg); }
 	.dog svg { margin-bottom: 0.6em; }
 	.note p { color: var(--foreground); font: 400 19px/1.65 var(--serif); }
 	.signature { display: block; width: 88px; height: auto; color: oklch(from var(--foreground) l c h / 0.85); }

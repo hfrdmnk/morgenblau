@@ -1,8 +1,16 @@
+@font-face {
+    font-family: 'Dominik';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../assets/fonts/Dominik-Regular.woff2') format('woff2');
+}
+
 /* Tokens mirror app/frontend/src/index.css so the site and the app read as one product. */
 :root {
     --sans: 'Geist Variable', system-ui, sans-serif;
     --serif: 'Newsreader Variable', Georgia, serif;
-    --hand: 'Reenie Beanie', cursive;
+    --hand: 'Dominik', cursive;
     --background: oklch(1 0 0);
     --foreground: oklch(0.216 0.006 56.043);
     --popover: oklch(1 0 0);
