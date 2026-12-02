@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"app/atsession"
+	"github.com/bluesky-social/indigo/atproto/syntax"
 )
 
 func (SessionWriter) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {

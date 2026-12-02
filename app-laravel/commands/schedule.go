@@ -9,9 +9,10 @@ import (
 	"app/oauth/store"
 )
 
+const WakeCron = "7 */2 * * *"
+
 func Schedule(ctx context.Context, s *schedule.Schedule) {
-	s.Command("inspire").Hourly()
-	s.Call("oauth-auth-request-gc", DeleteExpiredAuthRequests).EveryFiveMinutes()
+	s.Call("oauth-auth-request-gc", DeleteExpiredAuthRequests).Cron(WakeCron).OnOneRunner()
 }
 
 func DeleteExpiredAuthRequests(ctx context.Context) error {

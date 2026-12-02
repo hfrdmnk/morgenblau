@@ -95,3 +95,7 @@ Until its handler is ported, a page still loads through `api()` and its hooks. P
 - Forms: Inertia `<Form action method>`, or `useForm` when the code needs the values, posting to a web route whose handler validates with `r.Validate` (`web.Invalid` for later checks) and redirects back. Buttons and command-menu steps that change data call `router.post`/`patch`/`delete` with `preserveScroll: true` and `only` naming the props that change. A redirect to another site is `inertia.Location`.
 - Polling: where `app/` polled `/api/jobs/active` or refetched on an interval, the page calls `usePoll(ms, { only: [...] })`, started and stopped with `autoStart: false` while a job runs, or `router.reload({ only: [...] })` after an event.
 - Flash: a handler that wants a confirmation toast calls `inertia.Flash(r, "toast", "...")` before its redirect; `AppRoot` shows `flash.toast` as a sonner success toast. Add other flash keys to `flashDataType` in `resources/js/types/inertia.d.ts` before using them.
+
+## Scale to zero
+
+Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for every scheduled task. Every task in `commands/schedule.go` runs on `commands.WakeCron` with `OnOneRunner`; never schedule anything more often. Work that used to run in a background goroutine or a per-minute poll (feed refresh, generated-feed polls, the newsletter processor, sweeps, GC) runs either on that tick or as a queued job dispatched by the request that creates the work.

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"app/atsession"
+	"github.com/bluesky-social/indigo/atproto/syntax"
 )
 
 func RkeyFromATURI(uri string) string {
