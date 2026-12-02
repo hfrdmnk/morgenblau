@@ -99,3 +99,11 @@ Until its handler is ported, a page still loads through `api()` and its hooks. P
 ## Scale to zero
 
 Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for every scheduled task. Every task in `commands/schedule.go` runs on `commands.WakeCron` with `OnOneRunner`; never schedule anything more often. Work that used to run in a background goroutine or a per-minute poll (feed refresh, generated-feed polls, the newsletter processor, sweeps, GC) runs either on that tick or as a queued job dispatched by the request that creates the work.
+
+## PDS writes (law 1)
+
+`pds.Gate` wraps `atprepo.SessionWriter` and refuses a second commit within one budget; `pds.OneCommitPerRequest` is the route middleware that grants the budget, and `pds.WithBudgetOf` grants a bulk import one commit per source. Every write to `subscriptions` or `saves` outside the sync engine runs as the mirror closure of `pds.CommitThenMirror`, which reports a committed write as success even when the mirror fails and dispatches `events.ReaderNeedsSync{Trigger: events.SyncRepair}`.
+
+## Cross-area events
+
+Areas talk through `events/`: `ReaderSignedIn` and `ReaderEntered` (account), `ReaderNeedsSync` (any area that needs a reconciliation). The sync area registers their listeners in `listeners.All`. Dispatching an event nobody listens to yet is a no-op, so an area can depend on another through an event before that area lands.
