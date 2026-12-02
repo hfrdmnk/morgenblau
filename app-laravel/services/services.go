@@ -18,6 +18,7 @@ import (
 	"app/access"
 	"app/atidentity"
 	"app/atsession"
+	"app/fetcher"
 	"app/localnet"
 	oauthconfig "app/oauth/config"
 	"app/oauth/localflow"
@@ -45,6 +46,8 @@ type Services struct {
 	Admins          access.Admins
 	Allowlist       access.Allowlist
 	FeedbackEnabled bool
+	Fetcher         *fetcher.Fetcher
+	UndatedHistory  func(feedURL string) bool
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -84,6 +87,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Admins:          env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
 		Allowlist:       allowlist(env),
 		FeedbackEnabled: getenv("FEEDBACK_EMAIL") != "",
+		Fetcher:         fetcher.New(localNetwork.FeedFetchOptions()...),
 	}
 }
 
