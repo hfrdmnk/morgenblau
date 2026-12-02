@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  // @inertiajs/react renders through react-dom as a peer dependency, so no app file imports it.
+  "ignoreDependencies": ["react-dom"],
+  "entry": ["resources/js/app.tsx", "resources/js/pages/**/*.tsx", "resources/js/test/isolation/*.ts"],
+  "duplicates": {
+    // CSS declares one @font-face per font subset, so blocks sharing family, style and weight can't be deduplicated.
+    "ignore": ["resources/js/assets/fonts/fonts.css"],
+  },
+  "overrides": [
+    {
+      // Primitives ship their full API surface; unwired subcomponents are intentional
+      "files": ["resources/js/components/ui/**"],
+      "rules": { "unused-exports": "off", "unused-types": "off" },
+    },
+  ],
+}

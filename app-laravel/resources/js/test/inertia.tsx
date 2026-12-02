@@ -1,0 +1,89 @@
+import type { HttpRequestConfig, Page, PageProps } from '@inertiajs/core';
+import { App, http, router, type ResolvedComponent } from '@inertiajs/react';
+import { act, StrictMode, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+
+import type { AppProfile } from '@/types/inertia';
+
+export const reader: AppProfile = {
+    did: 'did:plc:example',
+    handle: 'reader.example',
+    displayName: null,
+    avatar: null,
+    isAdmin: false,
+    feedbackEnabled: false,
+    newsletterAddress: null,
+};
+
+type PageOptions = { url?: string; user?: AppProfile | null; props?: PageProps; strict?: boolean };
+
+const TEST_COMPONENT = 'Test';
+let component: ResolvedComponent = () => null;
+let shared: { user: AppProfile | null; props: PageProps } = { user: null, props: {} };
+let initialized = false;
+
+export const visits: { method: string; url: string; data: unknown }[] = [];
+
+function pageAt(url: string): Page {
+    return {
+        component: TEST_COMPONENT,
+        props: { errors: {}, name: 'Morgenblau', auth: { user: shared.user }, ...shared.props },
+        url,
+        version: null,
+        flash: {},
+        rescuedProps: [],
+        rememberedState: {},
+    };
+}
+
+function pathOf(url: string): string {
+    const parsed = new URL(url, window.location.href);
+    return parsed.pathname + parsed.search;
+}
+
+http.setClient({
+    async request(config: HttpRequestConfig) {
+        const url = pathOf(config.url);
+        visits.push({ method: config.method, url, data: config.data });
+        return {
+            status: 200,
+            data: JSON.stringify(pageAt(url)),
+            headers: { 'x-inertia': 'true', 'content-type': 'application/json' },
+        };
+    },
+});
+
+export async function settle() {
+    await act(async () => {
+        for (let tick = 0; tick < 5; tick++) await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+}
+
+export async function renderPage(
+    ui: () => ReactNode,
+    { url, user = null, props = {}, strict = false }: PageOptions = {},
+) {
+    if (url) window.history.replaceState(null, '', url);
+    shared = { user, props };
+    component = function TestPage() {
+        return ui();
+    };
+    visits.length = 0;
+    const page = pageAt(pathOf(window.location.href));
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const app = <App initialPage={page} initialComponent={component} resolveComponent={() => component} />;
+    await act(async () => root.render(strict ? <StrictMode>{app}</StrictMode> : app));
+    if (initialized) {
+        const fresh = { ...page, preserveState: true };
+        await act(async () => router.replace(fresh));
+        await settle();
+    }
+    initialized = true;
+    const unmount = () => {
+        act(() => root.unmount());
+        container.remove();
+    };
+    return { container, unmount };
+}

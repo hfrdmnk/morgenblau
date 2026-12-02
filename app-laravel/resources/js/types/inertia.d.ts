@@ -1,0 +1,24 @@
+import '@inertiajs/core';
+
+export type AppProfile = {
+    did: string;
+    handle: string;
+    displayName: string | null;
+    avatar: string | null;
+    isAdmin: boolean;
+    feedbackEnabled: boolean;
+    newsletterAddress: string | null;
+};
+
+declare module '@inertiajs/core' {
+    export interface InertiaConfig {
+        sharedPageProps: {
+            name: string;
+            status?: string | null;
+            auth: { user: AppProfile | null };
+        };
+        flashDataType: {
+            toast?: string;
+        };
+    }
+}

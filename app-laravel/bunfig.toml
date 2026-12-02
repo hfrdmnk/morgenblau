@@ -1,0 +1,19 @@
+[test]
+preload = ["./resources/js/test/preload.ts"]
+
+[fmt]
+printWidth = 120
+singleQuote = true
+ignorePatterns = [
+    "public/",
+    "storage/",
+    "resources/css/tokens.css",
+    "resources/views/",
+    "eslint-suppressions.json",
+    "lexicon/",
+    "lexicons/",
+    "favicon/testdata/",
+    ".agents/",
+    "AGENTS.md",
+    "LICENSE.md",
+]

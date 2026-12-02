@@ -1,14 +1,655 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('../js');
+@import 'tw-animate-css';
+@import '../js/assets/fonts/fonts.css';
+@import './tokens.css';
 
-@source '../js';
+@source '../views';
 
-@source not '../../storage';
+@custom-variant dark (&:is(.dark *):not(.light *));
 
-@source inline("flex items-center justify-between gap-1 rounded-md border border-gray-200 border-gray-300 border-gray-900 bg-gray-900 hover:bg-gray-50 px-3 py-1.5 text-sm text-white text-gray-400 text-gray-700");
+/* Base UI marks state with presence attributes. :where() keeps each variant at the class's own specificity, so a later
+   utility such as motion-reduce:animate-none still overrides it. */
+@custom-variant data-open (&:where([data-open]));
+@custom-variant data-closed (&:where([data-closed]));
+@custom-variant data-checked (&:where([data-checked]));
+@custom-variant data-disabled (&:where([data-disabled]));
 
-@theme {
-    --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+@theme static {
+    --font-sans: 'Geist Variable', system-ui, sans-serif;
+    --font-serif: 'Newsreader Variable', Georgia, serif;
+    --font-duo: 'iA Writer Duo', ui-monospace, monospace;
+    --font-weight-normal: 400;
+    --font-weight-book: 450;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    --text-xs: 0.7901rem;
+    --text-xs--line-height: 1.4;
+    --text-sm: 0.8889rem;
+    --text-sm--line-height: 1.4;
+    --text-base: 1rem;
+    --text-base--line-height: 1.5;
+    --text-lg: 1.125rem;
+    --text-lg--line-height: 1.45;
+    --text-xl: 1.2656rem;
+    --text-xl--line-height: 1.4;
+    --text-2xl: 1.4238rem;
+    --text-2xl--line-height: 1.35;
+    --text-3xl: 1.6018rem;
+    --text-3xl--line-height: 1.25;
+    --spacing: 0.25rem;
+    --color-atmosphere-blue: oklch(57.2% 0.251 256.1);
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --shadow-popover: var(--popover-shadow);
+    --shadow-thumb: 0 1px 2px oklch(0.216 0.006 56.043 / 0.2);
+    --color-atmosphere-blue-foreground: oklch(1 0 0);
+    --blur-veil: 3px;
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted-soft: var(--muted-soft);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-success-icon: var(--success-icon);
+    --color-error-icon: var(--error-icon);
+    --color-warning: var(--warning);
+    --color-source-primary: var(--source-primary);
+    --color-source-generated: var(--source-generated);
+    --color-neutral: var(--neutral);
+    --color-subtle-foreground: var(--subtle-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-outline: var(--outline);
+    --color-ring: var(--ring);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+    --shadow-hairline: inset 0 0 0 1px var(--border);
+    --shadow-hairline-destructive: inset 0 0 0 1px var(--destructive);
+    --shadow-hairline-success: inset 0 0 0 1px var(--success);
+    --shadow-hairline-ring: inset 0 0 0 1px var(--ring);
+    --shadow-hairline-inverse: inset 0 0 0 1px color-mix(in oklab, var(--background) 25%, transparent);
+    --shadow-image-edge: 0 0 0 1px oklch(from var(--foreground) l c h / 0.08);
+    --shadow-raised: inset 0 2px 0 0 var(--btn-highlight);
+    --color-success-soft: var(--success-soft);
+    --color-destructive-soft: var(--destructive-soft);
+    --color-destructive-tint: var(--destructive-tint);
+    /* Translucent colours mix at the element that uses them, so they follow a nested .light or .dark. */
+    --color-scrim: color-mix(in oklab, var(--background) 40%, transparent);
+    --color-bar: color-mix(in oklab, var(--background) 95%, transparent);
+    --color-foreground-faint: color-mix(in oklab, var(--foreground) 5%, transparent);
+    --color-foreground-soft: color-mix(in oklab, var(--foreground) 75%, transparent);
+    --color-background-soft: color-mix(in oklab, var(--background) 75%, transparent);
+    --color-secondary-soft: color-mix(in oklab, var(--secondary) 60%, transparent);
+    --color-track: color-mix(in oklab, var(--secondary) 50%, transparent);
+    --color-input-soft: color-mix(in oklab, var(--input) 50%, transparent);
+    --color-input-veil: color-mix(in oklab, var(--input) 90%, transparent);
+    --color-subtle-line: color-mix(in oklab, var(--subtle-foreground) 40%, transparent);
+    --color-underline: color-mix(in oklab, currentColor 35%, transparent);
+    --color-system-highlight: Highlight;
+
+    @keyframes accordion-down {
+        from {
+            height: 0;
+        }
+        to {
+            height: var(--accordion-panel-height, auto);
+        }
+    }
+
+    @keyframes accordion-up {
+        from {
+            height: var(--accordion-panel-height, auto);
+        }
+        to {
+            height: 0;
+        }
+    }
+}
+
+:root,
+.light {
+    color-scheme: light;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.216 0.006 56.043);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.268 0.007 34.298);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.268 0.007 34.298);
+    --primary: oklch(0.268 0.007 34.298);
+    --primary-foreground: oklch(0.985 0.001 106.423);
+    --secondary: oklch(0.97 0.001 106.424);
+    --secondary-foreground: oklch(0.268 0.007 34.298);
+    --muted: oklch(0.97 0.001 106.424);
+    /* A panel that sits quietly on the page, such as the reader's blocked-images notice. */
+    --muted-soft: color-mix(in oklab, var(--muted) 60%, transparent);
+    --muted-foreground: oklch(0.444 0.011 73.639);
+    --subtle-foreground: oklch(0.53 0.01 56.259);
+    --accent: oklch(0.923 0.003 48.717);
+    --accent-foreground: oklch(0.268 0.007 34.298);
+    --destructive: oklch(0.5 0.245 27.325);
+    --destructive-foreground: oklch(0.985 0.001 106.423);
+    --destructive-soft: color-mix(in oklab, var(--destructive) 10%, transparent);
+    --destructive-tint: color-mix(in oklab, var(--destructive) 12%, var(--background));
+    --success: oklch(0.527 0.154 150.069);
+    --success-soft: color-mix(in oklab, var(--success) 10%, transparent);
+    --success-foreground: oklch(0.985 0.001 106.423);
+    --success-icon: oklch(72.3% 0.219 149.579);
+    --error-icon: oklch(63.7% 0.237 25.331);
+    --warning: oklch(76.9% 0.188 70.08);
+    --source-primary: oklch(0.8 0.165 84);
+    --source-generated: oklch(0.6 0.22 300);
+    --neutral: oklch(62.3% 0.214 259.815);
+    --border: oklch(0.923 0.003 48.717);
+    --input: oklch(0.985 0.001 106.423);
+    --outline: oklch(from var(--foreground) l c h / 0.3);
+    --ring: var(--outline);
+    --chart-1: oklch(0.869 0.005 56.366);
+    --chart-2: oklch(0.553 0.013 58.071);
+    --chart-3: oklch(0.444 0.011 73.639);
+    --chart-4: oklch(0.374 0.01 67.558);
+    --chart-5: oklch(0.268 0.007 34.298);
+    --sidebar: oklch(1 0 0);
+    --sidebar-foreground: oklch(0.268 0.007 34.298);
+    --sidebar-primary: oklch(0.268 0.007 34.298);
+    --sidebar-primary-foreground: oklch(0.985 0.001 106.423);
+    --sidebar-accent: oklch(0.923 0.003 48.717);
+    --sidebar-accent-foreground: oklch(0.268 0.007 34.298);
+    --sidebar-border: oklch(0.923 0.003 48.717);
+    --sidebar-ring: oklch(0.268 0.007 34.298);
+    --atmosphere-blue-off: oklch(78.4% 0.165 220.2);
+    /* Lighter steps of a cool ramp turn their hue down and darker steps turn it up, so the pair stays in the blue's family. */
+    --selection: oklch(from var(--color-atmosphere-blue) 0.88 0.06 calc(h - 7) / 0.8);
+    --selection-foreground: oklch(from var(--color-atmosphere-blue) calc(l - 0.12) c calc(h + 7));
+    --motion-duration-fast: 120ms;
+    --motion-duration-ui: 160ms;
+    --motion-duration-overlay: 240ms;
+    --popover-shadow:
+        0 0 0 1px oklch(0.216 0.006 56.043 / 0.08), 0 8px 24px -8px oklch(0.216 0.006 56.043 / 0.16),
+        0 2px 6px -2px oklch(0.216 0.006 56.043 / 0.08);
+    --radius: 0.45rem;
+    --state-art-digest: url('../js/assets/states/digest-light.webp');
+    --state-art-sources: url('../js/assets/states/sources-light.webp');
+    --state-art-library: url('../js/assets/states/library-light.webp');
+}
+
+.dark {
+    color-scheme: dark;
+    --background: oklch(0.147 0.004 49.25);
+    --foreground: oklch(0.97 0.001 106.424);
+    --card: oklch(0.147 0.004 49.25);
+    --card-foreground: oklch(0.97 0.001 106.424);
+    --popover: oklch(0.216 0.006 56.043);
+    --popover-foreground: oklch(0.97 0.001 106.424);
+    --primary: oklch(0.923 0.003 48.717);
+    --primary-foreground: oklch(0.216 0.006 56.043);
+    --secondary: oklch(0.268 0.007 34.298);
+    --secondary-foreground: oklch(0.97 0.001 106.424);
+    --muted: oklch(0.216 0.006 56.043);
+    --muted-soft: color-mix(in oklab, var(--muted) 60%, transparent);
+    --muted-foreground: oklch(0.869 0.005 56.366);
+    --subtle-foreground: oklch(0.553 0.013 58.071);
+    --accent: oklch(0.268 0.007 34.298);
+    --accent-foreground: oklch(0.97 0.001 106.424);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.147 0.004 49.25);
+    --destructive-soft: color-mix(in oklab, var(--destructive) 15%, transparent);
+    --destructive-tint: color-mix(in oklab, var(--destructive) 18%, var(--background));
+    --success: oklch(0.723 0.219 149.579);
+    --success-soft: color-mix(in oklab, var(--success) 15%, transparent);
+    --success-foreground: oklch(0.147 0.004 49.25);
+    --source-primary: oklch(0.84 0.15 88);
+    --source-generated: oklch(0.7 0.16 300);
+    --border: oklch(0.374 0.01 67.558);
+    --input: oklch(0.25 0.007 45);
+    --outline: oklch(from var(--foreground) l c h / 0.25);
+    --ring: var(--outline);
+    --sidebar: oklch(0.147 0.004 49.25);
+    --sidebar-foreground: oklch(0.97 0.001 106.424);
+    --sidebar-primary: oklch(0.923 0.003 48.717);
+    --sidebar-primary-foreground: oklch(0.216 0.006 56.043);
+    --sidebar-accent: oklch(0.268 0.007 34.298);
+    --sidebar-accent-foreground: oklch(0.97 0.001 106.424);
+    --sidebar-border: oklch(0.374 0.01 67.558);
+    --sidebar-ring: oklch(0.923 0.003 48.717);
+    --selection: oklch(from var(--color-atmosphere-blue) calc(l - 0.05) c calc(h + 7) / 0.8);
+    --selection-foreground: oklch(from var(--color-atmosphere-blue) 0.97 0.02 calc(h - 7));
+    --popover-shadow: 0 12px 32px -8px oklch(0 0 0 / 0.56), 0 3px 8px -2px oklch(0 0 0 / 0.4);
+    --state-art-digest: url('../js/assets/states/digest-dark.webp');
+    --state-art-sources: url('../js/assets/states/sources-dark.webp');
+    --state-art-library: url('../js/assets/states/library-dark.webp');
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    html,
+    body,
+    #root {
+        min-height: 100%;
+    }
+
+    /* Reserve the scrollbar's space up front so content doesn't shift sideways once a page grows tall enough to scroll. */
+    html {
+        scrollbar-gutter: stable;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        @apply bg-background font-sans text-base text-foreground;
+        margin: 0;
+    }
+
+    ::selection {
+        background-color: var(--selection);
+        color: var(--selection-foreground);
+    }
+
+    /* --outline is the foreground at an alpha, so it takes the tone of any surface; it sits near 2:1 everywhere, deliberately below WCAG's 3:1 for focus indicators. */
+    :focus-visible {
+        outline: 1px solid var(--outline);
+        outline-offset: 2px;
+    }
+
+    /* Base UI focuses the popup itself when it holds no control; the open popup already marks where focus is. */
+    [data-slot='popover-content']:focus-visible,
+    [data-slot='dialog-popup']:focus-visible,
+    [data-slot='drawer-popup']:focus-visible {
+        outline: none;
+    }
+
+    [data-slot='input']:focus-visible,
+    [data-slot='textarea']:focus-visible {
+        outline-offset: -2px;
+    }
+
+    a,
+    button,
+    input,
+    label,
+    [role='button'] {
+        touch-action: manipulation;
+    }
+
+    button,
+    [role='button'] {
+        @apply select-none;
+    }
+
+    a:active {
+        opacity: 0.7;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root,
+    .light {
+        --motion-duration-fast: 1ms;
+        --motion-duration-ui: 1ms;
+        --motion-duration-overlay: 1ms;
+    }
+}
+
+/* Unlayered, so it outranks the colour and decoration utilities on the sample it draws (resources/js/components/ui/skeleton.tsx). */
+.skeleton {
+    --skeleton-delay: calc(150ms - var(--skeleton-elapsed, 0ms));
+    user-select: none;
+    animation: skeleton-hold 0s var(--skeleton-delay) backwards;
+}
+
+.skeleton,
+.skeleton * {
+    color: transparent;
+    caret-color: transparent;
+    text-decoration-line: none;
+}
+
+.skeleton-text {
+    background-color: var(--muted);
+    border-radius: 0.3em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+
+.skeleton ::placeholder {
+    color: transparent;
+}
+
+.skeleton :is(img, svg, input, textarea, select, button) {
+    background-color: var(--muted);
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.skeleton button::after {
+    content: none;
+}
+
+.skeleton img {
+    object-position: 200vw;
+}
+
+.skeleton svg * {
+    fill: none;
+    stroke: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .skeleton {
+        animation:
+            skeleton-hold 0s var(--skeleton-delay) backwards,
+            skeleton-pulse 2.4s var(--skeleton-delay) ease-in-out infinite;
+    }
+}
+
+/* Hidden for its first 150ms, so a quick load never flashes a skeleton. */
+@keyframes skeleton-hold {
+    from {
+        visibility: hidden;
+    }
+}
+
+@keyframes skeleton-pulse {
+    50% {
+        opacity: 0.5;
+    }
+}
+
+/* Widens a box by the negative margin it bleeds into, such as -mx-3 with w-bleed-3, since a button does not stretch to fill it. */
+@utility w-bleed-* {
+    width: calc(100% + var(--spacing) * --value(integer) * 2);
+}
+
+/* The raised button: a top highlight and a 1px gradient rim, drawn by an ::after masked down to its padding. Variants set the surface. */
+@utility post-row-actions-fade {
+    background: linear-gradient(to right in oklch, transparent, var(--secondary) 2.5rem);
+}
+
+@utility mark-on-horizon {
+    & svg {
+        translate: 0 calc(20 / 144 * 100%);
+    }
+}
+
+@utility raised {
+    --btn-from: color-mix(in oklch, var(--btn-surface), white 15%);
+    --btn-highlight: color-mix(in oklch, var(--btn-surface), white 30%);
+
+    &::after {
+        content: '';
+        pointer-events: none;
+        position: absolute;
+        inset: 0;
+        padding: 1px;
+        border-radius: inherit;
+        background-image: linear-gradient(
+            to bottom in oklab,
+            color-mix(in oklch, var(--btn-from), black 10%) 0%,
+            color-mix(in oklch, var(--btn-surface), black 10%) 100%
+        );
+        mask:
+            linear-gradient(#000 0 0) content-box exclude,
+            linear-gradient(#000 0 0);
+    }
+}
+
+@utility btn-surface-* {
+    --btn-surface: --value(--color-*);
+}
+
+/* A page state's symbol: its mode's smear art seen through the shape. Each shape is half a viewBox unit per pixel, so every symbol keeps the logo's bar weight. */
+@utility state-symbol {
+    background-image: var(--state-art);
+    background-size: cover;
+    background-position: center;
+    mask-size: 100% 100%;
+}
+
+@utility state-symbol-calm {
+    --state-art: var(--state-art-digest);
+    mask-image: url('../js/assets/states/calm.svg');
+    width: 7rem;
+    height: 5.5rem;
+}
+
+@utility state-symbol-streams {
+    --state-art: var(--state-art-sources);
+    mask-image: url('../js/assets/states/streams.svg');
+    width: 6rem;
+    height: 6rem;
+}
+
+@utility state-symbol-shelf {
+    --state-art: var(--state-art-library);
+    mask-image: url('../js/assets/states/shelf.svg');
+    width: 5.875rem;
+    height: 5.875rem;
+}
+
+@utility state-symbol-loop {
+    --state-art: var(--state-art-digest);
+    mask-image: url('../js/assets/states/loop.svg');
+    width: 5.5rem;
+    height: 5.5rem;
+}
+
+/* Base UI's drawer sets the swipe variables: the backdrop fades as the popup follows the finger, and a release finishes at the swipe's speed. */
+@utility drawer-fade {
+    opacity: calc(1 - var(--drawer-swipe-progress));
+}
+
+@utility drawer-release {
+    --tw-duration: calc(var(--drawer-swipe-strength) * var(--motion-duration-overlay));
+    transition-duration: calc(var(--drawer-swipe-strength) * var(--motion-duration-overlay));
+}
+
+@utility drawer-slide-x {
+    transform: translateX(var(--drawer-swipe-movement-x));
+
+    &[data-starting-style],
+    &[data-ending-style] {
+        transform: translateX(calc(100% + 1rem));
+    }
+}
+
+@utility drawer-slide-y {
+    transform: translateY(var(--drawer-swipe-movement-y));
+
+    &[data-starting-style],
+    &[data-ending-style] {
+        transform: translateY(100%);
+    }
+}
+
+:root {
+    --grid-sidebar: 11rem minmax(0, 1fr);
+    --grid-specimen: 3rem minmax(0, 1fr);
+    --grid-trailing: 1fr auto;
+    --grid-stepper: 2.75rem 1fr 2.75rem;
+    --grid-feature-rows: auto auto 1fr;
+    --grid-usage: 1fr repeat(3, 5.5rem);
+    --grid-usage-row: 2rem 1fr;
+    --grid-usage-row-wide: 2rem 1fr repeat(3, 5.5rem);
+    --safe-bottom: env(safe-area-inset-bottom);
+    --banner-top: calc(0.5rem + env(safe-area-inset-top));
+    --skip-link-top: calc(1rem + env(safe-area-inset-top));
+    --dialog-width: calc(100% - 2rem);
+    --dialog-max-height: calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    --dialog-short-max-height: 85dvh;
+    --sheet-max-height: 92dvh;
+    --palette-top: min(16dvh, 8rem);
+    --palette-max-height: min(26rem, 60dvh);
+    --excerpt-measure: 60ch;
+    --composer-max-height: 50dvh;
+    --app-header-fade: 2rem;
+    --app-mode-nav-inset: max(1rem, env(safe-area-inset-bottom));
+}
+
+html:has(.app-header) {
+    scroll-padding-top: calc(var(--app-header-height, 0px) + var(--app-header-fade));
+    scroll-padding-bottom: calc(var(--app-mode-nav-height, 0px) + var(--app-mode-nav-inset));
+}
+
+.app-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding-top: calc(1.5rem + env(safe-area-inset-top));
+    background: var(--background);
+}
+
+.app-header::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    height: var(--app-header-fade);
+    background: linear-gradient(var(--background), transparent);
+    pointer-events: none;
+}
+
+@property --digest-date-edge {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: transparent;
+}
+
+/* The selected day always sits in the centre column, so a mask symmetric about the centre fades days equally by distance, even when the later slots are empty. */
+.digest-date-nav {
+    mask-image: linear-gradient(to right, var(--digest-date-edge), #000 40%, #000 60%, var(--digest-date-edge));
+    transition: --digest-date-edge var(--motion-duration-overlay) var(--ease-out);
+}
+
+.digest-date-nav:hover,
+.digest-date-nav:focus-within {
+    --digest-date-edge: #000;
+}
+
+/* Nothing paints into a reserved scrollbar gutter, so admin pages give it up to let the banner reach the edge. */
+html:has(.app-banner) {
+    scrollbar-gutter: auto;
+}
+
+.app-shell > main {
+    margin-inline: auto;
+    padding-top: 2rem;
+    padding-bottom: calc(8rem + env(safe-area-inset-bottom));
+}
+
+.app-mode-nav {
+    position: fixed;
+    z-index: 30;
+    inset-inline: 1rem;
+    bottom: var(--app-mode-nav-inset);
+    display: grid;
+    /* Like iOS's floating tab bar: each tab keeps its own width and the capsule hugs them, so three tabs sit together in the middle. */
+    grid-template-columns: repeat(3, 5.5rem);
+    width: fit-content;
+    margin-inline: auto;
+    padding: 0.5rem 0.25rem;
+    border: 1px solid color-mix(in oklab, var(--popover) 65%, transparent);
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--background) 85%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 4px 20px color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.app-mode-link {
+    display: flex;
+    min-height: 3rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-book);
+}
+
+.app-mode-artwork {
+    display: flex;
+    height: 1.5rem;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (min-width: 48rem) {
+    html:has(.app-header) {
+        scroll-padding-bottom: 0;
+    }
+
+    .app-header {
+        padding-top: 2.5rem;
+    }
+
+    .app-shell > main {
+        width: min(48rem, calc(100% - 20rem));
+        padding-top: 6rem;
+        padding-bottom: 5rem;
+    }
+
+    .app-mode-nav {
+        top: 50%;
+        right: auto;
+        bottom: auto;
+        left: 3.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: none;
+        transform: translateY(-50%);
+    }
+
+    .app-mode-link {
+        min-height: 2rem;
+        align-items: flex-start;
+        font-size: var(--text-base);
+    }
+
+    .app-mode-artwork {
+        display: none;
+    }
 }
