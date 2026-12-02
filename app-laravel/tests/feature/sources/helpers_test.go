@@ -94,8 +94,13 @@ func follow(t *testing.T, reader *laraveltest.Client, method, path string, body 
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "text/html, application/xhtml+xml")
 	request.Header.Set("X-Inertia", "true")
+	request.Header.Set("X-Inertia-Version", assetVersion(reader))
 	request.Header.Set("Referer", "http://localhost/sources")
 	return reader.Do(request)
+}
+
+func assetVersion(reader *laraveltest.Client) string {
+	return reader.WithoutRedirects().WithHeader("X-Inertia", "true").Get("/sources").Header.Get("X-Inertia-Version")
 }
 
 func signInWithScopes(t *testing.T, client *laraveltest.Client, pds *tests.PDS, user models.User, granted []string) *laraveltest.Client {
