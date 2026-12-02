@@ -6,48 +6,40 @@ import { animateWithoutWebAnimations } from '../../test/web-animations';
 GlobalRegistrator.register({ url: 'http://app.example.com/' });
 animateWithoutWebAnimations();
 const { act } = await import('react');
+const { usePage } = await import('@inertiajs/react');
 const { default: Digest } = await import('./Index');
-const { renderPage } = await import('../../test/inertia');
+const { answerVisits, renderPage, visits } = await import('../../test/inertia');
+const { toDateKey } = await import('@/lib/digest-dates');
+const { subscriptionChanges } = await import('@/lib/add-source');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const realFetch = globalThis.fetch;
 let cleanup = () => {};
 afterEach(() => {
     cleanup();
     cleanup = () => {};
-    globalThis.fetch = realFetch;
 });
 afterAll(() => GlobalRegistrator.unregister());
 
-type Routes = { feeds: Response; newsletters: Response };
+type DigestProps = Parameters<typeof Digest>[0];
 
-async function emptyDigest({ feeds, newsletters }: Routes) {
-    globalThis.fetch = Object.assign(
-        async (input: RequestInfo | URL) => {
-            const path = new URL(String(input), 'http://app.example.com').pathname;
-            if (path === '/api/digest') return Response.json({ date: '2026-10-29', entries: [], hasActiveJob: false });
-            if (path === '/sources/feeds') return feeds.clone();
-            if (path === '/sources/newsletters') return newsletters.clone();
-            return Response.json({ code: 'not_found', message: 'not found' }, { status: 404 });
-        },
-        { preconnect: realFetch.preconnect },
-    );
-    const { container, unmount } = await renderPage(() => <Digest />);
-    cleanup = unmount;
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    return container.textContent ?? '';
+function DigestPage() {
+    return <Digest {...(usePage().props as DigestProps)} />;
 }
 
-async function renderDigest(
-    entries: unknown[],
-    respond = () => Response.json({ date: '2026-10-29', entries, hasActiveJob: false }),
-) {
-    globalThis.fetch = Object.assign(async () => respond(), { preconnect: realFetch.preconnect });
-    const { container, unmount } = await renderPage(() => <Digest />);
+const today = () => toDateKey(new Date());
+
+function day(entries: unknown[], { hasActiveJob = false, date = today() } = {}) {
+    return { date, entries, hasActiveJob };
+}
+
+async function renderDigest(props: Record<string, unknown>) {
+    const { container, unmount } = await renderPage(() => <DigestPage />, { props });
     cleanup = unmount;
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    await wait(20);
     return container;
 }
+
+const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 
 function feedEntry(slug: string, title: string, primary: boolean, extra: Record<string, unknown> = {}) {
     return {
@@ -64,14 +56,17 @@ function feedEntry(slug: string, title: string, primary: boolean, extra: Record<
 }
 
 test('primary sources lead the digest with an excerpt, and an image only when the server offers one', async () => {
-    const container = await renderDigest([
-        feedEntry('newer', 'Newer ordinary post', false),
-        feedEntry('pictured', 'Primary post with image', true, {
-            body: '<p>First   paragraph.</p><p>Second <em>paragraph</em>.</p>',
-            image: '/api/entries/pictured/image',
-        }),
-        feedEntry('plain', 'Primary post without image', true),
-    ]);
+    const container = await renderDigest({
+        hasSources: true,
+        digest: day([
+            feedEntry('newer', 'Newer ordinary post', false),
+            feedEntry('pictured', 'Primary post with image', true, {
+                body: '<p>First   paragraph.</p><p>Second <em>paragraph</em>.</p>',
+                image: '/api/entries/pictured/image',
+            }),
+            feedEntry('plain', 'Primary post without image', true),
+        ]),
+    });
     const titles = [...container.querySelectorAll('h2, li a[href*="newer"]')].map((node) => node.textContent);
     expect(titles).toEqual(['Primary post with image', 'Primary post without image', 'Newer ordinary post']);
     expect(container.textContent).toContain('First paragraph. Second paragraph.');
@@ -87,24 +82,21 @@ test('a source with several posts keeps its latest in place and folds the rest b
         faviconUrl: null,
     };
     const post = (slug: string, source: Record<string, unknown>) => ({ ...feedEntry(slug, slug, false), source });
-    const container = await renderDigest([
-        post('links-latest', linkblog),
-        post('weekly', {
-            title: 'Example Weekly',
-            siteUrl: 'https://links.example.com',
-            feedUrl: 'https://weekly.example.com/feed',
-            faviconUrl: null,
-        }),
-        post('links-older', linkblog),
-        post('letter', {
-            kind: 'newsletter',
-            id: 'letters',
-            title: 'Example Letters',
-            siteUrl: null,
-            faviconUrl: null,
-        }),
-        post('links-oldest', linkblog),
-    ]);
+    const container = await renderDigest({
+        hasSources: true,
+        digest: day([
+            post('links-latest', linkblog),
+            post('weekly', {
+                title: 'Example Weekly',
+                siteUrl: 'https://links.example.com',
+                feedUrl: 'https://weekly.example.com/feed',
+                faviconUrl: null,
+            }),
+            post('links-older', linkblog),
+            post('letter', { kind: 'newsletter', id: 'letters', title: 'Example Letters', siteUrl: null }),
+            post('links-oldest', linkblog),
+        ]),
+    });
     const visible = () => [...container.querySelectorAll('a[href*="?from="]')].map((link) => link.textContent);
     expect(visible()).toEqual(['links-latest', 'weekly', 'letter']);
 
@@ -114,58 +106,59 @@ test('a source with several posts keeps its latest in place and folds the rest b
     expect(visible()).toEqual(['links-latest', 'links-older', 'links-oldest', 'weekly', 'letter']);
 });
 
-test('an open group stays open when a sync brings a newer post from its source, and when the page mounts again', async () => {
-    const source = {
-        title: 'Example Notes',
-        siteUrl: 'https://notes.example.com',
-        feedUrl: 'https://notes.example.com/feed',
-        faviconUrl: null,
-    };
-    const post = (slug: string) => ({ ...feedEntry(slug, slug, false), source });
-    let syncing = true;
-    const respond = () =>
-        Response.json({
-            date: '2026-10-29',
-            entries: syncing
-                ? [post('notes-a'), post('notes-b')]
-                : [post('notes-new'), post('notes-a'), post('notes-b')],
-            hasActiveJob: syncing,
-        });
-    let container = await renderDigest([], respond);
-    const visible = () => [...container.querySelectorAll('a[href*="?from="]')].map((link) => link.textContent);
-    const settle = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+const notes = {
+    title: 'Example Notes',
+    siteUrl: 'https://notes.example.com',
+    feedUrl: 'https://notes.example.com/feed',
+    faviconUrl: null,
+};
+const note = (slug: string) => ({ ...feedEntry(slug, slug, false), source: notes });
 
+test('the digest polls while a sync collects, and an open group stays open when the newer post arrives', async () => {
+    let container = await renderDigest({
+        hasSources: true,
+        digest: day([note('notes-a'), note('notes-b')], { hasActiveJob: true }),
+    });
+    const visible = () => [...container.querySelectorAll('a[href*="?from="]')].map((link) => link.textContent);
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click());
-    await settle(300);
-    syncing = false;
-    await settle(1200);
+    answerVisits((page) => ({
+        ...page,
+        props: { ...page.props, digest: day([note('notes-new'), note('notes-a'), note('notes-b')]) },
+    }));
+
+    await wait(1200);
+    expect(visits.some(({ method, url }) => method === 'get' && url === '/')).toBe(true);
     expect(visible()).toEqual(['notes-new', 'notes-a', 'notes-b']);
 
     act(() => cleanup());
-    container = await renderDigest([], respond);
+    container = await renderDigest({
+        hasSources: true,
+        digest: day([note('notes-new'), note('notes-a'), note('notes-b')]),
+    });
     expect(visible()).toEqual(['notes-new', 'notes-a', 'notes-b']);
 });
 
 test('the arrows and j/k walk the posts from the primary ones down, and Enter opens the one the pointer selected last', async () => {
-    const container = await renderDigest([
-        feedEntry('first-ordinary', 'First ordinary post', false, {
-            source: {
-                title: 'Example Weekly',
-                siteUrl: 'https://weekly.example.com',
-                feedUrl: 'https://weekly.example.com/feed',
-                faviconUrl: null,
-            },
-        }),
-        feedEntry('second-ordinary', 'Second ordinary post', false, {
-            source: {
-                title: 'Example Notes',
-                siteUrl: 'https://notes.example.com',
-                feedUrl: 'https://notes.example.com/feed',
-                faviconUrl: null,
-            },
-        }),
-        feedEntry('lead', 'Primary post', true),
-    ]);
+    const container = await renderDigest({
+        hasSources: true,
+        digest: day([
+            feedEntry('first-ordinary', 'First ordinary post', false, {
+                source: {
+                    title: 'Example Weekly',
+                    siteUrl: 'https://weekly.example.com',
+                    feedUrl: 'https://weekly.example.com/feed',
+                },
+            }),
+            feedEntry('second-ordinary', 'Second ordinary post', false, {
+                source: {
+                    title: 'Example Notes',
+                    siteUrl: 'https://notes.example.com',
+                    feedUrl: 'https://notes.example.com/feed',
+                },
+            }),
+            feedEntry('lead', 'Primary post', true),
+        ]),
+    });
     document.body.append(container);
     const opened: string[] = [];
     container.addEventListener(
@@ -204,120 +197,55 @@ test('the arrows and j/k walk the posts from the primary ones down, and Enter op
     expect(opened).toEqual(['Second ordinary post']);
 });
 
-const notFound = () => Response.json({ code: 'not_found', message: 'not found' }, { status: 404 });
-
-test('a reader with no feeds gets the first-run state even when the server has no newsletter delivery', async () => {
-    const text = await emptyDigest({ feeds: Response.json([]), newsletters: notFound() });
+test('a reader without sources gets the first-run state, and one with sources a quiet day', async () => {
+    let text = (await renderDigest({ hasSources: false, digest: day([]) })).textContent;
     expect(text).toContain('Nothing to read yet.');
     expect(text).not.toContain('A quiet day.');
-});
 
-test('a reader with only a newsletter gets the quiet-day state', async () => {
-    const text = await emptyDigest({
-        feeds: Response.json([]),
-        newsletters: Response.json({
-            active: [
-                {
-                    id: 'n1',
-                    title: 'Example Publication',
-                    senderAddress: 'news@publication.example.com',
-                    primary: false,
-                    tags: [],
-                },
-            ],
-            stopped: [],
-        }),
-    });
+    act(() => cleanup());
+    text = (await renderDigest({ hasSources: true, digest: day([]) })).textContent;
     expect(text).toContain('A quiet day.');
 });
 
-test('a failed feed list offers a retry instead of guessing which empty state applies', async () => {
-    const text = await emptyDigest({
-        feeds: Response.json({ code: 'internal_error', message: 'internal error' }, { status: 500 }),
-        newsletters: Response.json({ active: [], stopped: [] }),
-    });
-    expect(text).toContain('Couldn’t load your sources.');
-    expect(text).not.toContain('A quiet day.');
-    expect(text).not.toContain('Nothing to read yet.');
-});
+test('an empty day keeps the digest skeleton while a sync is still collecting', async () => {
+    const container = await renderDigest({ hasSources: true, digest: day([], { hasActiveJob: true }) });
 
-test('an empty day keeps the digest skeleton while a sync is still collecting, then shows what arrived', async () => {
-    let calls = 0;
-    globalThis.fetch = Object.assign(
-        async () => {
-            calls += 1;
-            return Response.json(
-                calls === 1
-                    ? { date: '2026-10-29', entries: [], hasActiveJob: true }
-                    : {
-                          date: '2026-10-29',
-                          entries: [feedEntry('arrived', 'Freshly collected post', false)],
-                          hasActiveJob: false,
-                      },
-            );
-        },
-        { preconnect: realFetch.preconnect },
-    );
-    const { container, unmount } = await renderPage(() => <Digest />);
-    cleanup = unmount;
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(calls).toBe(1);
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(container.textContent).not.toContain('A quiet day.');
     expect(container.textContent).not.toContain('Nothing to read yet.');
-
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 1100)));
-    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
-    expect(container.textContent).toContain('Freshly collected post');
 });
 
-test('adding a first source never flashes the quiet-day copy before the digest reports its collection', async () => {
-    let feeds: unknown[] = [];
-    let digestCalls = 0;
-    let answerDigest = () => {};
-    globalThis.fetch = Object.assign(
-        async (input: RequestInfo | URL) => {
-            const path = new URL(String(input), 'http://app.example.com').pathname;
-            if (path === '/sources/feeds') return Response.json(feeds);
-            if (path === '/sources/newsletters') return Response.json({ active: [], stopped: [] });
-            digestCalls += 1;
-            if (digestCalls === 1) return Response.json({ date: '2026-10-29', entries: [], hasActiveJob: false });
-            await new Promise<void>((resolve) => {
-                answerDigest = resolve;
-            });
-            return Response.json({ date: '2026-10-29', entries: [], hasActiveJob: true });
-        },
-        { preconnect: realFetch.preconnect },
-    );
-    const { subscriptionChanges } = await import('@/lib/add-source');
-    const { container, unmount } = await renderPage(() => <Digest />);
-    cleanup = unmount;
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+test('adding a first source reloads the digest and never flashes the quiet-day copy', async () => {
+    const container = await renderDigest({ hasSources: false, digest: day([]) });
     expect(container.textContent).toContain('Nothing to read yet.');
+    answerVisits((page) => ({
+        ...page,
+        props: { ...page.props, hasSources: true, digest: day([], { hasActiveJob: true }) },
+    }));
 
-    feeds = [feedEntry('first', 'Example Publication', false)];
     await act(async () => {
         subscriptionChanges.dispatchEvent(new Event('change'));
     });
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(container.textContent).not.toContain('A quiet day.');
+    await wait(20);
 
-    await act(async () => {
-        answerDigest();
-    });
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(visits.some(({ url }) => url === '/')).toBe(true);
+    expect(container.textContent).not.toContain('A quiet day.');
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
 });
 
 test('only today links to the past week', async () => {
-    const today = await renderDigest([feedEntry('today', 'Today post', false)]);
-    const link = [...today.querySelectorAll('a')].find((a) => a.textContent === 'From the past week');
+    const todays = await renderDigest({ hasSources: true, digest: day([feedEntry('today', 'Today post', false)]) });
+    const link = [...todays.querySelectorAll('a')].find((a) => a.textContent === 'From the past week');
     expect(link?.getAttribute('href')).toBe('/catchup');
 
     act(() => cleanup());
     window.history.replaceState(null, '', '/?date=2026-10-01');
     try {
-        const pastDay = await renderDigest([feedEntry('old', 'Old post', false)]);
+        const pastDay = await renderDigest({
+            hasSources: true,
+            digest: day([feedEntry('old', 'Old post', false)], { date: '2026-10-01' }),
+        });
+        expect(pastDay.textContent).toContain('Old post');
         expect(pastDay.textContent).not.toContain('From the past week');
     } finally {
         act(() => cleanup());

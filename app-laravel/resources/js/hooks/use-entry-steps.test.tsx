@@ -76,7 +76,7 @@ test('Right and Left step through the digest day the entry came from', async () 
     await press('j');
     expect(here()).toBe('/entry/b?from=2026-10-14');
     expect(requested).toHaveLength(2);
-    expect(requested[0]).toStartWith('/api/digest?date=2026-10-14&');
+    expect(requested[0]).toStartWith('/entries?from=2026-10-14&timezone=');
 });
 
 test('an entry opened from a newsletter steps through that newsletter, and stops at its first issue', async () => {
@@ -89,7 +89,10 @@ test('an entry opened from a newsletter steps through that newsletter, and stops
     expect(here()).toBe('/entry/first?from=%2Fsources%2Fnewsletters%2Fnl_example');
     await press('ArrowLeft');
     expect(notices).toEqual(['No previous post from this source']);
-    expect(requested).toEqual(['/api/newsletters/nl_example/entries', '/api/newsletters/nl_example/entries']);
+    expect(requested.map((path) => path.split('&')[0])).toEqual([
+        '/entries?from=%2Fsources%2Fnewsletters%2Fnl_example',
+        '/entries?from=%2Fsources%2Fnewsletters%2Fnl_example',
+    ]);
 });
 
 test('an entry collected after the list was loaded is still reached', async () => {

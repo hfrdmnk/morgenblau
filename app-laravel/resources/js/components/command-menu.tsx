@@ -31,7 +31,7 @@ import {
 import { parseReaderFont, readerFontLabels, readerFonts, useReaderFont } from '@/hooks/use-reader-font';
 import { useSources, type FeedSource, type NewsletterSource } from '@/hooks/use-sources';
 import { subscriptionChanges } from '@/lib/add-source';
-import { api, describeMutationError } from '@/lib/api';
+import { describeMutationError } from '@/lib/api';
 import {
     ACTIONS,
     CommandProblem,
@@ -44,6 +44,7 @@ import {
 } from '@/lib/commands';
 import { addCalendarDays, parseDayQuery, startOfToday, toDateKey } from '@/lib/digest-dates';
 import { downloadOpml } from '@/lib/opml';
+import { submit } from '@/lib/inertia-submit';
 import { fold, saveHost, saveKey, saveSourceLabel, saveTitle, type LibrarySave } from '@/lib/library';
 import { APP_MODES, digestHref, libraryHref, newsletterSourceHref, PATHS, saveHref, sourceHref } from '@/lib/paths';
 import { isCommandMenuKey, shortcutKey, shortcutList, SHORTCUTS } from '@/lib/shortcuts';
@@ -889,9 +890,7 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             label: 'Refresh sources',
             keywords: ['sync', 'fetch', 'update', 'reload'],
             run: async () => {
-                await api('/api/digest/refresh', { method: 'POST' });
-                subscriptionChanges.dispatchEvent(new Event('change'));
-                return 'Refreshing your sources';
+                await submit('post', '/digest/refresh', { only: ['digest'] });
             },
         },
         {

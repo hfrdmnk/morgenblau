@@ -1,9 +1,10 @@
+import { router, usePoll } from '@inertiajs/react';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
 import { useEffect, useId, useMemo, useState } from 'react';
 
 import { AddSourceDialog } from '@/components/add-source-dialog';
 import { ArrowRightIcon, ChevronDownIcon } from '@/components/icons';
-import { ItemList, ListError, ListItem } from '@/components/item-list';
+import { ItemList, ListItem } from '@/components/item-list';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/status-state';
 import { Button } from '@/components/ui/button';
@@ -15,25 +16,30 @@ import { MotionFrame } from '@/design/motion';
 import { Text } from '@/design/text';
 import { useAppLocation, useSearch } from '@/hooks/use-app-location';
 import { useCommands } from '@/hooks/use-commands';
-import { useDigest, type DigestEntry } from '@/hooks/use-digest';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useShortcuts } from '@/hooks/use-shortcuts';
-import { useSources, type FeedSource } from '@/hooks/use-sources';
 import { subscriptionChanges } from '@/lib/add-source';
 import { ACTIONS } from '@/lib/commands';
+import type { DigestData, DigestEntry } from '@/lib/digest';
 import { addCalendarDays, selectedDigestDate, startOfToday, toDateKey } from '@/lib/digest-dates';
 import { digestHref, entryHref, PATHS, readerSourceHref } from '@/lib/paths';
 import { entryExcerpt } from '@/lib/reader';
 import { showShortcutNotice } from '@/lib/shortcuts';
 
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
-export default function Digest() {
+const DIGEST_PROPS = ['digest', 'hasSources'];
+const COLLECTING_POLL_MS = 1_000;
+
+type DigestProps = { digest?: DigestData; hasSources?: boolean };
+
+export default function Digest({ digest, hasSources }: DigestProps) {
     const search = useSearch();
     const today = startOfToday();
     const selectedDate = selectedDigestDate(search, today);
     const selectedKey = toDateKey(selectedDate);
-    const digest = useDigest(selectedKey);
-    useDayShortcuts(selectedDate, today, digest.status === 'loaded' ? digest.data.entries : []);
+    const shown = digest?.date === selectedKey ? digest : undefined;
+    useDigestUpdates(shown?.hasActiveJob ?? false);
+    useDayShortcuts(selectedDate, today, shown?.entries ?? []);
     useDocumentTitle(dayName.format(selectedDate));
 
     return (
@@ -41,8 +47,8 @@ export default function Digest() {
             <Text as="h1" size="base" tone="muted" weight="book">
                 {dayName.format(selectedDate)}
             </Text>
-            <DigestContent date={selectedKey} state={digest} />
-            {selectedKey === toDateKey(today) && digest.status === 'loaded' ? (
+            <DigestContent date={selectedKey} digest={shown} hasSources={hasSources} />
+            {selectedKey === toDateKey(today) && shown ? (
                 <Link href={PATHS.catchup} variant="back">
                     <Text as="span">From the past week</Text>
                     <ArrowRightIcon size="md" />
@@ -50,6 +56,20 @@ export default function Digest() {
             ) : null}
         </Frame>
     );
+}
+
+function useDigestUpdates(collecting: boolean) {
+    const { start, stop } = usePoll(COLLECTING_POLL_MS, { only: ['digest'] }, { autoStart: false });
+    useEffect(() => {
+        if (!collecting) return;
+        start();
+        return stop;
+    }, [collecting, start, stop]);
+    useEffect(() => {
+        const refresh = () => router.reload({ only: DIGEST_PROPS });
+        subscriptionChanges.addEventListener('change', refresh);
+        return () => subscriptionChanges.removeEventListener('change', refresh);
+    }, []);
 }
 
 function useDayShortcuts(selected: Date, today: Date, entries: DigestEntry[]) {
@@ -105,8 +125,6 @@ function useDayShortcuts(selected: Date, today: Date, entries: DigestEntry[]) {
     ]);
 }
 
-type DigestData = Extract<ReturnType<typeof useDigest>, { status: 'loaded' }>['data'];
-
 const SAMPLE_SOURCE = { title: 'Example Publication', siteUrl: 'https://example.com', faviconUrl: null };
 const SAMPLE_DIGEST: DigestData = {
     date: '2026-01-01',
@@ -119,25 +137,36 @@ const SAMPLE_DIGEST: DigestData = {
     ].map((title, index) => ({ id: index + 1, entrySlug: `${index}`, title, body: null, source: SAMPLE_SOURCE })),
 };
 
-function DigestContent({ date, state }: { date: string; state: ReturnType<typeof useDigest> }) {
-    const collecting = state.status === 'loaded' && state.data.hasActiveJob && state.data.entries.length === 0;
+function DigestContent({
+    date,
+    digest,
+    hasSources,
+}: {
+    date: string;
+    digest: DigestData | undefined;
+    hasSources: boolean | undefined;
+}) {
+    const collecting = digest?.hasActiveJob && digest.entries.length === 0;
     return (
-        <Skeleton
-            data={state.status === 'loaded' && !collecting ? state.data : null}
-            error={state.status === 'error' ? <ListError label="this digest" retry={state.retry} /> : undefined}
-            label="Loading digest"
-            sample={SAMPLE_DIGEST}
-        >
-            {(digest) => <LoadedDigest date={date} digest={digest} key={date} />}
+        <Skeleton data={digest && !collecting ? digest : null} label="Loading digest" sample={SAMPLE_DIGEST}>
+            {(loaded) => <LoadedDigest date={date} digest={loaded} hasSources={hasSources} key={date} />}
         </Skeleton>
     );
 }
 
 const openSources = new Map<string, Set<string>>();
 
-function LoadedDigest({ date, digest }: { date: string; digest: DigestData }) {
+function LoadedDigest({
+    date,
+    digest,
+    hasSources,
+}: {
+    date: string;
+    digest: DigestData;
+    hasSources: boolean | undefined;
+}) {
     const [open, setOpen] = useState(() => new Set(openSources.get(date)));
-    if (digest.entries.length === 0) return <EmptyDigest digest={digest} />;
+    if (digest.entries.length === 0) return <EmptyDigest hasSources={hasSources} />;
     const toggle = (key: string) => {
         const next = new Set(open);
         if (!next.delete(key)) next.add(key);
@@ -199,29 +228,9 @@ function groupBySource(entries: DigestEntry[]): SourceGroup[] {
     return [...groups.values()];
 }
 
-function EmptyDigest({ digest }: { digest: DigestData }) {
-    const feeds = useSources<FeedSource[]>('/sources/feeds');
-    const newsletters = useSources<{ active: unknown[]; stopped: unknown[] }>('/sources/newsletters');
-    const noSources =
-        feeds.status === 'loaded' && newsletters.status !== 'loading'
-            ? feeds.data.length === 0 && (newsletters.status === 'error' || newsletters.data.active.length === 0)
-            : null;
-    const [changedAt, setChangedAt] = useState<DigestData | null>(null);
-    useEffect(() => {
-        const change = () => setChangedAt(digest);
-        subscriptionChanges.addEventListener('change', change);
-        return () => subscriptionChanges.removeEventListener('change', change);
-    }, [digest]);
-    const waiting = changedAt === digest;
-    const [held, setHeld] = useState(noSources);
-    if (!waiting && held !== noSources) setHeld(noSources);
+function EmptyDigest({ hasSources }: { hasSources: boolean | undefined }) {
     return (
-        <Skeleton
-            data={waiting ? held : noSources}
-            error={feeds.status === 'error' ? <ListError label="your sources" retry={feeds.retry} /> : undefined}
-            label="Loading digest"
-            sample
-        >
+        <Skeleton data={hasSources === undefined ? null : !hasSources} label="Loading digest" sample>
             {(empty) => <EmptyDigestState noSources={empty} />}
         </Skeleton>
     );

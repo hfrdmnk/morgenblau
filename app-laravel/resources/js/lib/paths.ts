@@ -114,25 +114,7 @@ export function digestHref(date?: string): string {
     return date ? `${PATHS.digest}?date=${encodeURIComponent(date)}` : PATHS.digest;
 }
 
-const NEWSLETTER_PAGE = /^\/sources\/newsletters\/(.+)$/;
-
 export function entryListPath(from: string | null, timezone: string): string | null {
-    const source = sourceOrigin(from);
-    if (source) {
-        const newsletter = NEWSLETTER_PAGE.exec(source);
-        return newsletter
-            ? `/api/newsletters/${newsletter[1]}/entries`
-            : `/api/subscriptions/${source.slice(PATHS.sources.length + 1)}/entries`;
-    }
-    if (from === PATHS.catchup) return catchupApiPath(timezone);
-    if (!from || !parseDigestDate(from)) return null;
-    return digestApiPath(from, timezone);
-}
-
-export function digestApiPath(date: string, timezone: string): string {
-    return `/api/digest?${new URLSearchParams({ date, timezone })}`;
-}
-
-export function catchupApiPath(timezone: string): string {
-    return `/api/catchup?${new URLSearchParams({ timezone })}`;
+    const known = sourceOrigin(from) ?? (from === PATHS.catchup || parseDigestDate(from) ? from : null);
+    return known ? `/entries?${new URLSearchParams({ from: known, timezone })}` : null;
 }

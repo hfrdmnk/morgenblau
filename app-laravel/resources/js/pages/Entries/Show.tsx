@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 import { BackLink } from '@/components/back-link';
 import { NewsletterImages } from '@/components/newsletter-images';
@@ -20,11 +20,10 @@ import { copyLink } from '@/hooks/use-copy';
 import { useEntrySave, useSaveState } from '@/hooks/use-entry-save';
 import { useEntryOpen } from '@/hooks/use-entry-open';
 import { useEntrySteps } from '@/hooks/use-entry-steps';
-import { useOnline } from '@/hooks/use-online';
 import { useReaderFont } from '@/hooks/use-reader-font';
 import { useModeShortcuts, useShortcuts } from '@/hooks/use-shortcuts';
-import { api, ApiError } from '@/lib/api';
 import { ACTIONS, CommandProblem, copied, openInTab, type Command } from '@/lib/commands';
+import { submit } from '@/lib/inertia-submit';
 import { PATHS, readerBack, readerSourceHref } from '@/lib/paths';
 import type { EntrySave } from '@/lib/entry-save';
 import {
@@ -39,7 +38,7 @@ import {
 } from '@/lib/reader';
 import { announceRemove, announceSave } from '@/lib/save-announce';
 
-export default function Entry({ slug }: { slug: string }) {
+export default function Entry({ slug, entry }: { slug: string; entry?: ReaderEntry | null }) {
     const from = new URLSearchParams(useSearch()).get('from');
     const { href: back, label: backLabel } = readerBack(from);
     const [, navigate] = useAppLocation();
@@ -74,83 +73,35 @@ export default function Entry({ slug }: { slug: string }) {
                 paddingX={{ base: 'xl', sm: '3xl' }}
                 width="full"
             >
-                <EntryLoader key={slug} navigation={navigation} slug={slug} />
+                <EntryLoader entry={entry} key={slug} navigation={navigation} slug={slug} />
             </Frame>
         </Frame>
     );
 }
 
-type EntryState =
-    | { status: 'loading' }
-    | { status: 'loaded'; entry: ReaderEntry; extracted: boolean; extractionFailed: boolean }
-    | { status: 'error'; error: unknown };
-
 function canExtractArticle(entry: ReaderEntry): boolean {
     return entry.contentType === 'blogpost' && Boolean(httpURL(entry.url));
 }
 
-async function loadEntry(slug: string, signal: AbortSignal): Promise<Extract<EntryState, { status: 'loaded' }>> {
-    const entry = await api<ReaderEntry>(`/api/entries/${encodeURIComponent(slug)}`, { signal, offline: true });
-    const state = { status: 'loaded' as const, entry, extracted: false, extractionFailed: false };
-    if (!canExtractArticle(entry) || entry.body?.trim()) return state;
-    try {
-        state.entry = await api<ReaderEntry>(`/api/entries/${encodeURIComponent(slug)}/extract`, {
-            method: 'POST',
-            signal,
-            offline: true,
-        });
-        state.extracted = Boolean(state.entry.body?.trim());
-        state.extractionFailed = !state.extracted;
-    } catch {
-        state.extractionFailed = true;
-    }
-    return state;
-}
-
-function EntryLoader({ slug, navigation }: { slug: string; navigation: Command[] }) {
-    const [state, setState] = useState<EntryState>({ status: 'loading' });
-    const [attempt, setAttempt] = useState(0);
-    useDocumentTitle(readerTitle(state));
-
-    useEffect(() => {
-        const controller = new AbortController();
-        const signal = controller.signal;
-        void loadEntry(slug, signal)
-            .then((next) => {
-                if (!signal.aborted) setState(next);
-            })
-            .catch((error: unknown) => {
-                if (!signal.aborted) setState({ status: 'error', error });
-            });
-        return () => controller.abort();
-    }, [slug, attempt]);
-
-    const error =
-        state.status === 'error' ? (
-            <EntryError
-                status={state.error instanceof ApiError ? state.error.status : 0}
-                retry={() => {
-                    setState({ status: 'loading' });
-                    setAttempt(attempt + 1);
-                }}
-            />
-        ) : undefined;
+function EntryLoader({
+    slug,
+    entry,
+    navigation,
+}: {
+    slug: string;
+    entry: ReaderEntry | null | undefined;
+    navigation: Command[];
+}) {
+    const loaded = entry === null || entry?.entrySlug === slug ? entry : undefined;
+    useDocumentTitle(loaded ? entryTitle(loaded) : 'Reader');
     return (
         <Skeleton
-            data={state.status === 'loaded' ? state : null}
-            error={error}
+            data={loaded}
+            error={loaded === null ? <EntryUnavailable /> : undefined}
             label="Loading post"
             sample={SAMPLE_ENTRY}
         >
-            {(loaded) => (
-                <Reader
-                    initialEntry={loaded.entry}
-                    initiallyExtracted={loaded.extracted}
-                    extractionFailed={loaded.extractionFailed}
-                    live={loaded !== SAMPLE_ENTRY}
-                    navigation={navigation}
-                />
-            )}
+            {(item) => <Reader initialEntry={item} live={item !== SAMPLE_ENTRY} navigation={navigation} />}
         </Skeleton>
     );
 }
@@ -158,67 +109,32 @@ function EntryLoader({ slug, navigation }: { slug: string; navigation: Command[]
 const SAMPLE_PARAGRAPH =
     'A paragraph of sample text that stands in for the entry while it loads. It runs across several lines, about as long as a paragraph in a typical post, so the skeleton fills the column the way the article will.';
 
-const SAMPLE_ENTRY: Extract<EntryState, { status: 'loaded' }> = {
-    status: 'loaded',
-    extracted: true,
-    extractionFailed: false,
-    entry: {
-        entrySlug: 'sample',
-        title: 'A sample headline about as long as most entries have',
-        contentType: 'blogpost',
-        publishedAt: '2026-01-01T00:00:00Z',
-        body: `<p>${SAMPLE_PARAGRAPH}</p>`.repeat(3),
-        source: { title: 'Example Publication', siteUrl: 'https://example.com' },
-    },
+const SAMPLE_ENTRY: ReaderEntry = {
+    entrySlug: 'sample',
+    title: 'A sample headline about as long as most entries have',
+    contentType: 'blogpost',
+    publishedAt: '2026-01-01T00:00:00Z',
+    body: `<p>${SAMPLE_PARAGRAPH}</p>`.repeat(3),
+    source: { title: 'Example Publication', siteUrl: 'https://example.com' },
 };
 
-const ENTRY_ERRORS: Record<number, [string, string]> = {
-    404: ['Post unavailable', 'It may have been removed, or its source is no longer in your digest.'],
-    401: ['Sign in to read this post', 'Your session may have ended.'],
-};
-
-function entryErrorText(status: number, online: boolean): [string, string] {
-    return (
-        ENTRY_ERRORS[status] ??
-        (online
-            ? ['Couldn’t load this post', 'Try again in a moment.']
-            : ['This post isn’t on this device yet', 'It opens here when you’re back online.'])
-    );
-}
-
-function EntryError({ status, retry }: { status: number; retry: () => void }) {
-    const [title, description] = entryErrorText(status, useOnline());
+function EntryUnavailable() {
     return (
         <Frame align="start" gap="l" role="alert">
             <Text as="h1" size="3xl" tracking="tight" weight="medium">
-                {title}
+                Post unavailable
             </Text>
-            <Text tone="muted">{description}</Text>
-            {status === 401 ? (
-                <Text>
-                    <Link href={PATHS.login} variant="underline">
-                        Sign in
-                    </Link>
-                </Text>
-            ) : status !== 404 ? (
-                <Button variant="secondary" onClick={retry}>
-                    Try again
-                </Button>
-            ) : null}
+            <Text tone="muted">It may have been removed, or its source is no longer in your digest.</Text>
         </Frame>
     );
 }
 
 function Reader({
     initialEntry,
-    initiallyExtracted,
-    extractionFailed,
     live,
     navigation,
 }: {
     initialEntry: ReaderEntry;
-    initiallyExtracted: boolean;
-    extractionFailed: boolean;
     live: boolean;
     navigation: Command[];
 }) {
@@ -230,14 +146,7 @@ function Reader({
             <ReaderHeader entry={entry} />
             <ReaderMedia entry={entry} onChange={setEntry} />
             <ReaderBody entry={entry} />
-            {canExtractArticle(entry) ? (
-                <ArticleExtraction
-                    entry={entry}
-                    onChange={setEntry}
-                    initiallyExtracted={initiallyExtracted}
-                    extractionFailed={extractionFailed}
-                />
-            ) : null}
+            {canExtractArticle(entry) ? <ArticleExtraction entry={entry} live={live} onChange={setEntry} /> : null}
             <ReaderEnd save={save} />
             <ReaderRail entry={entry} save={save} />
             {live ? <ReaderCommands entry={entry} navigation={navigation} onChange={setEntry} save={save} /> : null}
@@ -372,46 +281,58 @@ function EntryVideo({ entry }: { entry: ReaderEntry }) {
     return <ReaderVideo video={readerMetadata(entry.metadata).video} title={title} />;
 }
 
+const EXTRACTION_FAILED = 'Morgenblau couldn’t load the full article. Try again or open the original.';
+const NOTHING_MORE = 'Morgenblau couldn’t find more of this article. Read the original or try again.';
+
+async function fullArticle(slug: string): Promise<ReaderEntry | null> {
+    const page = await submit('post', `${PATHS.entry}/${encodeURIComponent(slug)}/extract`, { only: ['entry'] });
+    return (page.props.entry as ReaderEntry | null | undefined) ?? null;
+}
+
 function ArticleExtraction({
     entry,
+    live,
     onChange,
-    initiallyExtracted,
-    extractionFailed,
 }: {
     entry: ReaderEntry;
+    live: boolean;
     onChange: (entry: ReaderEntry) => void;
-    initiallyExtracted: boolean;
-    extractionFailed: boolean;
 }) {
-    const [extracted, setExtracted] = useState(initiallyExtracted);
-    const [pending, setPending] = useState(false);
-    const [notice, setNotice] = useState(
-        extractionFailed ? 'Morgenblau couldn’t load the full article. Try again or open the original.' : '',
-    );
+    const needsArticle = live && !entry.body?.trim();
+    const [extracted, setExtracted] = useState(false);
+    const [pending, setPending] = useState(needsArticle);
+    const [notice, setNotice] = useState('');
 
-    async function extract() {
+    function request(automatic: boolean) {
+        fullArticle(entry.entrySlug)
+            .then(
+                (updated) => {
+                    if (updated && hasNewReaderContent(entry.body, updated.body)) {
+                        onChange(updated);
+                        setExtracted(true);
+                    } else {
+                        setNotice(automatic ? EXTRACTION_FAILED : NOTHING_MORE);
+                    }
+                },
+                () => setNotice(EXTRACTION_FAILED),
+            )
+            .finally(() => setPending(false));
+    }
+
+    function extract() {
         setPending(true);
         setNotice('');
-        try {
-            const updated = await api<ReaderEntry>(`/api/entries/${encodeURIComponent(entry.entrySlug)}/extract`, {
-                method: 'POST',
-            });
-            if (hasNewReaderContent(entry.body, updated.body)) {
-                onChange(updated);
-                setExtracted(true);
-            } else {
-                setNotice('Morgenblau couldn’t find more of this article. Read the original or try again.');
-            }
-        } catch {
-            setNotice('Morgenblau couldn’t load the full article. Try again or open the original.');
-        } finally {
-            setPending(false);
-        }
+        request(false);
     }
+
+    const extractEmptyArticle = useEffectEvent(() => {
+        if (needsArticle) request(true);
+    });
+    useEffect(() => extractEmptyArticle(), []);
 
     return (
         <Frame gap="xl">
-            {extracted ? null : <ExtractPrompt onExtract={() => void extract()} pending={pending} />}
+            {extracted ? null : <ExtractPrompt onExtract={extract} pending={pending} />}
             <ReaderNotice notice={notice} />
         </Frame>
     );
@@ -447,10 +368,6 @@ function ReaderBody({ entry }: { entry: ReaderEntry }) {
 function sourceTitle(entry: ReaderEntry): string {
     const url = httpURL(entry.source.siteUrl) || httpURL(entry.source.feedUrl);
     return entry.source.title || (url ? new URL(url).hostname : 'Unknown source');
-}
-
-function readerTitle(state: EntryState): string {
-    return state.status === 'loaded' ? entryTitle(state.entry) : 'Reader';
 }
 
 function entryTitle(entry: ReaderEntry): string {
