@@ -2,17 +2,164 @@ package services
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"time"
 
+	"github.com/bluesky-social/indigo/atproto/auth/oauth"
+	"github.com/bluesky-social/indigo/atproto/identity"
+	"github.com/bluesky-social/indigo/atproto/syntax"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+
+	"app/access"
+	"app/atidentity"
+	"app/atsession"
+	"app/localnet"
+	oauthconfig "app/oauth/config"
+	"app/oauth/localflow"
+	"app/oauth/store"
+	"app/profiles"
+	"app/safehttp"
 )
 
-type Services struct{}
+type SignIn interface {
+	StartAuthFlow(ctx context.Context, identifier string) (string, error)
+	ProcessCallback(ctx context.Context, params url.Values) (*oauth.ClientSessionData, error)
+	Logout(ctx context.Context, did syntax.DID, sessionID string) error
+}
+
+type Services struct {
+	SafeClient      *http.Client
+	Identity        identity.Directory
+	LocalNetwork    *localnet.Network
+	OAuthClient     *oauthconfig.Config
+	OAuthErr        error
+	SignIn          SignIn
+	SessionStore    store.Store
+	Sessions        *atsession.Manager
+	Profiles        *profiles.Cache
+	Admins          access.Admins
+	Allowlist       access.Allowlist
+	FeedbackEnabled bool
+}
 
 func New(env *config.Env, app *laravel.App) Services {
-	return Services{}
+	getenv := func(name string) string { return env.String(name, "") }
+
+	localNetwork, err := localnet.Load(getenv)
+	if err != nil {
+		slog.Error("local PLC and PDS disabled", "err", err)
+		localNetwork = nil
+	}
+	safeClient := safehttp.NewClient(30*time.Second, 5, localNetwork.SafeHTTPOptions()...)
+	directory := atidentity.Guarded(safeClient)
+	if localNetwork != nil {
+		directory = atidentity.Local(safeClient, localNetwork.PLC, localNetwork.PDS)
+	}
+
+	oauthClient, oauthErr := oauthconfig.Load(oauthEnv(getenv), app.Config().Server.Port)
+	var oauthApp atsession.OAuthApp = unconfigured{fmt.Errorf("OAuth sign-in is not configured: %w", oauthErr)}
+	var signIn SignIn = unconfigured{fmt.Errorf("OAuth sign-in is not configured: %w", oauthErr)}
+	if oauthErr == nil {
+		clientApp := NewOAuthApp(oauthClient.Indigo, safeClient, directory)
+		oauthApp, signIn = clientApp, clientApp
+		if localNetwork != nil {
+			signIn = localflow.App{ClientApp: clientApp, PDS: localNetwork.PDS}
+		}
+	}
+
+	return Services{
+		SafeClient:      safeClient,
+		Identity:        directory,
+		LocalNetwork:    localNetwork,
+		OAuthClient:     oauthClient,
+		OAuthErr:        oauthErr,
+		SignIn:          signIn,
+		Sessions:        atsession.NewManager(oauthApp, devConfig(getenv, localNetwork), safeClient, store.Store{}),
+		Profiles:        profiles.New(directory, profiles.PDSFetcher{Client: safeClient}),
+		Admins:          env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
+		Allowlist:       allowlist(env),
+		FeedbackEnabled: getenv("FEEDBACK_EMAIL") != "",
+	}
 }
 
 func From(ctx context.Context) *Services {
 	return laravel.ServicesOf[*Services](ctx)
+}
+
+func NewOAuthApp(cfg *oauth.ClientConfig, client *http.Client, directory identity.Directory) *oauth.ClientApp {
+	app := oauth.NewClientApp(cfg, store.Store{})
+	app.Client = client
+	app.Dir = directory
+	return app
+}
+
+func oauthEnv(getenv func(string) string) map[string]string {
+	vars := map[string]string{}
+	for _, name := range []string{
+		"BLUESKY_OAUTH_PRIVATE_KEY",
+		"BLUESKY_OAUTH_SCOPE",
+		"BLUESKY_OAUTH_CLIENT_NAME",
+		"BLUESKY_OAUTH_CLIENT_URI",
+		"BLUESKY_CLIENT_ID",
+		"BLUESKY_REDIRECT",
+	} {
+		vars[name] = getenv(name)
+	}
+	return vars
+}
+
+func devConfig(getenv func(string) string, localNetwork *localnet.Network) *atsession.DevConfig {
+	dev, err := atsession.LoadDevConfig(getenv)
+	if err == nil {
+		err = localNetwork.CheckDevPDS(dev)
+	}
+	if err != nil {
+		slog.Error("development login disabled", "err", err)
+		return nil
+	}
+	return dev
+}
+
+func allowlist(env *config.Env) access.Allowlist {
+	if !env.Bool("ALPHA_ENABLED", false) {
+		return nil
+	}
+	if env.Require("ALPHA_ALLOWED_DIDS") == "" {
+		return access.Allowlist{}
+	}
+	return env.Value("ALPHA_ALLOWED_DIDS", access.Allowlist{}, didList(access.ParseAllowlist))
+}
+
+func didList[T any](parse func(string) (T, error)) func(string) (T, error) {
+	return func(raw string) (T, error) {
+		list, err := parse(raw)
+		if err != nil {
+			var zero T
+			return zero, errors.New("isn't a comma-separated list of DIDs")
+		}
+		return list, nil
+	}
+}
+
+type unconfigured struct{ err error }
+
+func (u unconfigured) StartAuthFlow(context.Context, string) (string, error) {
+	return "", u.err
+}
+
+func (u unconfigured) ProcessCallback(context.Context, url.Values) (*oauth.ClientSessionData, error) {
+	return nil, u.err
+}
+
+func (u unconfigured) ResumeSession(context.Context, syntax.DID, string) (*oauth.ClientSession, error) {
+	return nil, u.err
+}
+
+func (u unconfigured) Logout(context.Context, syntax.DID, string) error {
+	return u.err
 }

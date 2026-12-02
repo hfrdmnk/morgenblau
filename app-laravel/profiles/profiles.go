@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"sync"
 	"time"
 
@@ -194,4 +195,24 @@ func (c *Cache) resolve(ctx context.Context, did syntax.DID) (entry, error) {
 	p.Avatar = record.Avatar
 	p.Description = record.Description
 	return entry{profile: p}, nil
+}
+
+func AvatarPath(p Profile) *string {
+	cid := AvatarCID(p)
+	if cid == "" {
+		return nil
+	}
+	path := "/api/avatars/" + p.DID + "/" + cid
+	return &path
+}
+
+func AvatarCID(p Profile) string {
+	if p.Avatar == nil {
+		return ""
+	}
+	u, err := url.Parse(*p.Avatar)
+	if err != nil {
+		return ""
+	}
+	return u.Query().Get("cid")
 }

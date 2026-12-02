@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"os"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -16,6 +18,8 @@ import (
 	"app/jobs"
 	"app/listeners"
 	"app/models"
+	"app/origin"
+	"app/readers"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -27,10 +31,16 @@ func Options() laravel.Options {
 			Web:      routes.Web,
 			API:      routes.API,
 			Channels: routes.Channels,
+			Bare:     routes.Bare,
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			if origin.Guarded(cfg.App.Env) {
+				m.Global.Prepend(web.WrapMiddleware(origin.Cloudflare(os.Getenv)))
+			}
 			m.Web.Append(auth.Session[models.User]{})
+			m.Web.Append(readers.DefaultBodyLimit)
+			m.Web.Append(readers.Resume{})
 
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
@@ -55,7 +65,8 @@ func Options() laravel.Options {
 
 func share(r *web.Request) (inertia.Props, error) {
 	return inertia.Props{
-		"name":   config.From(r).App.Name,
-		"status": r.Session().Get("status"),
+		"name":      config.From(r).App.Name,
+		"status":    r.Session().Get("status"),
+		"auth.user": readers.SharedProfile(r),
 	}, nil
 }

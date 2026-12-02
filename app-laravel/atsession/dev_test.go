@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 )
 
@@ -62,6 +64,46 @@ func TestDevConfigAcceptsPlainHTTPOnlyForALoopbackPDS(t *testing.T) {
 	}
 }
 
+type memoryPasswordStore struct {
+	mu   sync.Mutex
+	rows map[string]atclient.PasswordSessionData
+}
+
+func newMemoryPasswordStore() *memoryPasswordStore {
+	return &memoryPasswordStore{rows: map[string]atclient.PasswordSessionData{}}
+}
+
+func (s *memoryPasswordStore) SavePasswordSession(_ context.Context, sid string, data atclient.PasswordSessionData) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rows[data.AccountDID.String()+"|"+sid] = data
+	return nil
+}
+
+func (s *memoryPasswordStore) GetPasswordSession(_ context.Context, did syntax.DID, sid string) (*atclient.PasswordSessionData, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, ok := s.rows[did.String()+"|"+sid]
+	if !ok {
+		return nil, errors.New("not found")
+	}
+	return &data, nil
+}
+
+func (s *memoryPasswordStore) DeletePasswordSession(_ context.Context, did syntax.DID, sid string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.rows, did.String()+"|"+sid)
+	return nil
+}
+
+func (s *memoryPasswordStore) tokens(did syntax.DID, sid string) (string, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data := s.rows[did.String()+"|"+sid]
+	return data.AccessToken, data.RefreshToken
+}
+
 func TestDevSessionLoginRefreshLogout(t *testing.T) {
 	var creates, refreshes, deletes atomic.Int32
 	pds := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +144,9 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 		}
 	}))
 	defer pds.Close()
-	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client())
+	store := newMemoryPasswordStore()
+	dev := &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}
+	m := NewManager(nil, dev, pds.Client(), store)
 	ctx := context.Background()
 	sess, err := m.LoginDev(ctx)
 	if err != nil {
@@ -114,7 +158,7 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 	if !strings.HasPrefix(sess.Data.SessionID, "dev:") {
 		t.Fatal("development session ID must be outside the OAuth base64url namespace")
 	}
-	if resumed, err := m.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err != nil || resumed != sess {
+	if resumed, err := m.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err != nil || (resumed.Data.AccountDID != sess.Data.AccountDID || resumed.Data.SessionID != sess.Data.SessionID) {
 		t.Fatalf("development session did not resume: %v", err)
 	}
 	if _, err := m.ResumeSession(ctx, syntax.DID("did:plc:other"), sess.Data.SessionID); err == nil {
@@ -133,8 +177,11 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	if access, refresh := store.tokens(sess.Data.AccountDID, sess.Data.SessionID); access != "fresh" || refresh != "refresh-two" {
+		t.Fatalf("stored tokens = %q, %q; a refresh must persist the rotated tokens so another process resumes with them", access, refresh)
+	}
 	again, err := m.LoginDev(ctx)
-	if err != nil || again != sess {
+	if err != nil || again.Data.SessionID != sess.Data.SessionID {
 		t.Fatalf("repeat login did not reuse session: %v", err)
 	}
 	if creates.Load() != 1 || refreshes.Load() != 1 {
@@ -149,11 +196,54 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 	if _, err := m.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("logged-out session resumed")
 	}
-	if _, err := NewManager(nil, nil, pds.Client()).LoginDev(ctx); err == nil {
+	if _, err := NewManager(nil, nil, pds.Client(), store).LoginDev(ctx); err == nil {
 		t.Fatal("disabled dev login succeeded")
 	}
-	if _, err := NewManager(nil, &DevConfig{}, pds.Client()).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
-		t.Fatal("dev session survived restart")
+}
+
+func TestDevSessionResumesInAnotherProcessFromTheStore(t *testing.T) {
+	pds := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/xrpc/com.atproto.server.createSession" {
+			_, _ = w.Write([]byte(`{"did":"did:plc:abcdefghijklmnopqrstuvwx","accessJwt":"access","refreshJwt":"refresh"}`))
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer access" {
+			t.Error("resumed session lost its access token")
+		}
+		_, _ = w.Write([]byte(`{"records":[]}`))
+	}))
+	defer pds.Close()
+	dev := &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}
+	store := newMemoryPasswordStore()
+	ctx := context.Background()
+	sess, err := NewManager(nil, dev, pds.Client(), store).LoginDev(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	worker := NewManager(nil, dev, pds.Client(), store)
+	resumed, err := worker.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID)
+	if err != nil {
+		t.Fatalf("a second process could not resume the stored development session: %v", err)
+	}
+	if !resumed.IsPassword() || (resumed.Data.AccountDID != sess.Data.AccountDID || resumed.Data.SessionID != sess.Data.SessionID) {
+		t.Fatalf("resumed = %+v, want the password session %+v", resumed.Data, sess.Data)
+	}
+	var out any
+	if err := resumed.APIClient().Get(ctx, "com.atproto.repo.listRecords", nil, &out); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := NewManager(nil, dev, pds.Client(), newMemoryPasswordStore()).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+		t.Fatal("resumed a development session the store never held")
+	}
+	if _, err := NewManager(nil, nil, pds.Client(), store).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+		t.Fatal("resumed a development session with development login disabled")
+	}
+	other := &DevConfig{PDS: "https://pds.example.com", Handle: "reader.example", Password: "example-app-password"}
+	if _, err := NewManager(nil, other, pds.Client(), store).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+		t.Fatal("resumed a development session against a PDS other than the configured one")
 	}
 }
 
@@ -174,7 +264,7 @@ func TestDevLoginDoesNotForwardCredentialsOnRedirect(t *testing.T) {
 		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
 	}))
 	defer pds.Close()
-	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client())
+	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore())
 	if _, err := m.LoginDev(context.Background()); err == nil {
 		t.Fatal("redirect login succeeded")
 	}
@@ -197,7 +287,7 @@ func TestDevLoginRecoversRevocationButNotTransientFailure(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":"InvalidToken"}`))
 	}))
 	defer pds.Close()
-	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client())
+	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore())
 	ctx := context.Background()
 	original, err := m.LoginDev(ctx)
 	if err != nil {
