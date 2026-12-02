@@ -32,6 +32,15 @@ func (c *countingRepo) PutRecordIfCID(context.Context, *atsession.Session, synta
 	return &atprepo.RecordRef{}, nil
 }
 
+func (c *countingRepo) CreateRecordIfCommit(context.Context, *atsession.Session, syntax.NSID, map[string]any, string) (*atprepo.RecordRef, error) {
+	c.commits++
+	return &atprepo.RecordRef{}, nil
+}
+
+func (c *countingRepo) GetLatestCommit(context.Context, *atsession.Session) (string, error) {
+	return "bafyhead", nil
+}
+
 func (c *countingRepo) DeleteRecord(context.Context, *atsession.Session, syntax.NSID, string) error {
 	c.commits++
 	return nil
@@ -58,6 +67,10 @@ func commitKinds() map[string]func(context.Context, Gate) error {
 		},
 		"put": func(ctx context.Context, g Gate) error {
 			_, err := g.PutRecord(ctx, nil, collection, "3la", map[string]any{})
+			return err
+		},
+		"createIfCommit": func(ctx context.Context, g Gate) error {
+			_, err := g.CreateRecordIfCommit(ctx, nil, collection, map[string]any{}, "bafyhead")
 			return err
 		},
 		"putIfCID": func(ctx context.Context, g Gate) error {
@@ -142,6 +155,9 @@ func TestReadsNeverSpendTheBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := gate.GetRecord(ctx, nil, collection, "3la"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gate.GetLatestCommit(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := gate.CreateRecord(ctx, nil, collection, map[string]any{}); err != nil {

@@ -33,6 +33,8 @@ type pdsRoute struct {
 	invalid    string
 	maxCommits int
 	mirrors    bool
+	bulk       bool
+	reported   func(t *testing.T, env routeEnv) bool
 	pdsAfter   func(t *testing.T, pds *tests.PDS)
 }
 
@@ -97,6 +99,22 @@ var pdsRoutes = []pdsRoute{
 			}
 		},
 	},
+	{
+		name: "import a batch of feeds", pattern: "POST /sources/import", method: http.MethodPost, path: "/sources/import",
+		body: map[string]any{"sources": []map[string]any{
+			{"feedUrl": "https://feeds.example.com/a.xml", "title": "Example Feed", "tags": []string{"news"}},
+			{"feedUrl": "https://feeds.example.com/b.xml"},
+		}},
+		maxCommits: 2, mirrors: true, bulk: true, reported: importFailuresReported,
+	},
+}
+
+func importFailuresReported(t *testing.T, env routeEnv) bool {
+	t.Helper()
+	result := env.reader.Get("/settings/import").AssertOK().Flash[struct {
+		Failures []map[string]string `json:"failures"`
+	}]("imported")
+	return len(result.Failures) > 0
 }
 
 func seedFeedRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
@@ -169,6 +187,9 @@ func TestPDSRoutesCommitAtMostOnceThenMirror(t *testing.T) {
 			if route.invalid == "" && res.invalid("") {
 				t.Errorf("want no errors")
 			}
+			if route.reported != nil && route.reported(t, env) {
+				t.Errorf("a source reported a failure; a bulk route commits every source it was given")
+			}
 			if got := len(env.pds.Commits()); got > route.maxCommits {
 				t.Errorf("PDS commits = %d, want at most %d; one commit per request keeps a reported failure meaning nothing committed (law 1)", got, route.maxCommits)
 			}
@@ -196,7 +217,7 @@ func TestPDSRoutesLeaveTheIndexUntouchedWhenTheCommitFails(t *testing.T) {
 			if after := snapshot(t, env.client); after != before {
 				t.Errorf("index changed after a failed commit; it may only mirror a committed PDS write (law 1):\nbefore %s\nafter  %s", before, after)
 			}
-			if len(env.pds.Commits()) > 0 && !res.invalid("") {
+			if len(env.pds.Commits()) > 0 && !res.invalid("") && (route.reported == nil || !route.reported(t, env)) {
 				t.Errorf("status = %d with no errors after the commit failed, want a reported failure", res.status)
 			}
 			if got := repairs(env); got != 0 {
@@ -223,8 +244,8 @@ func TestPDSRoutesReportACommittedWriteWhenTheMirrorFails(t *testing.T) {
 			if len(env.pds.Commits()) == 0 {
 				t.Fatal("no PDS commit reached the PDS")
 			}
-			if got := repairs(env); got != 1 {
-				t.Errorf("repair dispatches = %d, want 1", got)
+			if got, want := repairs(env), len(env.pds.Commits()); got != want {
+				t.Errorf("repair dispatches = %d, want %d, one per committed write", got, want)
 			}
 		})
 	}
@@ -248,9 +269,10 @@ func TestEveryPDSRouteCarriesTheBudgetAndIsDrivenByTheRouteChecks(t *testing.T) 
 		t.Fatal("found no handler that reaches the PDS; restore discovery so law 1 checks the real write paths")
 	}
 
-	driven := map[string]bool{}
+	driven, bulk := map[string]bool{}, map[string]bool{}
 	for _, route := range pdsRoutes {
 		driven[route.pattern] = true
+		bulk[route.pattern] = bulk[route.pattern] || route.bulk
 	}
 	wired := map[string]bool{}
 	for _, route := range routes {
@@ -260,8 +282,8 @@ func TestEveryPDSRouteCarriesTheBudgetAndIsDrivenByTheRouteChecks(t *testing.T) 
 		}
 		for _, method := range route.Methods {
 			pattern := method + " " + route.URI
-			if !budgeted {
-				t.Errorf("%s reaches the PDS without pds.OneCommitPerRequest; every PDS route commits at most once (law 1)", pattern)
+			if !budgeted && !bulk[pattern] {
+				t.Errorf("%s reaches the PDS without pds.OneCommitPerRequest; every PDS route commits at most once, or once per source in a bulk row of pdsRoutes (law 1)", pattern)
 			}
 			if !slices.Contains(route.Middleware, "app/readers.HoldSession") {
 				t.Errorf("%s reaches the PDS without readers.HoldSession", pattern)

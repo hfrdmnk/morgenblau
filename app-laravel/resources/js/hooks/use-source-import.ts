@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { api, describeMutationError } from '@/lib/api';
-import { importSources, type ImportOutcome, type ImportPlan } from '@/lib/source-import';
+import { describeMutationError } from '@/lib/api';
+import {
+    importSources,
+    prepareImport,
+    type ImportOutcome,
+    type ImportPlan,
+    type ImportProvider,
+} from '@/lib/source-import';
 
 export type ImportState =
     | { kind: 'idle' }
@@ -11,8 +17,6 @@ export type ImportState =
     | { kind: 'confirm'; plan: ImportPlan }
     | { kind: 'importing'; completed: number; total: number }
     | { kind: 'done'; outcome: ImportOutcome };
-
-type ImportProvider = 'opml' | 'youtube' | 'skyreader' | 'glean';
 
 async function prepareImportBody(provider: ImportProvider, file?: File) {
     const field = provider === 'youtube' ? 'csv' : 'opml';
@@ -44,11 +48,7 @@ export function useSourceImport() {
         request.current = controller;
         setState({ kind: 'preparing', provider });
         try {
-            const plan = await api<ImportPlan>('/api/subscriptions/import/prepare', {
-                method: 'POST',
-                body: await prepareImportBody(provider, file),
-                signal: controller.signal,
-            });
+            const plan = await prepareImport(await prepareImportBody(provider, file));
             controller.signal.throwIfAborted();
             setState(confirmPlan(plan));
         } catch (error) {

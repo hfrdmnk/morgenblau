@@ -1,6 +1,7 @@
 import '@inertiajs/core';
 
 import type { GeneratedSource } from '@/lib/add-source';
+import type { ImportBatch, ImportPlan } from '@/lib/source-import';
 
 export type AppProfile = {
     did: string;
@@ -25,6 +26,8 @@ declare module '@inertiajs/core' {
             generated?: GeneratedSource;
             subscribed?: { rkey: string; fetchRun?: string };
             newsletterSaveId?: string;
+            importPlan?: ImportPlan;
+            imported?: ImportBatch;
         };
     }
 }

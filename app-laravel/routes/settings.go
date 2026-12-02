@@ -8,6 +8,8 @@ import (
 
 	"app/handlers/exports"
 	"app/handlers/followinglists"
+	"app/handlers/importplans"
+	"app/handlers/imports"
 	"app/readers"
 )
 
@@ -16,11 +18,14 @@ func settings(route *routing.Router, cfg *config.Config) {
 	reader.Inertia("/settings", "Settings/General")
 	reader.Inertia("/settings/general", "Settings/General")
 	reader.Inertia("/settings/export", "Settings/Export")
+	reader.Get("/settings/import", imports.Show)
 
 	reader.Put("/settings/public-following", followinglists.Update)
 
-	pdsReads := reader.Middleware(readers.HoldSession{})
-	pdsReads.Get("/settings/export.opml", exports.Show)
+	session := reader.Middleware(readers.HoldSession{})
+	session.Get("/settings/export.opml", exports.Show)
+	session.Post("/sources/import/prepare", importplans.Store)
+	session.Post("/sources/import", imports.Store)
 }
 
 func publicFollowing(route *routing.Router) {

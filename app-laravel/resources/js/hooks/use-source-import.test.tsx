@@ -1,24 +1,23 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import type { ErrorBag, Errors } from '@inertiajs/core';
 import { afterAll, afterEach, expect, test } from 'bun:test';
 
-GlobalRegistrator.register();
+GlobalRegistrator.register({ url: 'http://app.example.com/settings/import' });
 const { act } = await import('react');
-const { createRoot } = await import('react-dom/client');
+const { renderPage, answerVisits } = await import('../test/inertia');
 const { useSourceImport } = await import('./use-source-import');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const realFetch = globalThis.fetch;
 let cleanup = () => {};
-afterEach(() => {
-    act(() => cleanup());
-    globalThis.fetch = realFetch;
-});
+afterEach(() => cleanup());
 afterAll(() => GlobalRegistrator.unregister());
 
 const sources = [
     { feedUrl: 'https://one.example.com/feed.xml', title: 'Example Publication' },
     { feedUrl: 'https://two.example.com/feed.xml', title: 'Example Video Channel' },
 ];
+
+const upstreamError: Record<string, string> = { upstream_error: 'Could not read subscriptions from your PDS' };
 
 function Probe() {
     const { state, prepare, startImport, cancel } = useSourceImport();
@@ -40,24 +39,20 @@ function Probe() {
 }
 
 test('the saved receipt stays open and a partial retry retains all confirmed sources for collection feedback', async () => {
+    const { container, unmount } = await renderPage(() => <Probe />, { url: '/settings/import' });
+    cleanup = unmount;
     let calls = 0;
-    globalThis.fetch = Object.assign(
-        async () =>
-            Response.json({
+    answerVisits((page) => ({
+        ...page,
+        flash: {
+            imported: {
                 added: 1,
                 updated: 0,
                 unchanged: 0,
                 failures: ++calls === 1 ? [{ feedUrl: sources[1].feedUrl, message: 'Unavailable' }] : [],
-            }),
-        { preconnect: realFetch.preconnect },
-    );
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    cleanup = () => {
-        root.unmount();
-        container.remove();
-    };
-    await act(async () => root.render(<Probe />));
+            },
+        },
+    }));
     await act(async () => container.querySelector('button')!.click());
     const first = JSON.parse(container.querySelector('output')!.textContent!);
     expect(first.kind).toBe('done');
@@ -81,24 +76,20 @@ test('the saved receipt stays open and a partial retry retains all confirmed sou
 });
 
 test('a failed preparation stays on screen for the provider that failed until the next attempt', async () => {
+    const { container, unmount } = await renderPage(() => <Probe />, { url: '/settings/import' });
+    cleanup = unmount;
     let calls = 0;
-    globalThis.fetch = Object.assign(
-        async () =>
-            ++calls === 1
-                ? Response.json(
-                      { code: 'unavailable', message: 'Skyreader is unavailable right now.' },
-                      { status: 502 },
-                  )
-                : Response.json({ sources, warnings: [] }),
-        { preconnect: realFetch.preconnect },
+    answerVisits((page) =>
+        ++calls === 1
+            ? {
+                  ...page,
+                  props: {
+                      ...page.props,
+                      errors: upstreamError as Errors & ErrorBag,
+                  },
+              }
+            : { ...page, flash: { importPlan: { sources, warnings: [] } } },
     );
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    cleanup = () => {
-        root.unmount();
-        container.remove();
-    };
-    await act(async () => root.render(<Probe />));
     const prepare = Array.from(container.querySelectorAll('button')).find(
         (button) => button.textContent === 'Prepare',
     )!;
@@ -106,7 +97,7 @@ test('a failed preparation stays on screen for the provider that failed until th
     expect(JSON.parse(container.querySelector('output')!.textContent!)).toEqual({
         kind: 'failed',
         provider: 'skyreader',
-        message: 'Skyreader is unavailable right now.',
+        message: 'Could not read subscriptions from your PDS',
     });
     await act(async () => prepare.click());
     expect(JSON.parse(container.querySelector('output')!.textContent!).kind).toBe('confirm');

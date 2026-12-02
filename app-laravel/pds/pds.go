@@ -24,6 +24,12 @@ type Repo interface {
 	PutRecordIfCID(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string, record map[string]any, cid string) (*atprepo.RecordRef, error)
 }
 
+type ConditionalRepo interface {
+	Repo
+	CreateRecordIfCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any, commit string) (*atprepo.RecordRef, error)
+	GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error)
+}
+
 var ErrCommitAlreadySpent = errors.New("PDS commit refused: a mutation request makes at most one")
 
 type budgetKey struct{}
@@ -45,7 +51,7 @@ func (OneCommitPerRequest) Handle(r *web.Request, next web.Next) *web.Response {
 }
 
 type Gate struct {
-	Repo Repo
+	Repo ConditionalRepo
 }
 
 func spend(ctx context.Context) error {
@@ -77,6 +83,13 @@ func (g Gate) PutRecordIfCID(ctx context.Context, sess *atsession.Session, colle
 	return g.Repo.PutRecordIfCID(ctx, sess, collection, rkey, record, cid)
 }
 
+func (g Gate) CreateRecordIfCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any, commit string) (*atprepo.RecordRef, error) {
+	if err := spend(ctx); err != nil {
+		return nil, err
+	}
+	return g.Repo.CreateRecordIfCommit(ctx, sess, collection, record, commit)
+}
+
 func (g Gate) DeleteRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string) error {
 	if err := spend(ctx); err != nil {
 		return err
@@ -97,6 +110,10 @@ func (g Gate) ListRecords(ctx context.Context, sess *atsession.Session, collecti
 
 func (g Gate) GetRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey syntax.RecordKey) (*atprepo.ListedRecord, error) {
 	return g.Repo.GetRecord(ctx, sess, collection, rkey)
+}
+
+func (g Gate) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {
+	return g.Repo.GetLatestCommit(ctx, sess)
 }
 
 func CommitThenMirror[T any](ctx context.Context, reader *models.User, op string, commit func() (T, error), mirror func(T) error) (T, error) {
