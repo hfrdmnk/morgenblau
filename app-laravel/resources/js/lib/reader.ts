@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { submit } from '@/lib/inertia-submit';
 
 export type ReaderEntry = {
     entrySlug: string;
@@ -27,15 +27,13 @@ export type ReaderEntry = {
     savedState?: { kind?: string; id?: string; rkey?: string; tags?: string[]; savedAt?: string } | null;
 };
 
-export async function allowRemoteImages(
-    entry: ReaderEntry,
-    newsletter: NonNullable<ReaderEntry['newsletter']>,
-): Promise<ReaderEntry> {
-    const result = await api<{ body: string; remoteImagesAllowed: boolean; hasBlockedRemoteImages: boolean }>(
-        `/api/newsletters/messages/${encodeURIComponent(newsletter.messageId)}/images`,
-        { method: 'POST' },
-    );
-    return { ...entry, body: result.body, newsletter: { ...newsletter, ...result } };
+export async function allowRemoteImages(newsletter: NonNullable<ReaderEntry['newsletter']>): Promise<ReaderEntry> {
+    const page = await submit('post', `/newsletters/messages/${encodeURIComponent(newsletter.messageId)}/images`, {
+        only: ['entry'],
+    });
+    const entry = page.props.entry as ReaderEntry | undefined;
+    if (!entry?.newsletter?.remoteImagesAllowed) throw new Error('The reader page did not return the allowed message');
+    return entry;
 }
 
 export function hasNewReaderContent(current: string | null, updated: string | null): boolean {

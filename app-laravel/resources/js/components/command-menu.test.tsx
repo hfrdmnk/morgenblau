@@ -42,8 +42,7 @@ function quietServer(lists: Record<string, unknown[]> = {}) {
             if (lists[path]) return json(lists[path]);
             if (path === '/api/profiles/me')
                 return json({ did: 'did:plc:example', handle: 'reader.example', displayName: null, avatar: null });
-            if (path === '/api/newsletters/address') return json({ address: 'reader@inbound.example.com' });
-            if (path.startsWith('/api/newsletters')) return json({ active: [], stopped: [] });
+            if (path === '/sources/newsletters') return json({ active: [], stopped: [] });
             if (path.endsWith('/tags')) return json({ tags: [] });
             if (path.startsWith('/api/public-following')) return json({ enabled: false });
             return json([]);
@@ -119,7 +118,7 @@ async function render(lists: Record<string, unknown[]> = {}) {
                 <CommandMenu />
             </>
         ),
-        { url: '/sources/example', user: reader, strict: true },
+        { url: '/sources/example', user: { ...reader, newsletterAddress: 'reader@inbound.example.com' }, strict: true },
     );
     unmount = page.unmount;
 }

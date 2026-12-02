@@ -8,7 +8,6 @@ import {
     discoverSources,
     generatedVerdict,
     generationError,
-    newsletterAddress,
     sourceKey,
     sourceLocation,
     sourceTitle,
@@ -65,44 +64,6 @@ test('untitled sources prefer the site for their title but the feed for their lo
     expect(sourceTitle(native)).toBe(native.publication);
     expect(sourceLocation(native)).toBe(native.publication);
     expect(sourceTitle({ ...native, title: 'Journal' })).toBe('Journal');
-});
-
-test('newsletter address reuses an existing address without a mutation', async () => {
-    respond((_url, init) => {
-        expect(init?.method).toBe('GET');
-        return Response.json({ address: 'reader@news.example.com' });
-    });
-    expect(await newsletterAddress(new AbortController().signal)).toBe('reader@news.example.com');
-});
-
-test('a missing address does not make the dialog provision an account', async () => {
-    const methods: unknown[] = [];
-    respond((_url, init) => {
-        methods.push(init?.method);
-        return Response.json(init?.method === 'POST' ? { address: 'new@news.example.com' } : {});
-    });
-    expect(await newsletterAddress(new AbortController().signal)).toBeUndefined();
-    expect(methods).toEqual(['GET']);
-});
-
-test('newsletter address lookup passes cancellation', async () => {
-    const signal = new AbortController().signal;
-    respond((url, init) => {
-        expect(url).toBe('/api/newsletters/address');
-        expect(init?.signal).toBe(signal);
-        return Response.json({ address: 'new@news.example.com' });
-    });
-    expect(await newsletterAddress(signal)).toBe('new@news.example.com');
-});
-
-test('newsletter read failure does not attempt to create an address', async () => {
-    const methods: unknown[] = [];
-    respond((_url, init) => {
-        methods.push(init?.method);
-        return Response.json({ message: 'Unavailable' }, { status: 503 });
-    });
-    await expect(newsletterAddress(new AbortController().signal)).rejects.toThrow('Unavailable');
-    expect(methods).toEqual(['GET']);
 });
 
 const generated = {

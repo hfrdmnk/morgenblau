@@ -20,6 +20,7 @@ import { SourceIcon } from '@/components/ui/source-icon';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useAppLocation } from '@/hooks/use-app-location';
+import { useAppProfile } from '@/hooks/use-app-profile';
 import { usePublicFollowing } from '@/hooks/use-public-following';
 import {
     feedDeleteStep,
@@ -704,8 +705,9 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
     const [font, setFont] = useReaderFont();
     const following = usePublicFollowing();
     const feeds = useSources<FeedSource[]>('/sources/feeds');
-    const newsletters = useSources<{ active: NewsletterSource[]; stopped: NewsletterSource[] }>('/api/newsletters');
+    const newsletters = useSources<{ active: NewsletterSource[]; stopped: NewsletterSource[] }>('/sources/newsletters');
     const saves = useSources<LibrarySave[]>('/api/saves');
+    const newsletterAddress = useAppProfile()?.newsletterAddress;
     const today = startOfToday();
     const go = (href: string) => () => navigate(href);
     const allNewsletters =
@@ -913,9 +915,8 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             label: 'Copy newsletter address',
             keywords: ['email', 'inbound', 'subscribe'],
             run: async () => {
-                const { address } = await api<{ address?: string }>('/api/newsletters/address');
-                if (!address) throw new CommandProblem('Newsletter delivery isn’t set up for your account.');
-                return copied(address, 'Newsletter address copied');
+                if (!newsletterAddress) throw new CommandProblem('Newsletter delivery isn’t set up for your account.');
+                return copied(newsletterAddress, 'Newsletter address copied');
             },
         },
         {

@@ -8,6 +8,7 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/newsletters"
 )
 
 func Index(r *web.Request) *web.Response {
@@ -15,6 +16,9 @@ func Index(r *web.Request) *web.Response {
 	return inertia.Render("Sources/Index", inertia.Props{
 		"sources": inertia.Lazy(func(ctx context.Context) ([]actions.Source, error) {
 			return actions.Sources(ctx, reader.ID)
+		}),
+		"newsletters": inertia.Lazy(func(ctx context.Context) (newsletters.SourceGroups, error) {
+			return newsletters.ListSources(ctx, reader.ID)
 		}),
 		"pendingFetches": pendingFetches(reader),
 	})

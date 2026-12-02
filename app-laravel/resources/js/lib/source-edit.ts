@@ -1,7 +1,8 @@
 import type { FeedSource, NewsletterSource } from '@/hooks/use-sources';
 
 import { unsubscribe } from './add-source';
-import { api, ApiError } from './api';
+import { ApiError } from './api';
+import { submit } from './inertia-submit';
 
 export type EditableSource =
     | { kind: 'feed'; rkey: string; title: string; tags: string[] }
@@ -79,32 +80,36 @@ export function newsletterEditable(
     };
 }
 
-function sourcePath(source: Extract<EditableSource, { kind: 'newsletter' }>): string {
-    return `/api/newsletters/${encodeURIComponent(source.id)}`;
+type EditableNewsletter = Extract<EditableSource, { kind: 'newsletter' }>;
+
+const NEWSLETTER_PROPS = ['source', 'entries'];
+
+function newsletterPath(source: EditableNewsletter): string {
+    return `/sources/newsletters/${encodeURIComponent(source.id)}`;
 }
 
 export function editNewsletter(
-    source: Extract<EditableSource, { kind: 'newsletter' }>,
+    source: EditableNewsletter,
     change: { title?: string; tags?: string[]; primary?: boolean },
 ) {
-    return api(sourcePath(source), { method: 'PATCH', body: change });
+    return submit('patch', newsletterPath(source), { data: change, only: NEWSLETTER_PROPS });
 }
 
-export function removeSource(source: EditableSource) {
+export async function removeSource(source: EditableSource) {
     if (source.kind === 'feed') return unsubscribe(source.rkey);
-    return api(`${sourcePath(source)}/stop`, { method: 'POST' });
+    await submit('post', `${newsletterPath(source)}/stop`, { only: NEWSLETTER_PROPS });
 }
 
-export function unsubscribeNewsletter(source: Extract<EditableSource, { kind: 'newsletter' }>) {
-    return api(`${sourcePath(source)}/unsubscribe`, { method: 'POST' });
+export function unsubscribeNewsletter(source: EditableNewsletter) {
+    return submit('post', `${newsletterPath(source)}/unsubscribe`);
 }
 
-export function deleteNewsletter(source: Extract<EditableSource, { kind: 'newsletter' }>) {
-    return api(sourcePath(source), { method: 'DELETE' });
+export function deleteNewsletter(source: EditableNewsletter) {
+    return submit('delete', newsletterPath(source));
 }
 
-export function resumeNewsletter(source: Extract<EditableSource, { kind: 'newsletter' }>) {
-    return api(`${sourcePath(source)}/enable`, { method: 'POST' });
+export function resumeNewsletter(source: EditableNewsletter) {
+    return submit('delete', `${newsletterPath(source)}/stop`, { only: NEWSLETTER_PROPS });
 }
 
 function codePoints(text: string): number {

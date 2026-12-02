@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/schedule"
 
 	"app/actions"
+	"app/newsletters"
 	"app/oauth/store"
 	"app/syncengine"
 )
@@ -19,6 +20,7 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Call("sweep-unfollowed-feeds", syncengine.SweepUnfollowedFeeds).Cron(WakeCron).OnOneRunner()
 	s.Call("prune-sync-runs", actions.PruneSyncRuns).Cron(WakeCron).OnOneRunner()
 	s.Call("web-source-polls", QueueWebSourcePolls).Cron(WakeCron).OnOneRunner()
+	s.Call("newsletter-receipt-sweep", SweepNewsletterReceipts).Cron(WakeCron).OnOneRunner()
 }
 
 func DeleteExpiredAuthRequests(ctx context.Context) error {
@@ -30,4 +32,12 @@ func DeleteExpiredAuthRequests(ctx context.Context) error {
 		slog.DebugContext(ctx, "auth request GC", "deleted", deleted)
 	}
 	return nil
+}
+
+func SweepNewsletterReceipts(ctx context.Context) error {
+	dispatched, err := newsletters.SweepReceipts(ctx)
+	if dispatched > 0 {
+		slog.InfoContext(ctx, "newsletter receipt sweep", "dispatched", dispatched)
+	}
+	return err
 }

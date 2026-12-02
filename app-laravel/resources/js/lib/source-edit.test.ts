@@ -1,5 +1,12 @@
-import { afterEach, expect, test } from 'bun:test';
-import {
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, expect, test } from 'bun:test';
+
+GlobalRegistrator.register({ url: 'http://app.example.com/' });
+const { renderPage, visits } = await import('../test/inertia');
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+afterAll(() => GlobalRegistrator.unregister());
+
+const {
     MAX_TAG_LENGTH,
     MAX_TAGS,
     MAX_TITLE_LENGTH,
@@ -12,8 +19,8 @@ import {
     titleTooLong,
     unsubscribeNewsletter,
     deleteNewsletter,
-    type EditableSource,
-} from './source-edit';
+} = await import('./source-edit');
+type EditableSource = import('./source-edit').EditableSource;
 
 const realFetch = globalThis.fetch;
 let requests: { url: string; method: string; body: unknown }[] = [];
@@ -47,33 +54,39 @@ const newsletter = {
 } as const satisfies EditableSource;
 
 test('a newsletter edit patches only the fields that changed', async () => {
-    record();
+    const page = await renderPage(() => null, { url: '/sources/newsletters/nl-1' });
     await editNewsletter(newsletter, { title: 'Example Renamed' });
     await editNewsletter(newsletter, { tags: [], primary: true });
-    expect(requests).toEqual([
-        { url: '/api/newsletters/nl-1', method: 'PATCH', body: { title: 'Example Renamed' } },
-        { url: '/api/newsletters/nl-1', method: 'PATCH', body: { tags: [], primary: true } },
+    page.unmount();
+    expect(visits).toEqual([
+        { method: 'patch', url: '/sources/newsletters/nl-1', data: { title: 'Example Renamed' } },
+        { method: 'patch', url: '/sources/newsletters/nl-1', data: { tags: [], primary: true } },
     ]);
 });
 
 test('removing stops a newsletter, which unsubscribing or deleting removes', async () => {
     record(204);
+    const page = await renderPage(() => null, { url: '/sources/newsletters/nl-1' });
     await removeSource(newsletter);
     await resumeNewsletter({ ...newsletter, stopped: true });
     await unsubscribeNewsletter(newsletter);
     await deleteNewsletter(newsletter);
-    expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
-        'POST /api/newsletters/nl-1/stop',
-        'POST /api/newsletters/nl-1/enable',
-        'POST /api/newsletters/nl-1/unsubscribe',
-        'DELETE /api/newsletters/nl-1',
+    page.unmount();
+    expect(requests).toEqual([]);
+    expect(visits.map(({ method, url }) => `${method} ${url}`)).toEqual([
+        'post /sources/newsletters/nl-1/stop',
+        'delete /sources/newsletters/nl-1/stop',
+        'post /sources/newsletters/nl-1/unsubscribe',
+        'delete /sources/newsletters/nl-1',
     ]);
 });
 
 test('ids are encoded into the path', async () => {
     record();
+    const page = await renderPage(() => null);
     await editNewsletter({ ...newsletter, id: 'n/1' }, { primary: false });
-    expect(requests.map(({ url }) => url)).toEqual(['/api/newsletters/n%2F1']);
+    page.unmount();
+    expect(visits.map(({ url }) => url)).toEqual(['/sources/newsletters/n%2F1']);
 });
 
 test('adding tags splits on commas, trims, and skips case-insensitive duplicates', () => {

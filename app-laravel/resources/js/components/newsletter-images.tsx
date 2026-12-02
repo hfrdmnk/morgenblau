@@ -7,11 +7,9 @@ import { Text } from '@/design/text';
 import { allowRemoteImages, type ReaderEntry } from '@/lib/reader';
 
 export function NewsletterImages({
-    entry,
     newsletter,
     onChange,
 }: {
-    entry: ReaderEntry;
     newsletter: NonNullable<ReaderEntry['newsletter']>;
     onChange: (entry: ReaderEntry) => void;
 }) {
@@ -22,7 +20,7 @@ export function NewsletterImages({
         setPending(true);
         setNotice('');
         try {
-            onChange(await allowRemoteImages(entry, newsletter));
+            onChange(await allowRemoteImages(newsletter));
         } catch {
             setNotice('Couldn’t load the images. Try again.');
         } finally {

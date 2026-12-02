@@ -200,8 +200,8 @@ function groupBySource(entries: DigestEntry[]): SourceGroup[] {
 }
 
 function EmptyDigest({ digest }: { digest: DigestData }) {
-    const feeds = useSources<FeedSource[]>('/api/subscriptions');
-    const newsletters = useSources<{ active: unknown[]; stopped: unknown[] }>('/api/newsletters');
+    const feeds = useSources<FeedSource[]>('/sources/feeds');
+    const newsletters = useSources<{ active: unknown[]; stopped: unknown[] }>('/sources/newsletters');
     const noSources =
         feeds.status === 'loaded' && newsletters.status !== 'loading'
             ? feeds.data.length === 0 && (newsletters.status === 'error' || newsletters.data.active.length === 0)

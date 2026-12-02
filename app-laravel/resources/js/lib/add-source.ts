@@ -340,8 +340,3 @@ export async function findSite(input: string, signal: AbortSignal): Promise<Site
     const discovery = await discoverSources(input, signal);
     return { ...discovery, url: input, profile: await profile };
 }
-
-export async function newsletterAddress(signal: AbortSignal): Promise<string | undefined> {
-    const existing = await api<{ address?: string }>('/api/newsletters/address', { signal });
-    return existing.address;
-}

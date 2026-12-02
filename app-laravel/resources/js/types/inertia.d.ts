@@ -23,6 +23,7 @@ declare module '@inertiajs/core' {
             toast?: string;
             generated?: GeneratedSource;
             subscribed?: { rkey: string; fetchRun?: string };
+            newsletterSaveId?: string;
         };
     }
 }

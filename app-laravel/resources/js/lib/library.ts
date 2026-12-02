@@ -1,3 +1,6 @@
+import { api } from '@/lib/api';
+import { submit } from '@/lib/inertia-submit';
+
 export type LibraryView = 'recent' | 'everything';
 
 export const RECENT_SIZE = 10;
@@ -47,10 +50,32 @@ export function saveKey(save: LibrarySave): string {
     return save.kind === 'newsletter' ? `newsletter:${save.id}` : `url:${save.rkey}`;
 }
 
-export function saveTagsPath(save: LibrarySave): string {
-    return save.kind === 'newsletter'
-        ? `/api/newsletter-saves/${encodeURIComponent(save.id)}`
-        : `/api/saves/${encodeURIComponent(save.rkey)}`;
+export function deleteSave(save: LibrarySave): Promise<unknown> {
+    if (save.kind === 'newsletter') return submit('delete', newsletterSavePath(save.id));
+    return api(`/api/saves/${encodeURIComponent(save.rkey)}`, { method: 'DELETE' });
+}
+
+export async function saveAgain(save: LibrarySave): Promise<void> {
+    if (save.kind === 'newsletter') {
+        const id = await saveNewsletter(save.messageId);
+        if (id && save.tags?.length) await submit('patch', newsletterSavePath(id), { data: { tags: save.tags } });
+        return;
+    }
+    const created = await api<{ rkey: string }>('/api/saves', {
+        method: 'POST',
+        body: { itemUrl: save.itemUrl, feedUrl: save.feedUrl },
+    });
+    if (save.tags?.length)
+        await api(`/api/saves/${encodeURIComponent(created.rkey)}`, { method: 'PATCH', body: { tags: save.tags } });
+}
+
+export function newsletterSavePath(id: string): string {
+    return `/newsletter-saves/${encodeURIComponent(id)}`;
+}
+
+export async function saveNewsletter(messageId: string): Promise<string | null> {
+    const page = await submit('post', '/newsletter-saves', { data: { messageId } });
+    return page.flash.newsletterSaveId ?? null;
 }
 
 export function saveTitle(save: LibrarySave): string {

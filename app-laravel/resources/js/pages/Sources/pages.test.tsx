@@ -43,7 +43,10 @@ const feed = {
 };
 
 test('the sources page lists the feeds it was given and reads no API', async () => {
-    const page = await renderPage(() => <Sources sources={[feed]} pendingFetches={0} />, { url: '/sources' });
+    const page = await renderPage(
+        () => <Sources sources={[feed]} newsletters={{ active: [], stopped: [] }} pendingFetches={0} />,
+        { url: '/sources' },
+    );
     unmount = page.unmount;
 
     expect(page.container.textContent).toContain('Example Publication');
@@ -52,7 +55,10 @@ test('the sources page lists the feeds it was given and reads no API', async () 
 });
 
 test('the sources page with nothing in it offers an import', async () => {
-    const page = await renderPage(() => <Sources sources={[]} pendingFetches={0} />, { url: '/sources' });
+    const page = await renderPage(
+        () => <Sources sources={[]} newsletters={{ active: [], stopped: [] }} pendingFetches={0} />,
+        { url: '/sources' },
+    );
     unmount = page.unmount;
 
     expect(page.container.textContent).toContain('No sources yet.');

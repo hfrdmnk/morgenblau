@@ -26,8 +26,8 @@ async function emptyDigest({ feeds, newsletters }: Routes) {
         async (input: RequestInfo | URL) => {
             const path = new URL(String(input), 'http://app.example.com').pathname;
             if (path === '/api/digest') return Response.json({ date: '2026-10-29', entries: [], hasActiveJob: false });
-            if (path === '/api/subscriptions') return feeds.clone();
-            if (path === '/api/newsletters') return newsletters.clone();
+            if (path === '/sources/feeds') return feeds.clone();
+            if (path === '/sources/newsletters') return newsletters.clone();
             return Response.json({ code: 'not_found', message: 'not found' }, { status: 404 });
         },
         { preconnect: realFetch.preconnect },
@@ -278,8 +278,8 @@ test('adding a first source never flashes the quiet-day copy before the digest r
     globalThis.fetch = Object.assign(
         async (input: RequestInfo | URL) => {
             const path = new URL(String(input), 'http://app.example.com').pathname;
-            if (path === '/api/subscriptions') return Response.json(feeds);
-            if (path === '/api/newsletters') return Response.json({ active: [], stopped: [] });
+            if (path === '/sources/feeds') return Response.json(feeds);
+            if (path === '/sources/newsletters') return Response.json({ active: [], stopped: [] });
             digestCalls += 1;
             if (digestCalls === 1) return Response.json({ date: '2026-10-29', entries: [], hasActiveJob: false });
             await new Promise<void>((resolve) => {

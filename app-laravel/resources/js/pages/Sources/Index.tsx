@@ -25,12 +25,11 @@ type Newsletters = { active: NewsletterSource[]; stopped: NewsletterSource[] };
 
 type SourcesProps = {
     sources: FeedSource[];
-    newsletters?: Newsletters;
+    newsletters: Newsletters;
     pendingFetches: number;
 };
 
 const FEED_PROPS = ['sources', 'pendingFetches'];
-const NO_NEWSLETTERS: Newsletters = { active: [], stopped: [] };
 
 function reloadFeeds() {
     router.reload({ only: FEED_PROPS });
@@ -46,7 +45,7 @@ const IMPORT_ACTION = (
     </Button>
 );
 
-export default function Sources({ sources, newsletters = NO_NEWSLETTERS, pendingFetches }: SourcesProps) {
+export default function Sources({ sources, newsletters, pendingFetches }: SourcesProps) {
     const heading = useRef<HTMLHeadingElement>(null);
     useSourcePolling(pendingFetches, FEED_PROPS);
     useDocumentTitle('Sources');
