@@ -27,6 +27,31 @@ func serveFeedPath(t *testing.T, env *testEnv, path string, header http.Header) 
 	return rr
 }
 
+func TestFeedBytesMatchTheGoApp(t *testing.T) {
+	env := newTestEnv(t)
+	env.gen.generated.Items[0].Excerpt = `Fish & <chips> "today"`
+	id := followed(t, env)
+	env.advance(31 * time.Minute)
+	env.gen.outcomes = []PollOutcome{{Verdict: VerdictOK, Items: []Item{{URL: "https://news.example.com/posts/fresh", Title: "Fresh"}}}}
+	pollDue(t, env)
+
+	rr := serveFeed(t, env, id, nil)
+	want := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Example Publication</title><link>https://news.example.com/</link><description>Posts from https://news.example.com/, collected by Morgenblau</description><item><title>Fresh</title><link>https://news.example.com/posts/fresh</link><guid isPermaLink="true">https://news.example.com/posts/fresh</guid><pubDate>Sat, 10 Oct 2026 09:31:00 +0000</pubDate></item><item><title>Third post</title><link>https://news.example.com/posts/third</link><guid isPermaLink="true">https://news.example.com/posts/third</guid><description>Fish &amp; &lt;chips&gt; &#34;today&#34;</description><pubDate>Thu, 08 Oct 2026 08:00:00 +0000</pubDate></item><item><title>First post</title><link>https://news.example.com/posts/first</link><guid isPermaLink="true">https://news.example.com/posts/first</guid><pubDate>Tue, 06 Oct 2026 08:00:00 +0000</pubDate></item><item><title>Second post</title><link>https://news.example.com/posts/second</link><guid isPermaLink="true">https://news.example.com/posts/second</guid><description>No date on this one.</description></item></channel></rss>`
+	if got := rr.Body.String(); got != want {
+		t.Errorf("body =\n%s\nwant app/'s bytes\n%s", got, want)
+	}
+	for name, want := range map[string]string{
+		"Content-Type":  "application/rss+xml; charset=utf-8",
+		"ETag":          `"95e1ae1cd5dfbffaf56aad07931a5cb6"`,
+		"Last-Modified": "Sat, 10 Oct 2026 09:31:00 GMT",
+	} {
+		if got := rr.Header().Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestFeedServesRSSThatGofeedParses(t *testing.T) {
 	env := newTestEnv(t)
 	env.gen.generated.Items[0].Excerpt = `Fish & <chips> "today"`
