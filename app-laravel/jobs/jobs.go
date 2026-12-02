@@ -1,3 +1,5 @@
 package jobs
 
-var All = []any{}
+var All = []any{
+	PollWebSource{},
+}
