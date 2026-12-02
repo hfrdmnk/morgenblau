@@ -55,6 +55,7 @@ func Options() laravel.Options {
 		Seeders:    seeders.All,
 
 		Commands:  commands.All,
+		Register:  commands.RegisterLocal,
 		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
 		Jobs:      jobs.All,

@@ -1,0 +1,295 @@
+package commands
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/console"
+	"go.laravel.com/db"
+
+	"app/newsletters"
+	"app/services"
+)
+
+type RunSnapshot struct {
+	Counts        map[string]int    `json:"counts"`
+	Subscriptions []subscriptionRow `json:"subscriptions"`
+	Saves         []saveRow         `json:"saves"`
+	newsletters.Report
+	SyncRuns []syncRunRow `json:"sync_runs"`
+}
+
+type subscriptionRow struct {
+	DID       string  `json:"did" db:"did"`
+	Rkey      string  `json:"rkey" db:"rkey"`
+	FeedURL   string  `json:"feed_url" db:"feed_url"`
+	Kind      string  `json:"kind" db:"kind"`
+	Title     *string `json:"title" db:"title"`
+	IsPrimary bool    `json:"is_primary" db:"is_primary"`
+}
+
+type saveRow struct {
+	DID     string  `json:"did" db:"did"`
+	Rkey    string  `json:"rkey" db:"rkey"`
+	ItemURL string  `json:"item_url" db:"item_url"`
+	FeedURL *string `json:"feed_url" db:"feed_url"`
+}
+
+type syncRunRow struct {
+	ID      string  `json:"id" db:"id"`
+	DID     *string `json:"did" db:"did"`
+	Kind    string  `json:"kind" db:"kind"`
+	Trigger *string `json:"trigger" db:"trigger"`
+	Status  string  `json:"status" db:"status"`
+	FeedURL *string `json:"feed_url" db:"feed_url"`
+}
+
+var countedTables = []string{"users", "feeds", "feed_entries", "subscriptions", "saves", "oauth_sessions", "sync_runs", "jobs", "failed_jobs"}
+
+func SnapshotRun(ctx context.Context) (RunSnapshot, error) {
+	snapshot := RunSnapshot{Counts: map[string]int{}}
+	for _, table := range countedTables {
+		count, err := db.Table(table).Count(ctx)
+		if err != nil {
+			return snapshot, err
+		}
+		snapshot.Counts[table] = count
+	}
+	var err error
+	if snapshot.Subscriptions, err = db.Select[subscriptionRow](ctx, `select u.did, s.rkey, f.feed_url, s.kind, s.title, s.is_primary
+		from subscriptions s join users u on u.id = s.user_id join feeds f on f.id = s.feed_id order by s.created_at, s.id`); err != nil {
+		return snapshot, err
+	}
+	if snapshot.Saves, err = db.Select[saveRow](ctx, `select u.did, s.rkey, s.item_url, s.feed_url
+		from saves s join users u on u.id = s.user_id order by s.created_at, s.id`); err != nil {
+		return snapshot, err
+	}
+	if err := inspectNewsletters(ctx, &snapshot); err != nil {
+		return snapshot, err
+	}
+	if snapshot.SyncRuns, err = db.Select[syncRunRow](ctx, `select r.id, u.did, r.kind, r.trigger, r.status, f.feed_url
+		from sync_runs r left join users u on u.id = r.user_id left join feeds f on f.id = r.feed_id order by r.started_at, r.id`); err != nil {
+		return snapshot, err
+	}
+	return snapshot, nil
+}
+
+type reader struct {
+	ID  int64  `db:"id"`
+	DID string `db:"did"`
+}
+
+func inspectNewsletters(ctx context.Context, snapshot *RunSnapshot) error {
+	readers, err := db.Table("users").Select("id", "did").OrderBy("id").Get[reader](ctx)
+	if err != nil {
+		return err
+	}
+	snapshot.Report = newsletters.NewReport()
+	for _, r := range readers {
+		inventory, err := newsletters.Inspect(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		snapshot.Report.Add(r.DID, inventory)
+	}
+	maps.Copy(snapshot.Counts, snapshot.Report.Counts())
+	return nil
+}
+
+type VerifyInspect struct {
+	out string
+}
+
+func (*VerifyInspect) Name() string { return "verify:inspect" }
+func (*VerifyInspect) Description() string {
+	return "JSON snapshot of the run's database: counts, subscriptions, saves, newsletter rows and sync runs"
+}
+
+func (i *VerifyInspect) Flags(flags *flag.FlagSet) {
+	flags.StringVar(&i.out, "out", "", "Keep the snapshot as NAME.json in the evidence dir")
+}
+
+func (*VerifyInspect) Arguments() []laravel.Argument {
+	return []laravel.Argument{slugArgument()}
+}
+
+func (i *VerifyInspect) Run(ctx context.Context, c *console.Console) error {
+	if err := checkOutName(i.out); err != nil {
+		return err
+	}
+	_, state, err := findRun(ctx, c.Args[0])
+	if err != nil {
+		return err
+	}
+	if state.Status == "down" {
+		return errors.New("run database is gone (the run is down)")
+	}
+	conn, err := openDatabase(ctx, state.Database)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	snapshot, err := SnapshotRun(conn.Context(ctx))
+	if err != nil {
+		return err
+	}
+	if i.out != "" {
+		if err := writePrivateJSON(filepath.Join(state.Dir, i.out+".json"), snapshot); err != nil {
+			return err
+		}
+	}
+	return printJSON(c.Stdout(), snapshot)
+}
+
+type VerifyMail struct {
+	to, from, subject, eml string
+}
+
+func (*VerifyMail) Name() string { return "verify:mail" }
+func (*VerifyMail) Description() string {
+	return "Deliver a newsletter to the instance through newsletter:send and the signed webhook, then wait for its processing"
+}
+
+func (m *VerifyMail) Flags(flags *flag.FlagSet) {
+	flags.StringVar(&m.to, "to", "", "Private newsletter `address`")
+	flags.StringVar(&m.from, "from", "", "Envelope and From `address` (newsletter:send's default when empty)")
+	flags.StringVar(&m.subject, "subject", "", "Sample issue `subject` (newsletter:send's default when empty)")
+	flags.StringVar(&m.eml, "eml", "", "Send this .eml `file` instead of the sample")
+}
+
+func (*VerifyMail) Arguments() []laravel.Argument {
+	return []laravel.Argument{slugArgument()}
+}
+
+func (m *VerifyMail) Run(ctx context.Context, c *console.Console) error {
+	if m.to == "" {
+		return console.Usagef("`--to` is required")
+	}
+	_, state, err := findRun(ctx, c.Args[0])
+	if err != nil {
+		return err
+	}
+	if state.Status != "up" {
+		return errRunDown
+	}
+	args := []string{"newsletter:send", "--to", m.to}
+	if m.from != "" {
+		args = append(args, "--from", m.from)
+	}
+	if m.subject != "" {
+		args = append(args, "--subject", m.subject)
+	}
+	if m.eml != "" {
+		eml, err := filepath.Abs(m.eml)
+		if err != nil {
+			return err
+		}
+		args = append(args, "--eml", eml)
+	}
+	secret, err := webhookSecret(state)
+	if err != nil {
+		return err
+	}
+	log, err := os.OpenFile(filepath.Join(state.Dir, "mail.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	env := []envVar{
+		{"APP_ENV", "local"}, {"APP_URL", state.BaseURL}, {"LOG_CHANNEL", "stderr"}, {"OTEL_SDK_DISABLED", "true"},
+		{"NEWSLETTER_DOMAIN", state.NewsletterDomain}, {"POSTSHIBA_WEBHOOK_SECRET", secret},
+	}
+	res, err := runBinary(state, env).Timeout(time.Minute).Stdout(io.MultiWriter(c.Stdout(), log)).Stderr(io.MultiWriter(c.Stderr(), log)).
+		Run(ctx, state.runFile("morgenblau"), args...)
+	if err != nil {
+		return err
+	}
+	if res.ExitCode != 0 {
+		return console.Exit(1)
+	}
+	work, err := waitForWork(ctx, state, 60*time.Second)
+	if err != nil {
+		return err
+	}
+	say(c, "processed: %d jobs still due, %d failed jobs", work.DueJobs, work.FailedJobs)
+	return nil
+}
+
+func webhookSecret(state *runState) (string, error) {
+	var secrets map[string]string
+	raw, err := os.ReadFile(state.runFile("secrets.json"))
+	if err != nil {
+		return "", fmt.Errorf("the run's webhook secret is gone: %w", err)
+	}
+	if err := json.Unmarshal(raw, &secrets); err != nil {
+		return "", err
+	}
+	return secrets["webhook_secret"], nil
+}
+
+type VerifyForeign struct{}
+
+func (*VerifyForeign) Name() string { return "verify:foreign" }
+func (*VerifyForeign) Description() string {
+	return "Arrange a second reader (placeholder DID) with a newsletter address; prints {did,address}"
+}
+
+func (*VerifyForeign) Arguments() []laravel.Argument {
+	return []laravel.Argument{slugArgument()}
+}
+
+func (*VerifyForeign) Run(ctx context.Context, c *console.Console) error {
+	_, state, err := findRun(ctx, c.Args[0])
+	if err != nil {
+		return err
+	}
+	if state.Status != "up" {
+		return errRunDown
+	}
+	conn, err := openDatabase(ctx, state.Database)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	foreign := foreignReader{DID: "did:plc:" + randomBase32(24)}
+	services.From(ctx).Newsletters.Domain = state.NewsletterDomain
+	if foreign.Address, err = arrangeForeign(conn.Context(ctx), foreign.DID); err != nil {
+		return err
+	}
+	state.Foreign = &foreign
+	if err := state.save(); err != nil {
+		return err
+	}
+	return printJSON(c.Stdout(), foreign)
+}
+
+func arrangeForeign(ctx context.Context, did string) (string, error) {
+	now := time.Now().UTC()
+	id, err := db.Table("users").InsertGetID(ctx, db.Values{"did": did, "created_at": now, "updated_at": now})
+	if err != nil {
+		return "", err
+	}
+	return newsletters.ProvisionAddress(ctx, id)
+}
+
+func randomBase32(n int) string {
+	const alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+	buf := make([]byte, n)
+	_, _ = rand.Read(buf)
+	var out strings.Builder
+	for _, b := range buf {
+		out.WriteByte(alphabet[int(b)%len(alphabet)])
+	}
+	return out.String()
+}
