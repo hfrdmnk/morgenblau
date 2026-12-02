@@ -1,3 +1,7 @@
 package jobs
 
-var All = []any{}
+import "app/newsletters"
+
+var All = []any{
+	newsletters.ProcessReceipt{},
+}

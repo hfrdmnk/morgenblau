@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
@@ -19,6 +21,7 @@ import (
 	"app/atidentity"
 	"app/atsession"
 	"app/localnet"
+	"app/newsletters"
 	oauthconfig "app/oauth/config"
 	"app/oauth/localflow"
 	"app/oauth/store"
@@ -45,6 +48,7 @@ type Services struct {
 	Admins          access.Admins
 	Allowlist       access.Allowlist
 	FeedbackEnabled bool
+	Newsletters     newsletters.Config
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -84,7 +88,35 @@ func New(env *config.Env, app *laravel.App) Services {
 		Admins:          env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
 		Allowlist:       allowlist(env),
 		FeedbackEnabled: getenv("FEEDBACK_EMAIL") != "",
+		Newsletters:     newsletterConfig(env),
 	}
+}
+
+func (s *Services) NewsletterConfig() newsletters.Config {
+	return s.Newsletters
+}
+
+func newsletterConfig(env *config.Env) newsletters.Config {
+	cfg := newsletters.Config{
+		WebhookSecret:   env.String("POSTSHIBA_WEBHOOK_SECRET", ""),
+		MaxMessageBytes: env.Value("NEWSLETTER_MAX_MESSAGE_BYTES", newsletters.DefaultMaxMessageBytes, positiveBytes),
+	}
+	if cfg.WebhookSecret == "" && env.String("APP_ENV", "") == "local" {
+		cfg.WebhookSecret = newsletters.LocalWebhookSecret
+	}
+	cfg.Domain = env.String("NEWSLETTER_DOMAIN", "")
+	if cfg.Domain == "" && env.String("POSTSHIBA_WEBHOOK_SECRET", "") != "" {
+		cfg.Domain = env.Require("NEWSLETTER_DOMAIN")
+	}
+	return cfg
+}
+
+func positiveBytes(raw string) (int64, error) {
+	n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || n <= 0 {
+		return 0, errors.New("isn't a positive number of bytes")
+	}
+	return n, nil
 }
 
 func From(ctx context.Context) *Services {
