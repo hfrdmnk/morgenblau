@@ -77,7 +77,7 @@ func TestTheExportReportsAnUnreachablePDS(t *testing.T) {
 	reader, _, pds := tests.SignIn(t, client)
 	pds.Close()
 
-	reader.Get("/settings/export.opml").AssertStatus(502).AssertSee("Could not read subscriptions from your PDS")
+	reader.Get("/settings/export.opml").AssertStatus(502).AssertExactJSON(map[string]string{"code": "upstream_error", "message": "Could not read subscriptions from your PDS"})
 }
 
 func TestGuestsCannotExport(t *testing.T) {

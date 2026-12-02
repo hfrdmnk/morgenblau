@@ -14,7 +14,7 @@ func Show(r *web.Request) *web.Response {
 	document, err := actions.ExportOPML(r, atsession.From(r))
 	var failure *actions.Failure
 	if errors.As(err, &failure) {
-		return web.Text(failure.Message).WithStatus(failure.Status)
+		return web.JSON(map[string]string{"code": failure.Code, "message": failure.Message}).WithStatus(failure.Status)
 	}
 	if err != nil {
 		return web.Fail(err)

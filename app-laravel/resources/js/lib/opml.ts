@@ -1,14 +1,7 @@
-import { ApiError } from '@/lib/api';
+import { apiBlob } from '@/lib/api';
 
 export async function downloadOpml() {
-    const response = await fetch('/settings/export.opml', { redirect: 'error' });
-    if (!response.ok) {
-        if (!response.headers.get('content-type')?.startsWith('text/plain')) {
-            throw new Error(`Export failed (${response.status})`);
-        }
-        throw new ApiError(response.status, undefined, await response.text());
-    }
-    const url = URL.createObjectURL(await response.blob());
+    const url = URL.createObjectURL(await apiBlob('/settings/export.opml'));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'morgenblau.opml';
