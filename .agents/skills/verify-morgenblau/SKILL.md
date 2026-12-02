@@ -63,6 +63,32 @@ In the browser, sign in the way a user does: open `/login` and click `Log me in`
 
 A failed or abandoned attempt still runs step 8.
 
+## Driving app-laravel
+
+`app-laravel/` (the Laravel for Go port) has the same levers as `laravel verify:*` console commands in `app-laravel/commands/verify*.go`. They are registered only when `APP_ENV=local` (`commands.RegisterLocal`), so a production binary does not have them. Run them from `app-laravel/`. Where the `laravel` CLI is missing, build once with `go build -o /tmp/morgenblau .` and run `/tmp/morgenblau verify:<lever>` from `app-laravel/`. Do not use `go run .`, which turns every non-zero exit into `1`. `laravel help verify:<lever>` gives each lever's flags. The exit codes (`0`, `1`, `2` for refusals and usage, `3` for no local PDS), the protocol, the proof standards and the safety rules above all apply. Where this section differs, it wins.
+
+| Need | Command |
+|---|---|
+| Prerequisites (adds Postgres and `public/build`) | `laravel verify:doctor` |
+| Isolated instance | `laravel verify:up <slug> [--admin]` prints state JSON: `base_url`, `database`, `pds` with `handle` and `did`, `fixtures` with `url` and `decoy_url` |
+| Sign in, then wait for the login sync | `laravel verify:login <slug>` (dev login) or `laravel verify:oauth <slug>` |
+| Wait for background work | `laravel verify:wait <slug> [--timeout 120]` waits for no pending or running `sync_runs` and no due `jobs`. It replaces polling `/api/jobs/active` |
+| Visit a page as the user's browser does | `laravel verify:visit <slug> GET /sources --out sources` (`--data JSON`, `--anon`) |
+| Read state as JSON | `laravel verify:inspect <slug> --out inspect-before` |
+| Deliver a newsletter | `laravel verify:mail <slug> --to <address>` (`--eml FILE`, `--from`, `--subject`) |
+| Second reader with a newsletter address | `laravel verify:foreign <slug>` |
+| Browser | `laravel verify:browser <slug> -- <playwright-cli command>`; the `--` keeps the driver's options away from Laravel's parser |
+| Clean up, list, sweep | `laravel verify:down <slug> [--dry-run]`, `laravel verify:status`, `laravel verify:stale [--dry-run]` |
+
+What differs from `bin/verify`:
+
+- Evidence lands in `.scratch/verify/laravel/<YYYY-MM-DD>-<slug>/`, so `bin/verify stale` never sweeps an `app-laravel` run and `verify:stale` never sweeps an `app/` run. Both share the port lock and see each other's claimed ports.
+- `up` creates a Postgres database `verify_<hash>_<slug>` on the server in `app-laravel/.env`'s `DATABASE_URL`, runs `migrate --force` on it, and starts the PDS, the fixture server, the server (`serve`) and a queue worker (`queue:work`) as supervised services. The app reads sync, fetch and newsletter work from the queue, so the worker is required. There is no Vite dev server and no SMTP receiver. The instance serves the built `public/build`, so run `bun run build` after frontend changes. It runs from the run dir with `APP_BASE_PATH` pointing at a copy of `public/` made of symlinks, so it never reads `.env` or a `public/hot` file. The run gets a fresh `APP_KEY`, OAuth key and `POSTSHIBA_WEBHOOK_SECRET`. `--fetch-minutes` is gone: feed refresh is a scheduled task, and runs start no scheduler.
+- `visit` replaces `api`. It reads the Inertia version from the page's HTML: the path itself for a `GET`, and the last page visited for a write, which it also sends as the `Referer`. It then sends the Inertia request with the `X-XSRF-TOKEN` from the cookie jar, follows redirects as the client does, loads deferred props, and prints the page object. A plain route prints its raw body. An `inertia.Location` answer prints `{"location": ...}` with status `409`. Each redirect appears on stderr beside `status:`.
+- `inspect` reads Postgres. Its keys use the new table names (`subscriptions`, `saves`) and add `users`, `sync_runs`, `jobs` and `failed_jobs` counts and a `sync_runs` list. Each `newsletter_messages.entry_slug` comes from the `slug` column.
+- `mail` runs the run's own binary's `newsletter:send` against the webhook, then waits like `wait`.
+- The browser session is named `laravel-<slug>`. The browser and the cookie jar keep separate Laravel sessions, so sign in in each one you drive.
+
 ## Reproduce a bug
 
 Run the same protocol with the report's steps in place of the feature file's user path, starting from the nearest feature file. A reproduction ends `fail` with evidence of the misbehavior; when the steps behave correctly, the outcome is `pass` and the report names what was tried. After the fix, drive the same steps again for the `pass`.
