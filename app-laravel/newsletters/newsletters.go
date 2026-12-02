@@ -3,18 +3,27 @@ package newsletters
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	laravel "go.laravel.com"
 )
 
 var (
-	ErrInvalid                = errors.New("invalid newsletter request")
-	ErrNotFound               = errors.New("newsletter item not found")
+	ErrInvalid                = statusError{"invalid newsletter request", http.StatusUnprocessableEntity}
+	ErrNotFound               = statusError{"newsletter item not found", http.StatusNotFound}
 	ErrStorageQuota           = errors.New("newsletter storage quota reached")
-	ErrUnavailable            = errors.New("newsletter delivery is unavailable")
+	ErrUnavailable            = statusError{"newsletter delivery is unavailable", http.StatusNotFound}
 	ErrUnsubscribeUnsupported = errors.New("newsletter offers no one-click unsubscribe")
 )
+
+type statusError struct {
+	message string
+	status  int
+}
+
+func (e statusError) Error() string   { return e.message }
+func (e statusError) StatusCode() int { return e.status }
 
 const (
 	DefaultMaxMessageBytes    = int64(10 << 20)

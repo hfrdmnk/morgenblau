@@ -2,6 +2,7 @@ package readers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -11,6 +12,7 @@ import (
 
 	"app/atsession"
 	"app/models"
+	"app/newsletters"
 	"app/profiles"
 	"app/services"
 )
@@ -53,8 +55,19 @@ func CurrentProfile(ctx context.Context) Profile {
 		Avatar:            profiles.AvatarPath(found),
 		IsAdmin:           svc.Admins.Includes(did),
 		FeedbackEnabled:   svc.FeedbackEnabled,
-		NewsletterAddress: nil,
+		NewsletterAddress: newsletterAddress(ctx, user.ID),
 	}
+}
+
+func newsletterAddress(ctx context.Context, userID int64) *string {
+	address, err := newsletters.ProvisionAddress(ctx, userID)
+	if err != nil {
+		if !errors.Is(err, newsletters.ErrUnavailable) {
+			slog.WarnContext(ctx, "newsletter address provisioning failed", "user_id", userID, "err", err)
+		}
+		return nil
+	}
+	return &address
 }
 
 func storedHandle(user *models.User) string {
