@@ -18,18 +18,34 @@ import (
 	"app/access"
 	"app/atidentity"
 	"app/atsession"
+	"app/feedfinder"
+	"app/fetcher"
 	"app/localnet"
 	oauthconfig "app/oauth/config"
 	"app/oauth/localflow"
 	"app/oauth/store"
 	"app/profiles"
 	"app/safehttp"
+	"app/standardfeed"
 )
 
 type SignIn interface {
 	StartAuthFlow(ctx context.Context, identifier string) (string, error)
 	ProcessCallback(ctx context.Context, params url.Values) (*oauth.ClientSessionData, error)
 	Logout(ctx context.Context, did syntax.DID, sessionID string) error
+}
+
+type FeedFinder interface {
+	Resolve(ctx context.Context, url string) ([]feedfinder.Candidate, error)
+}
+
+type FeedFetcher interface {
+	Fetch(ctx context.Context, rawURL string, state fetcher.FeedState) (*fetcher.Result, error)
+}
+
+type Publications interface {
+	GetPublication(ctx context.Context, rawURI string) (*standardfeed.Publication, error)
+	ListDocuments(ctx context.Context, pubURI string) ([]standardfeed.Document, error)
 }
 
 type Services struct {
@@ -45,6 +61,9 @@ type Services struct {
 	Admins          access.Admins
 	Allowlist       access.Allowlist
 	FeedbackEnabled bool
+	FeedFinder      FeedFinder
+	FeedFetcher     FeedFetcher
+	Publications    Publications
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -72,6 +91,8 @@ func New(env *config.Env, app *laravel.App) Services {
 		}
 	}
 
+	publications := standardfeed.NewClient(directory, safeClient)
+
 	return Services{
 		SafeClient:      safeClient,
 		Identity:        directory,
@@ -84,6 +105,9 @@ func New(env *config.Env, app *laravel.App) Services {
 		Admins:          env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
 		Allowlist:       allowlist(env),
 		FeedbackEnabled: getenv("FEEDBACK_EMAIL") != "",
+		FeedFinder:      feedfinder.New(safeClient).WithStandardResolver(publications),
+		FeedFetcher:     fetcher.New(localNetwork.FeedFetchOptions()...),
+		Publications:    publications,
 	}
 }
 
