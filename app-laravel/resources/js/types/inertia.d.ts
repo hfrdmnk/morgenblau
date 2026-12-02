@@ -24,6 +24,7 @@ declare module '@inertiajs/core' {
             generated?: GeneratedSource;
             subscribed?: { rkey: string; fetchRun?: string };
             newsletterSaveId?: string;
+            saved?: { rkey: string; tags: string[] };
         };
     }
 }

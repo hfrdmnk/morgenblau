@@ -164,7 +164,7 @@ test('Ctrl+K opens the menu from a text field, and a typed day goes to that dige
 
 test('a save is found by its title without its accents, and opens in the reader with a way back to the Library', async () => {
     await render({
-        '/api/saves': [
+        '/saves': [
             {
                 rkey: '3save',
                 itemUrl: 'https://notes.example.com/zurich',

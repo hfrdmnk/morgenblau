@@ -1,7 +1,8 @@
+import { router } from '@inertiajs/react';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { CopyIcon, ExternalLinkIcon, SearchIcon, TrashIcon } from '@/components/icons';
-import { ItemList, ListError, ListItem } from '@/components/item-list';
+import { ItemList, ListItem } from '@/components/item-list';
 import { EmptyState } from '@/components/status-state';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,11 +25,11 @@ import { copyLink } from '@/hooks/use-copy';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useSaveRemoval } from '@/hooks/use-save-removal';
 import { useShortcuts } from '@/hooks/use-shortcuts';
-import { useSources } from '@/hooks/use-sources';
 import { ACTIONS, openInTab } from '@/lib/commands';
 import {
     completeTag,
     groupSaves,
+    LIBRARY_PROPS,
     librarySort,
     libraryView,
     RECENT_SIZE,
@@ -47,27 +48,23 @@ type Removal = ReturnType<typeof useSaveRemoval>;
 
 const HEADINGS = { recent: 'Recent saves', everything: 'Everything in your Library' } as const;
 
-export default function Library() {
+const reloadSaves = () => router.reload({ only: LIBRARY_PROPS });
+
+export default function Library({ saves }: { saves: LibrarySave[] }) {
     const search = useSearch();
     const view = libraryView(search);
     const sort = librarySort(search);
     const query = new URLSearchParams(search).get('q') ?? '';
-    const state = useSources<LibrarySave[]>('/api/saves');
-    const removal = useSaveRemoval(state.refresh);
+    const removal = useSaveRemoval(reloadSaves);
     useDocumentTitle('Library');
     return (
         <Frame as="main" id="main" maxWidth="3xl" paddingX={{ base: 'xl', sm: '3xl' }} width="full">
             <Text as="h1" visuallyHidden>
                 {HEADINGS[view]}
             </Text>
-            <Skeleton
-                data={state.status === 'loaded' ? state.data : null}
-                error={state.status === 'error' ? <ListError label="your Library" retry={state.retry} /> : undefined}
-                label="Loading your Library"
-                sample={SAMPLE_SAVES}
-            >
-                {(saves) => {
-                    const shown = saves.filter((save) => !removal.isRemoved(save));
+            <Skeleton data={saves} label="Loading your Library" sample={SAMPLE_SAVES}>
+                {(loaded) => {
+                    const shown = loaded.filter((save) => !removal.isRemoved(save));
                     return view === 'everything' ? (
                         <Everything initialQuery={query} removal={removal} saves={shown} sort={sort} />
                     ) : (

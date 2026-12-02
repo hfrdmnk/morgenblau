@@ -1,4 +1,3 @@
-import { api } from '@/lib/api';
 import { submit } from '@/lib/inertia-submit';
 
 export type LibraryView = 'recent' | 'everything';
@@ -50,9 +49,11 @@ export function saveKey(save: LibrarySave): string {
     return save.kind === 'newsletter' ? `newsletter:${save.id}` : `url:${save.rkey}`;
 }
 
+export const LIBRARY_PROPS = ['saves'];
+
 export function deleteSave(save: LibrarySave): Promise<unknown> {
     if (save.kind === 'newsletter') return submit('delete', newsletterSavePath(save.id));
-    return api(`/api/saves/${encodeURIComponent(save.rkey)}`, { method: 'DELETE' });
+    return submit('delete', savePath(save.rkey), { only: LIBRARY_PROPS });
 }
 
 export async function saveAgain(save: LibrarySave): Promise<void> {
@@ -61,12 +62,18 @@ export async function saveAgain(save: LibrarySave): Promise<void> {
         if (id && save.tags?.length) await submit('patch', newsletterSavePath(id), { data: { tags: save.tags } });
         return;
     }
-    const created = await api<{ rkey: string }>('/api/saves', {
-        method: 'POST',
-        body: { itemUrl: save.itemUrl, feedUrl: save.feedUrl },
-    });
-    if (save.tags?.length)
-        await api(`/api/saves/${encodeURIComponent(created.rkey)}`, { method: 'PATCH', body: { tags: save.tags } });
+    const rkey = await saveURL(save.itemUrl, save.feedUrl, LIBRARY_PROPS);
+    if (rkey && save.tags?.length)
+        await submit('patch', savePath(rkey), { data: { tags: save.tags }, only: LIBRARY_PROPS });
+}
+
+export function savePath(rkey: string): string {
+    return `/saves/${encodeURIComponent(rkey)}`;
+}
+
+export async function saveURL(itemUrl: string, feedUrl: string | undefined, only?: string[]): Promise<string | null> {
+    const page = await submit('post', '/saves', { data: { itemUrl, feedUrl }, only });
+    return page.flash.saved?.rkey ?? null;
 }
 
 export function newsletterSavePath(id: string): string {

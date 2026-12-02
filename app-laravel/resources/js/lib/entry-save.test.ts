@@ -1,12 +1,24 @@
-import { afterEach, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import type { ErrorBag, Errors } from '@inertiajs/core';
+import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
 
-import { createEntrySave } from './entry-save';
-import type { ReaderEntry } from './reader';
+GlobalRegistrator.register({ url: 'http://app.example.com/entry/abc' });
+const { act } = await import('react');
+const { renderPage, visits, answerVisits } = await import('../test/inertia');
+const { createEntrySave } = await import('./entry-save');
+type ReaderEntry = import('./reader').ReaderEntry;
 
-const realFetch = globalThis.fetch;
-afterEach(() => {
-    globalThis.fetch = realFetch;
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+let unmount = () => {};
+
+beforeEach(async () => {
+    const page = await renderPage(() => null, { url: '/entry/abc' });
+    unmount = page.unmount;
 });
+
+afterEach(() => unmount());
+
+afterAll(() => GlobalRegistrator.unregister());
 
 const entry: ReaderEntry = {
     entrySlug: 'abc',
@@ -18,65 +30,75 @@ const entry: ReaderEntry = {
     source: { title: 'Example Publication', siteUrl: null, feedUrl: 'https://example.com/feed.xml' },
 };
 
-function stubFetch(respond: (method: string) => Promise<Response> | Response): string[] {
-    const calls: string[] = [];
-    globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
-        calls.push(`${init?.method} ${String(url)} ${init?.body ?? ''}`);
-        return respond(init?.method ?? 'GET');
-    }) as typeof fetch;
-    return calls;
+function failing(errors: Record<string, string>) {
+    return { errors: errors as Errors & ErrorBag };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function settled<T>(promise: Promise<T>) {
+    let result!: T;
+    await act(async () => {
+        result = await promise;
+    });
+    return result;
+}
+
+const sent = () => visits.map((visit) => `${visit.method.toUpperCase()} ${visit.url} ${JSON.stringify(visit.data)}`);
 
 test('a tag added while the save is in flight patches the record that save creates', async () => {
-    let created!: () => void;
-    const calls = stubFetch(async (method) => {
-        if (method !== 'POST') return Response.json({ tags: ['read-later'] });
-        await new Promise<void>((resolve) => {
-            created = resolve;
-        });
-        return Response.json({ rkey: '3new' });
+    answerVisits((page, visit) => {
+        const tags = (visit.data as { tags?: string[] }).tags ?? [];
+        return { ...page, flash: { saved: { rkey: '3new', tags } } };
     });
 
     const save = createEntrySave(entry)!;
     const saving = save.save();
     const tagging = save.setTags(['read-later']);
     expect(save.get()).toEqual({ saved: true, tags: ['read-later'], savedAt: expect.any(String) });
-    await settle();
-    created();
-    expect(await Promise.all([saving, tagging])).toEqual([true, true]);
+    expect(await settled(Promise.all([saving, tagging]))).toEqual([true, true]);
 
-    expect(calls).toEqual([
-        'POST /api/saves {"itemUrl":"https://example.com/post","feedUrl":"https://example.com/feed.xml"}',
-        'PATCH /api/saves/3new {"tags":["read-later"]}',
+    expect(sent()).toEqual([
+        'POST /saves {"itemUrl":"https://example.com/post","feedUrl":"https://example.com/feed.xml"}',
+        'PATCH /saves/3new {"tags":["read-later"]}',
     ]);
+    expect(save.get().tags).toEqual(['read-later']);
+});
+
+test('removing a save deletes its record', async () => {
+    const save = createEntrySave({
+        ...entry,
+        savedState: { rkey: '3old', tags: [], savedAt: '2026-11-20T08:00:00Z' },
+    })!;
+    expect(await settled(save.remove())).toBe(true);
+
+    expect(sent()).toEqual(['DELETE /saves/3old {}']);
+    expect(save.get()).toEqual({ saved: false, tags: [], savedAt: null });
 });
 
 test('a failed tag change falls back to what the server confirmed', async () => {
-    stubFetch(() => Response.json({}, { status: 502 }));
+    answerVisits((page) => ({
+        ...page,
+        props: { ...page.props, ...failing({ upstream_error: 'upstream PDS error' }) },
+    }));
     const save = createEntrySave({
         ...entry,
         savedState: { rkey: '3old', tags: ['design'], savedAt: '2026-11-20T08:00:00Z' },
     })!;
-    expect(await save.setTags(['design', 'weekend'])).toBe(false);
+    expect(await settled(save.setTags(['design', 'weekend']))).toBe(false);
     expect(save.get()).toEqual({ saved: true, tags: ['design'], savedAt: '2026-11-20T08:00:00Z' });
 });
 
 test('a failure drops the changes queued behind it, so the server keeps what the reader sees', async () => {
-    let failed = false;
-    const calls = stubFetch(() => {
-        if (failed) return Response.json({ tags: ['design', 'weekend', 'later'] });
-        failed = true;
-        return Response.json({}, { status: 502 });
-    });
+    answerVisits((page) => ({
+        ...page,
+        props: { ...page.props, ...failing({ conflict: 'This save changed elsewhere. Try again.' }) },
+    }));
     const save = createEntrySave({
         ...entry,
         savedState: { rkey: '3old', tags: ['design'], savedAt: '2026-11-20T08:00:00Z' },
     })!;
     const changes = [save.setTags(['design', 'weekend']), save.setTags(['design', 'weekend', 'later'])];
-    expect(await Promise.all(changes)).toEqual([false, false]);
+    expect(await settled(Promise.all(changes))).toEqual([false, false]);
 
-    expect(calls).toEqual(['PATCH /api/saves/3old {"tags":["design","weekend"]}']);
+    expect(sent()).toEqual(['PATCH /saves/3old {"tags":["design","weekend"]}']);
     expect(save.get()).toEqual({ saved: true, tags: ['design'], savedAt: '2026-11-20T08:00:00Z' });
 });

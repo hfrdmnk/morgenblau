@@ -706,7 +706,7 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
     const following = usePublicFollowing();
     const feeds = useSources<FeedSource[]>('/sources/feeds');
     const newsletters = useSources<{ active: NewsletterSource[]; stopped: NewsletterSource[] }>('/sources/newsletters');
-    const saves = useSources<LibrarySave[]>('/api/saves');
+    const saves = useSources<LibrarySave[]>('/saves');
     const newsletterAddress = useAppProfile()?.newsletterAddress;
     const today = startOfToday();
     const go = (href: string) => () => navigate(href);
