@@ -10,7 +10,7 @@ const { anchorError, canRetryGeneration, generateSource, generationError } = awa
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-type Answer = { generated: unknown } | { errors: Record<string, string> };
+type Answer = ({ generated: unknown } | { errors: Record<string, string> }) & { status?: number };
 
 const posted: { method: string; url: string; data: unknown; bag: string }[] = [];
 let answer: () => Answer | Promise<Answer> = () => ({ errors: {} });
@@ -30,6 +30,7 @@ http.setClient({
         const page = JSON.parse(back.data);
         return {
             ...back,
+            status: reply.status ?? back.status,
             data: JSON.stringify(
                 'generated' in reply
                     ? { ...page, flash: { generated: reply.generated } }
@@ -141,6 +142,13 @@ test('each failure the server names reads as the same cause as before', async ()
         );
         expect(canRetryGeneration(failure)).toBe(retry);
     }
+});
+
+test('a dialog opened over an error page still reads the preview and the failures the server flashed', async () => {
+    answer = () => ({ generated, status: 404 });
+    expect(await generating()).toEqual(generated);
+    answer = () => ({ errors: { upstream_error: 'Couldn’t read that page' }, status: 404 });
+    expect(await generating()).toMatchObject({ status: 502, code: 'upstream_error' });
 });
 
 test('closing the dialog cancels the request', async () => {

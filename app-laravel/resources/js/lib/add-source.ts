@@ -111,6 +111,7 @@ export function generateSource(input: string, anchor: string | undefined, signal
             },
             onError: (errors) => reject(generationFailure(errors)),
             onHttpException: (response) => {
+                if (response.headers['x-inertia']) return;
                 reject(new ApiError(response.status, undefined, `Request failed (${response.status})`));
                 return false;
             },
