@@ -84,12 +84,10 @@ export async function api<T = undefined>(path: string, options: ApiOptions = {})
         method,
         credentials: 'same-origin',
         signal,
-        ...(body instanceof FormData
-            ? { body }
-            : body !== undefined && {
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify(body),
-              }),
+        ...(body !== undefined && {
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+        }),
     };
     const { response, fromCopy } = await reach(path, init, offline);
     if (response.status === 401) await clearOfflineCopies();
