@@ -8,14 +8,14 @@ import (
 )
 
 type User struct {
-	ID              int64      `json:"id"`
-	Name            string     `json:"name"`
-	Email           string     `json:"email"`
-	EmailVerifiedAt *time.Time `json:"email_verified_at"`
-	Password        string     `json:"-"`
-	RememberToken   *string    `json:"-"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID              int64     `json:"id"`
+	DID             string    `json:"did" db:"did"`
+	Handle          *string   `json:"handle"`
+	PublicFollowing bool      `json:"public_following" db:",default"`
+	Password        string    `json:"-" db:"-"`
+	RememberToken   *string   `json:"-"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 func CurrentUser(ctx context.Context) *User {

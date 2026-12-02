@@ -6,4 +6,10 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000000_create_users_table", Run: createUsersTable},
 	{Name: "0001_01_01_000001_create_cache_table", Run: createCacheTable},
 	{Name: "0001_01_01_000002_create_jobs_table", Run: createJobsTable},
+	{Name: "2026_12_02_000000_create_oauth_tables", Run: createOAuthTables},
+	{Name: "2026_12_02_000001_create_feed_tables", Run: createFeedTables},
+	{Name: "2026_12_02_000002_create_reading_tables", Run: createReadingTables},
+	{Name: "2026_12_02_000003_create_newsletter_tables", Run: createNewsletterTables},
+	{Name: "2026_12_02_000004_create_entry_opens_table", Run: createEntryOpensTable},
+	{Name: "2026_12_02_000005_create_web_source_tables", Run: createWebSourceTables},
 }
