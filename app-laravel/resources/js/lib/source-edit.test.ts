@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, expect, test } from 'bun:test';
+import { act } from 'react';
 
 GlobalRegistrator.register({ url: 'http://app.example.com/' });
 const { renderPage, visits } = await import('../test/inertia');
@@ -55,8 +56,10 @@ const newsletter = {
 
 test('a newsletter edit patches only the fields that changed', async () => {
     const page = await renderPage(() => null, { url: '/sources/newsletters/nl-1' });
-    await editNewsletter(newsletter, { title: 'Example Renamed' });
-    await editNewsletter(newsletter, { tags: [], primary: true });
+    await act(async () => {
+        await editNewsletter(newsletter, { title: 'Example Renamed' });
+        await editNewsletter(newsletter, { tags: [], primary: true });
+    });
     page.unmount();
     expect(visits).toEqual([
         { method: 'patch', url: '/sources/newsletters/nl-1', data: { title: 'Example Renamed' } },
@@ -67,10 +70,12 @@ test('a newsletter edit patches only the fields that changed', async () => {
 test('removing stops a newsletter, which unsubscribing or deleting removes', async () => {
     record(204);
     const page = await renderPage(() => null, { url: '/sources/newsletters/nl-1' });
-    await removeSource(newsletter);
-    await resumeNewsletter({ ...newsletter, stopped: true });
-    await unsubscribeNewsletter(newsletter);
-    await deleteNewsletter(newsletter);
+    await act(async () => {
+        await removeSource(newsletter);
+        await resumeNewsletter({ ...newsletter, stopped: true });
+        await unsubscribeNewsletter(newsletter);
+        await deleteNewsletter(newsletter);
+    });
     page.unmount();
     expect(requests).toEqual([]);
     expect(visits.map(({ method, url }) => `${method} ${url}`)).toEqual([
@@ -84,7 +89,7 @@ test('removing stops a newsletter, which unsubscribing or deleting removes', asy
 test('ids are encoded into the path', async () => {
     record();
     const page = await renderPage(() => null);
-    await editNewsletter({ ...newsletter, id: 'n/1' }, { primary: false });
+    await act(() => editNewsletter({ ...newsletter, id: 'n/1' }, { primary: false }));
     page.unmount();
     expect(visits.map(({ url }) => url)).toEqual(['/sources/newsletters/n%2F1']);
 });
