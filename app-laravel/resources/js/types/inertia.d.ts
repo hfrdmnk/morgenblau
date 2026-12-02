@@ -18,6 +18,7 @@ declare module '@inertiajs/core' {
             name: string;
             status?: string | null;
             auth: { user: AppProfile | null };
+            publicFollowing?: boolean | null;
         };
         flashDataType: {
             toast?: string;

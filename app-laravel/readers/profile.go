@@ -37,6 +37,13 @@ func SharedProfile(ctx context.Context) any {
 	}).As("auth.user:" + sess.Data.AccountDID.String())
 }
 
+func SharedPublicFollowing(ctx context.Context) any {
+	if atsession.From(ctx) == nil {
+		return nil
+	}
+	return models.CurrentUser(ctx).PublicFollowing
+}
+
 func CurrentProfile(ctx context.Context) Profile {
 	user := models.CurrentUser(ctx)
 	did := syntax.DID(user.DID)

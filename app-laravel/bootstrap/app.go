@@ -65,8 +65,9 @@ func Options() laravel.Options {
 
 func share(r *web.Request) (inertia.Props, error) {
 	return inertia.Props{
-		"name":      config.From(r).App.Name,
-		"status":    r.Session().Get("status"),
-		"auth.user": readers.SharedProfile(r),
+		"name":            config.From(r).App.Name,
+		"status":          r.Session().Get("status"),
+		"auth.user":       readers.SharedProfile(r),
+		"publicFollowing": readers.SharedPublicFollowing(r),
 	}, nil
 }
