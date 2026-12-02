@@ -1,5 +1,7 @@
 import '@inertiajs/core';
 
+import type { GeneratedSource } from '@/lib/add-source';
+
 export type AppProfile = {
     did: string;
     handle: string;
@@ -19,6 +21,7 @@ declare module '@inertiajs/core' {
         };
         flashDataType: {
             toast?: string;
+            generated?: GeneratedSource;
         };
     }
 }

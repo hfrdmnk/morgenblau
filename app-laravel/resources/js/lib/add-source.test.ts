@@ -10,7 +10,6 @@ import {
     editSource,
     generatedCandidate,
     generatedVerdict,
-    generateSource,
     generationError,
     newsletterAddress,
     sourceKey,
@@ -199,33 +198,6 @@ const generated = {
     itemCount: 12,
 };
 
-test('generating a feed posts the page, and the post the reader pointed at', async () => {
-    const signal = new AbortController().signal;
-    const bodies: unknown[] = [];
-    respond((url, init) => {
-        expect(url).toBe('/api/web-sources');
-        expect(init?.method).toBe('POST');
-        expect(init?.signal).toBe(signal);
-        bodies.push(JSON.parse(String(init?.body)));
-        return Response.json(generated);
-    });
-    expect(await generateSource('https://news.example.com/', undefined, signal)).toEqual(generated);
-    await generateSource('https://news.example.com/', ' news.example.com/posts/first ', signal);
-    expect(bodies).toEqual([
-        { url: 'https://news.example.com/' },
-        { url: 'https://news.example.com/', anchorUrl: 'https://news.example.com/posts/first' },
-    ]);
-});
-
-test('a pointed-at post must be a web address before anything is generated', async () => {
-    respond(() => {
-        throw new Error('must not request');
-    });
-    await expect(
-        generateSource('https://news.example.com/', 'javascript:alert(1)', new AbortController().signal),
-    ).rejects.toThrow('Enter the address of one post on that page.');
-});
-
 test('generation failures read calmly by cause, in house copy', () => {
     const limited = new ApiError(429, 'rate_limited', 'You have generated a lot of feeds.');
     expect(generationError(limited)).toBe('You’ve generated a lot of feeds recently. Try again later.');
@@ -310,43 +282,6 @@ test('a shared feed that failed its last poll still offers the posts it serves',
     });
 });
 
-async function limitedBy(code: string, retryAfter: string | null) {
-    respond(() =>
-        Response.json(
-            { code, message: 'Server copy' },
-            { status: 429, headers: retryAfter === null ? {} : { 'Retry-After': retryAfter } },
-        ),
-    );
-    return generateSource('https://news.example.com/', undefined, new AbortController().signal).catch(
-        (error: unknown) => error,
-    );
-}
-
-test('a setup still in flight reads as a short wait that can be tried again', async () => {
-    const inFlight = await limitedBy('setup_in_flight', '10');
-    expect(generationError(inFlight)).toBe('Your last feed is still being generated. Try again in a moment.');
-    expect(canRetryGeneration(inFlight)).toBe(true);
-    expect(anchorError(inFlight)).toEqual({
-        message: 'Your last feed is still being generated. Try again in a moment.',
-        invalid: false,
-    });
-});
-
-test('a long limit reads calmly, names no window, and is not offered again at once', async () => {
-    for (const retryAfter of ['5', '600', '82800', null]) {
-        const limited = await limitedBy('rate_limited', retryAfter);
-        expect(
-            generationError(limited),
-            'A fixed hourly window can be seconds from its reset, which must not read as a setup in flight.',
-        ).toBe('You’ve generated a lot of feeds recently. Try again later.');
-        expect(canRetryGeneration(limited)).toBe(false);
-        expect(anchorError(limited)).toEqual({
-            message: 'You’ve generated a lot of feeds recently. Try again later.',
-            invalid: false,
-        });
-    }
-});
-
 test('a generated feed subscribes through the ordinary add path with its title and site', async () => {
     const bodies: unknown[] = [];
     respond((url, init) => {
@@ -362,14 +297,6 @@ test('a generated feed subscribes through the ordinary add path with its title a
             siteUrl: 'https://news.example.com/',
         },
     ]);
-});
-
-test('generation takes the page as the reader typed it', async () => {
-    respond((_url, init) => {
-        expect(JSON.parse(String(init?.body))).toEqual({ url: 'https://news.example.com/blog' });
-        return Response.json(generated);
-    });
-    await generateSource('  news.example.com/blog ', undefined, new AbortController().signal);
 });
 
 test('only a bad post address is the reader’s to fix', () => {
