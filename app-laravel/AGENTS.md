@@ -22,9 +22,10 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Vet Go: `go vet ./...`
 - Format Go: `gofmt -w .`
-- Typecheck frontend: `npm run types:check`
-- Lint/format frontend: `npm run check` / `npm run check:fix`
-- Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Typecheck frontend: `bun check`
+- Test frontend: `bun run test`
+- Lint/format frontend: `bun run lint` / `bun fmt --check .` (`bun fmt .` to fix)
+- Build frontend assets: `bun run build`
 
 ## Conventions
 
@@ -82,4 +83,15 @@ This directory is the port of `app/` (Go + sqlc + React SPA) to Laravel for Go. 
 
 ## Frontend
 
-- Bun owns installs (`bun install`, `bun run <script>`); never npm. Inertia v3 + React in `resources/js/`, pages in `resources/js/pages/<Area>/<Page>.tsx`. The design system, components, icons and ESLint rules come over from `app/frontend/` unchanged; `app/frontend/AGENTS.md` applies to `resources/js/` with `src/` read as `resources/js/`.
+- Bun owns installs (`bun install`, `bun run <script>`); never npm. Inertia v3 + React in `resources/js/`, pages in `resources/js/pages/<Area>/<Page>.tsx`. The design system, components, icons and ESLint rules come over from `app/frontend/` unchanged; `app/frontend/AGENTS.md` applies to `resources/js/` with `src/` read as `resources/js/` and `src/index.css` as `resources/css/app.css`.
+- `resources/js/app.tsx` resolves pages and wraps each in `AppRoot` (command menu, toaster, flash toasts) and, unless the page is in `PAGES_WITHOUT_SHELL`, `AppShell`. Navigate with `Link` from `@/components/ui/link` or `navigate` from `useAppLocation()`, never Inertia's `Link` or `router.visit` directly: they carry the settings return state and keep a page mounted when the next visit renders the same component.
+- Component tests render inside Inertia with `renderPage` from `resources/js/test/inertia.tsx`; its fake server records every visit in `visits`.
+
+### How a page gets its data
+
+Until its handler is ported, a page still loads through `api()` and its hooks. Porting a handler moves that page to these rules and deletes the `/api` reads and hooks it no longer uses:
+
+- Props: the handler renders `inertia.Render("<Area>/<Page>", inertia.Props{...})` (or `inertia.RenderPage` with a struct) and the page types its props to match, route parameters included (`Entries/Show` takes `slug`). Slow props go through `inertia.Defer`, and the page keeps its `Skeleton` while the prop is `undefined`. Shared props are typed in `resources/js/types/inertia.d.ts`; `useAppProfile()` reads `auth.user`.
+- Forms: Inertia `<Form action method>`, or `useForm` when the code needs the values, posting to a web route whose handler validates with `r.Validate` (`web.Invalid` for later checks) and redirects back. Buttons and command-menu steps that change data call `router.post`/`patch`/`delete` with `preserveScroll: true` and `only` naming the props that change. A redirect to another site is `inertia.Location`.
+- Polling: where `app/` polled `/api/jobs/active` or refetched on an interval, the page calls `usePoll(ms, { only: [...] })`, started and stopped with `autoStart: false` while a job runs, or `router.reload({ only: [...] })` after an event.
+- Flash: a handler that wants a confirmation toast calls `inertia.Flash(r, "toast", "...")` before its redirect; `AppRoot` shows `flash.toast` as a sonner success toast. Add other flash keys to `flashDataType` in `resources/js/types/inertia.d.ts` before using them.
