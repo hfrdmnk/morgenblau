@@ -1,29 +1,39 @@
 import { toast } from 'sonner';
 
 import { api, describeMutationError } from '@/lib/api';
+import { submit } from '@/lib/inertia-submit';
+import { newsletterSavePath, saveNewsletter } from '@/lib/library';
 import type { ReaderEntry } from '@/lib/reader';
 
 type SaveState = { saved: boolean; tags: string[]; savedAt: string | null };
 export type EntrySave = NonNullable<ReturnType<typeof createEntrySave>>;
 
 type SaveRoutes = {
-    create: () => Promise<{ id?: string; rkey?: string }>;
-    path: (id: string) => string;
+    create: () => Promise<string | null>;
+    setTags: (id: string, tags: string[]) => Promise<string[]>;
+    remove: (id: string) => Promise<unknown>;
 };
 
 function saveRoutes(entry: ReaderEntry): SaveRoutes | null {
     if (entry.newsletter) {
         const { messageId } = entry.newsletter;
         return {
-            create: () => api('/api/newsletter-saves', { method: 'POST', body: { messageId } }),
-            path: (id) => `/api/newsletter-saves/${encodeURIComponent(id)}`,
+            create: () => saveNewsletter(messageId),
+            setTags: async (id, tags) => {
+                await submit('patch', newsletterSavePath(id), { data: { tags } });
+                return tags;
+            },
+            remove: (id) => submit('delete', newsletterSavePath(id)),
         };
     }
     if (!entry.url) return null;
     const body = { itemUrl: entry.url, feedUrl: entry.source.feedUrl };
+    const path = (rkey: string) => `/api/saves/${encodeURIComponent(rkey)}`;
     return {
-        create: () => api('/api/saves', { method: 'POST', body }),
-        path: (rkey) => `/api/saves/${encodeURIComponent(rkey)}`,
+        create: async () => (await api<{ rkey?: string }>('/api/saves', { method: 'POST', body })).rkey ?? null,
+        setTags: async (rkey, tags) =>
+            (await api<{ tags?: string[] }>(path(rkey), { method: 'PATCH', body: { tags } })).tags ?? [],
+        remove: (rkey) => api(path(rkey), { method: 'DELETE' }),
     };
 }
 
@@ -72,8 +82,7 @@ export function createEntrySave(entry: ReaderEntry) {
         set({ saved: true, tags: [], savedAt });
         return enqueue(async () => {
             if (id) return;
-            const created = await routes.create();
-            id = created.id ?? created.rkey ?? null;
+            id = await routes.create();
             confirmed = { saved: true, tags: [], savedAt };
         }, 'Couldn’t save this. Try again.');
     }
@@ -83,8 +92,7 @@ export function createEntrySave(entry: ReaderEntry) {
         set({ ...state, tags });
         return enqueue(async () => {
             if (!id) return;
-            const updated = await api<{ tags?: string[] }>(routes.path(id), { method: 'PATCH', body: { tags } });
-            confirmed = { ...confirmed, saved: true, tags: updated.tags ?? [] };
+            confirmed = { ...confirmed, saved: true, tags: await routes.setTags(id, tags) };
         }, 'Couldn’t save these tags. Try again.');
     }
 
@@ -93,7 +101,7 @@ export function createEntrySave(entry: ReaderEntry) {
         set({ saved: false, tags: [], savedAt: null });
         return enqueue(async () => {
             if (!id) return;
-            await api(routes.path(id), { method: 'DELETE' });
+            await routes.remove(id);
             id = null;
             confirmed = { saved: false, tags: [], savedAt: null };
         }, 'Couldn’t remove this save. Try again.');

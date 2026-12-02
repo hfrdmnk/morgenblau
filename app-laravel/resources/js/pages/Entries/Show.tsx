@@ -308,7 +308,7 @@ function imageCommands(entry: ReaderEntry, onChange: (entry: ReaderEntry) => voi
             group: ACTIONS,
             label: 'Load remote images',
             detail: 'This message only',
-            run: async () => onChange(await allowRemoteImages(entry, newsletter)),
+            run: async () => onChange(await allowRemoteImages(newsletter)),
         },
     ];
 }
@@ -361,7 +361,7 @@ async function applied(change: Promise<boolean>) {
 }
 
 function ReaderMedia({ entry, onChange }: { entry: ReaderEntry; onChange: (entry: ReaderEntry) => void }) {
-    if (entry.newsletter) return <NewsletterImages entry={entry} newsletter={entry.newsletter} onChange={onChange} />;
+    if (entry.newsletter) return <NewsletterImages newsletter={entry.newsletter} onChange={onChange} />;
     return entry.contentType === 'video' ? <EntryVideo entry={entry} /> : null;
 }
 

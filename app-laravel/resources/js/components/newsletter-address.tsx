@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 
 import { IconCrossfade } from '@/components/icon-crossfade';
 import { CheckIcon, CopyIcon } from '@/components/icons';
@@ -11,8 +11,6 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useAppProfile } from '@/hooks/use-app-profile';
 import { useCopy } from '@/hooks/use-copy';
-import { newsletterAddress } from '@/lib/add-source';
-import { ApiError } from '@/lib/api';
 import { PATHS } from '@/lib/paths';
 
 type AddressStatus = 'loading' | 'ready' | 'failed';
@@ -20,29 +18,9 @@ type AddressStatus = 'loading' | 'ready' | 'failed';
 export function NewsletterAddress({ settings = false, onNavigate }: { settings?: boolean; onNavigate?: () => void }) {
     const heading = useId();
     const profile = useAppProfile();
-    const profileReady = profile !== null;
-    const [address, setAddress] = useState('');
-    const [status, setStatus] = useState<AddressStatus>('loading');
-    const [error, setError] = useState('');
-    useEffect(() => {
-        if (!profileReady) return;
-        const controller = new AbortController();
-        void newsletterAddress(controller.signal)
-            .then((address) => {
-                if (!address) throw new Error('Newsletter address not provisioned');
-                if (!controller.signal.aborted) {
-                    setAddress(address);
-                    setStatus('ready');
-                }
-            })
-            .catch((error) => {
-                if (!controller.signal.aborted) {
-                    setStatus('failed');
-                    setError(newsletterErrorMessage(error));
-                }
-            });
-        return () => controller.abort();
-    }, [profileReady]);
+    const address = profile?.newsletterAddress ?? '';
+    const status: AddressStatus = profile === null ? 'loading' : address ? 'ready' : 'failed';
+    const error = 'Newsletter delivery isn’t enabled on this server yet.';
 
     return (
         <Frame
@@ -75,12 +53,6 @@ export function NewsletterAddress({ settings = false, onNavigate }: { settings?:
             </Frame>
         </Frame>
     );
-}
-
-function newsletterErrorMessage(error: unknown) {
-    return error instanceof ApiError && (error.code === 'unavailable' || [404, 405].includes(error.status))
-        ? 'Newsletter delivery isn’t enabled on this server yet.'
-        : 'Your newsletter address isn’t available right now. Try again in a moment.';
 }
 
 function NewsletterAddressContent({

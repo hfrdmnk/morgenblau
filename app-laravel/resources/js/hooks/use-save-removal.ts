@@ -1,8 +1,9 @@
 import { useReducer, useRef } from 'react';
 import { toast } from 'sonner';
 
-import { api, describeMutationError } from '@/lib/api';
-import { saveKey, saveTagsPath, saveTitle, type LibrarySave } from '@/lib/library';
+import { describeMutationError } from '@/lib/api';
+import { deleteSave, saveAgain, saveKey, saveTitle, type LibrarySave } from '@/lib/library';
+
 export function useSaveRemoval(refresh: () => void) {
     const removed = useRef(new Set<string>());
     const [, rerender] = useReducer((count: number) => count + 1, 0);
@@ -11,7 +12,7 @@ export function useSaveRemoval(refresh: () => void) {
         const key = saveKey(save);
         removed.current.add(key);
         rerender();
-        const done = api(saveTagsPath(save), { method: 'DELETE' });
+        const done = deleteSave(save);
         done.catch((error: unknown) => {
             removed.current.delete(key);
             rerender();
@@ -42,22 +43,4 @@ export function useSaveRemoval(refresh: () => void) {
     }
 
     return { remove, isRemoved: (save: LibrarySave) => removed.current.has(saveKey(save)) };
-}
-
-async function saveAgain(save: LibrarySave) {
-    let path: string;
-    if (save.kind === 'newsletter') {
-        const created = await api<{ id: string }>('/api/newsletter-saves', {
-            method: 'POST',
-            body: { messageId: save.messageId },
-        });
-        path = saveTagsPath({ ...save, id: created.id });
-    } else {
-        const created = await api<{ rkey: string }>('/api/saves', {
-            method: 'POST',
-            body: { itemUrl: save.itemUrl, feedUrl: save.feedUrl },
-        });
-        path = saveTagsPath({ ...save, rkey: created.rkey });
-    }
-    if (save.tags?.length) await api(path, { method: 'PATCH', body: { tags: save.tags } });
 }

@@ -19,6 +19,7 @@ declare module '@inertiajs/core' {
         };
         flashDataType: {
             toast?: string;
+            newsletterSaveId?: string;
         };
     }
 }

@@ -1,70 +1,39 @@
+import { router } from '@inertiajs/react';
+
 import { EditNewsletterSheet } from '@/components/add-source-dialog';
-import { Skeleton } from '@/components/ui/skeleton';
-import { SourceDetailPage, SourceEntries, SourceHeader, SourceUnavailable } from '@/components/source-detail';
+import { SourceDetailPage, SourceEntries, SourceHeader } from '@/components/source-detail';
 import { Text } from '@/design/text';
 import { useAppLocation } from '@/hooks/use-app-location';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useNewsletterCommands } from '@/hooks/use-source-commands';
-import { useSources, type NewsletterSourceDetail, type SourceEntry } from '@/hooks/use-sources';
+import type { NewsletterSourceDetail, SourceEntry } from '@/hooks/use-sources';
 import { newsletterSourceHref, PATHS } from '@/lib/paths';
 import { newsletterFacts, newsletterTitle } from '@/lib/source-display';
 
-export default function NewsletterSource({ id }: { id: string }) {
+type Props = { id: string; source: NewsletterSourceDetail; entries: SourceEntry[] };
+
+export default function NewsletterSource({ id, source, entries }: Props) {
     const [, navigate] = useAppLocation();
-    const path = `/api/newsletters/${encodeURIComponent(id)}`;
-    const source = useSources<NewsletterSourceDetail>(path);
-    const entries = useSources<SourceEntry[]>(`${path}/entries`);
-    const loaded = source.status === 'loaded' ? source.data : null;
-    const refresh = () => {
-        source.refresh();
-        entries.refresh();
-    };
-    useDocumentTitle(loaded ? newsletterTitle(loaded) : 'Source');
-    useNewsletterCommands(loaded, refresh);
+    const refresh = () => router.reload({ only: ['source', 'entries'] });
+    useDocumentTitle(newsletterTitle(source));
+    useNewsletterCommands(source, refresh);
 
     return (
         <SourceDetailPage>
-            <Skeleton
-                data={loaded}
-                error={
-                    source.status === 'error' ? <SourceUnavailable label="this newsletter" state={source} /> : undefined
+            <NewsletterHeader onChanged={refresh} onRemoved={() => navigate(PATHS.sources)} source={source} />
+            <SourceEntries
+                empty={
+                    source.status === 'stopped'
+                        ? 'Unsaved issues were removed when this newsletter stopped.'
+                        : 'No issues have arrived yet.'
                 }
-                label="Loading this newsletter"
-                sample={SAMPLE_NEWSLETTER}
-            >
-                {(data) => (
-                    <>
-                        <NewsletterHeader onChanged={refresh} onRemoved={() => navigate(PATHS.sources)} source={data} />
-                        <SourceEntries
-                            empty={
-                                data.status === 'stopped'
-                                    ? 'Unsaved issues were removed when this newsletter stopped.'
-                                    : 'No issues have arrived yet.'
-                            }
-                            from={newsletterSourceHref(id)}
-                            state={entries}
-                            title="Issues"
-                        />
-                    </>
-                )}
-            </Skeleton>
+                from={newsletterSourceHref(id)}
+                state={{ status: 'loaded', data: entries, retry: refresh, refresh }}
+                title="Issues"
+            />
         </SourceDetailPage>
     );
 }
-
-const SAMPLE_NEWSLETTER: NewsletterSourceDetail = {
-    id: 'sample',
-    title: 'Example Newsletter',
-    senderAddress: 'hello@example.com',
-    senderName: null,
-    primary: false,
-    canUnsubscribe: false,
-    tags: [],
-    status: 'active',
-    lastReceivedAt: '2026-01-01T00:00:00Z',
-    frequency: 'weekly',
-    issueCount: 12,
-};
 
 function NewsletterHeader({
     source,
