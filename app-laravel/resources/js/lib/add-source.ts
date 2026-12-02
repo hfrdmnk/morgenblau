@@ -1,3 +1,5 @@
+import { router } from '@inertiajs/react';
+
 import { api, ApiError } from './api';
 
 export const subscriptionChanges = new EventTarget();
@@ -96,11 +98,47 @@ export function generateSource(input: string, anchor: string | undefined, signal
     const anchorUrl = anchor === undefined ? undefined : webURL(anchor);
     if (anchor !== undefined && !anchorUrl)
         return Promise.reject(new Error('Enter the address of one post on that page.'));
-    return api<GeneratedSource>('/api/web-sources', {
-        method: 'POST',
-        body: anchorUrl ? { url, anchorUrl } : { url },
-        signal,
+    return new Promise<GeneratedSource>((resolve, reject) => {
+        router.post('/web-sources', anchorUrl ? { url, anchorUrl } : { url }, {
+            async: true,
+            preserveState: true,
+            preserveScroll: true,
+            only: ['errors'],
+            errorBag: GENERATION_BAG,
+            onCancelToken: ({ cancel }) => signal.addEventListener('abort', cancel, { once: true }),
+            onFlash: ({ generated }) => {
+                if (generated) resolve(generated);
+            },
+            onError: (errors) => reject(generationFailure(errors)),
+            onHttpException: (response) => {
+                if (response.headers['x-inertia']) return;
+                reject(new ApiError(response.status, undefined, `Request failed (${response.status})`));
+                return false;
+            },
+            onNetworkError: (error) => {
+                reject(new TypeError(error.message));
+                return false;
+            },
+            onCancel: () => reject(new DOMException('The generation was cancelled.', 'AbortError')),
+            onFinish: () => reject(new ApiError(500, undefined, 'internal error')),
+        });
     });
+}
+
+const GENERATION_BAG = 'generateFeed';
+
+const FAILURE_STATUS: Record<string, number> = {
+    url: 400,
+    rate_limited: 429,
+    setup_in_flight: 429,
+    browser_built: 422,
+    upstream_error: 502,
+    unavailable: 503,
+};
+
+function generationFailure(errors: Record<string, string>) {
+    const [code, message] = Object.entries(errors)[0] ?? ['internal_error', 'internal error'];
+    return new ApiError(FAILURE_STATUS[code] ?? 500, code === 'url' ? 'invalid_request' : code, message);
 }
 
 const RATE_LIMITED = 'You’ve generated a lot of feeds recently. Try again later.';

@@ -11,6 +11,7 @@ animateWithoutWebAnimations();
 const { act } = await import('react');
 const { AddSourceDialog } = await import('./add-source-dialog');
 const { renderPage } = await import('../test/inertia');
+const { http } = await import('@inertiajs/react');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const realFetch = globalThis.fetch;
@@ -43,21 +44,48 @@ const preview = {
 
 type Call = { url: string; body: Record<string, unknown> };
 
+let answer: (call: Call) => Promise<Response> = () => Promise.reject(new Error('no answer'));
+
 function respond(handler: (call: Call) => Response | Promise<Response>) {
     const calls: Call[] = [];
+    answer = async (call) => {
+        calls.push(call);
+        return handler(call);
+    };
     globalThis.fetch = Object.assign(
         async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
             const call = { url: String(url), body: JSON.parse(String(init?.body ?? '{}')) };
             if (call.url.endsWith('/resolve')) return Response.json({ candidates: [], existingSubscriptions: [] });
             if (call.url.endsWith('/profile')) return Response.json({ profile: null });
             if (call.url.endsWith('/tags')) return Response.json({ tags: [] });
-            calls.push(call);
-            return handler(call);
+            return answer(call);
         },
         { preconnect: realFetch.preconnect },
     );
     return calls;
 }
+
+const inertia = http.getClient();
+http.setClient({
+    async request(config) {
+        const url = new URL(config.url, window.location.href);
+        if (url.pathname !== '/web-sources') return inertia.request(config);
+        const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data;
+        const response = await answer({ url: url.pathname, body });
+        const answered = await response.json();
+        const back = await inertia.request({ ...config, method: 'get', url: window.location.href, data: undefined });
+        const page = JSON.parse(back.data);
+        const field = answered.code === 'invalid_request' ? 'url' : answered.code;
+        return {
+            ...back,
+            data: JSON.stringify(
+                response.ok
+                    ? { ...page, flash: { generated: answered } }
+                    : { ...page, props: { ...page.props, errors: { generateFeed: { [field]: answered.message } } } },
+            ),
+        };
+    },
+});
 
 function screen() {
     return [...document.querySelectorAll<HTMLElement>('.overscroll-contain > [tabindex="-1"]')].find(
@@ -137,7 +165,7 @@ async function settle() {
 test('generating opens its own screen, previews the posts, and adds the feed under the name and tags the reader gives it', async () => {
     let release = () => {};
     const calls = respond(({ url }) =>
-        url === '/api/web-sources'
+        url === '/web-sources'
             ? new Promise((resolve) => {
                   release = () => resolve(Response.json(preview));
               })
@@ -168,7 +196,7 @@ test('generating opens its own screen, previews the posts, and adds the feed und
     await type(tag, 'reading');
     await click(button('Add to sources'));
     await settle();
-    expect(calls.map((call) => call.url)).toEqual(['/api/web-sources', '/api/subscriptions']);
+    expect(calls.map((call) => call.url)).toEqual(['/web-sources', '/api/subscriptions']);
     expect(calls[0].body).toEqual({ url: 'https://news.example.com/' });
     expect(calls[1].body).toEqual({
         feedUrl: 'https://app.example.com/feed/abc',
@@ -179,7 +207,7 @@ test('generating opens its own screen, previews the posts, and adds the feed und
 });
 
 test('a generated feed added as it is keeps its own name', async () => {
-    const calls = respond(({ url }) => Response.json(url === '/api/web-sources' ? preview : { rkey: '3example' }));
+    const calls = respond(({ url }) => Response.json(url === '/web-sources' ? preview : { rkey: '3example' }));
     await generate();
     await waitFor('First post');
     await click(button('Add to sources'));

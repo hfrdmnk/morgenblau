@@ -18,6 +18,7 @@ import (
 	"app/access"
 	"app/atidentity"
 	"app/atsession"
+	"app/claude"
 	"app/fetcher"
 	"app/localnet"
 	oauthconfig "app/oauth/config"
@@ -25,6 +26,7 @@ import (
 	"app/oauth/store"
 	"app/profiles"
 	"app/safehttp"
+	"app/websource"
 )
 
 type SignIn interface {
@@ -48,6 +50,7 @@ type Services struct {
 	FeedbackEnabled bool
 	Fetcher         *fetcher.Fetcher
 	UndatedHistory  func(feedURL string) bool
+	WebSources      *websource.Service
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -75,6 +78,9 @@ func New(env *config.Env, app *laravel.App) Services {
 		}
 	}
 
+	web := webSources(getenv, safeClient, app.Config().Server.Port)
+	fetchOptions := append(localNetwork.FeedFetchOptions(), fetcher.WithLocalFeeds(func(u *url.URL) bool { return web.IsFeedURL(u.String()) }, web.FeedHandler()))
+
 	return Services{
 		SafeClient:      safeClient,
 		Identity:        directory,
@@ -87,7 +93,9 @@ func New(env *config.Env, app *laravel.App) Services {
 		Admins:          env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
 		Allowlist:       allowlist(env),
 		FeedbackEnabled: getenv("FEEDBACK_EMAIL") != "",
-		Fetcher:         fetcher.New(localNetwork.FeedFetchOptions()...),
+		Fetcher:         fetcher.New(fetchOptions...),
+		UndatedHistory:  web.IsFeedURL,
+		WebSources:      web,
 	}
 }
 
@@ -137,6 +145,29 @@ func allowlist(env *config.Env) access.Allowlist {
 		return access.Allowlist{}
 	}
 	return env.Value("ALPHA_ALLOWED_DIDS", access.Allowlist{}, didList(access.ParseAllowlist))
+}
+
+func webSources(getenv func(string) string, client *http.Client, port int) *websource.Service {
+	cfg := websource.Config{GenerationsPerHour: websource.GenerationsPerReaderHour}
+	base, err := websource.PublicBaseURL(getenv, port)
+	if err == nil {
+		cfg.PublicBaseURL = base
+		cfg.ModelDailyUSD, err = websource.ModelDailyUSD(getenv)
+	}
+	if err == nil {
+		cfg.PollInterval, err = websource.PollInterval(getenv)
+	}
+	var gen websource.Generator
+	if err == nil {
+		var model bool
+		gen, model, err = websource.NewGenerator(client, claude.Config{APIKey: getenv("ANTHROPIC_API_KEY")})
+		slog.Info("feed generation", "model", model)
+	}
+	if err != nil {
+		slog.Error("feed generation disabled", "err", err)
+		gen = nil
+	}
+	return websource.NewService(gen, cfg)
 }
 
 func didList[T any](parse func(string) (T, error)) func(string) (T, error) {
