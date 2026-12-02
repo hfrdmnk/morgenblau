@@ -56,6 +56,20 @@ func TestAnyoneCanReadAGeneratedFeedAtBothPaths(t *testing.T) {
 	}
 }
 
+func TestOtherSitesMayReadAGeneratedFeedFromTheBrowser(t *testing.T) {
+	g, id := generatedFeed(t)
+
+	for _, path := range []string{"/feed/", "/web/"} {
+		g.client.Get(path+id).
+			AssertOK().
+			AssertHeader("Access-Control-Allow-Origin", "*").
+			AssertHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH").
+			AssertHeader("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token").
+			AssertHeader("Access-Control-Allow-Credentials", "false")
+	}
+	g.client.Get("/feed/missing").AssertNotFound().AssertHeader("Access-Control-Allow-Origin", "*")
+}
+
 func TestAGeneratedFeedAnswersConditionalRequests(t *testing.T) {
 	g, id := generatedFeed(t)
 
