@@ -1,4 +1,3 @@
-import { ListError } from '@/components/item-list';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UsageHeader, UsageRow, UsageStats } from '@/components/ui/usage-table';
@@ -6,7 +5,6 @@ import { PageSection } from '@/components/page-section';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { useSources } from '@/hooks/use-sources';
 import { formatDate } from '@/lib/source-display';
 
 type SourceCounts = { regular: number; generated: number; newsletter: number };
@@ -41,8 +39,7 @@ const COUNT_COLUMNS = [
     { key: 'newsletter', label: 'Newsletter' },
 ] as const;
 
-export default function Admin() {
-    const usage = useSources<Usage>('/api/admin/usage');
+export default function Admin({ usage }: { usage?: Usage }) {
     useDocumentTitle('Usage');
     return (
         <Frame
@@ -57,25 +54,7 @@ export default function Admin() {
             <Text as="h1" visuallyHidden>
                 Usage
             </Text>
-            <Skeleton
-                data={usage.status === 'loaded' ? usage.data : null}
-                error={
-                    usage.status === 'error' ? (
-                        usage.notFound ? (
-                            <Frame gap="m" role="alert">
-                                <Text as="h2" size="2xl" weight="medium">
-                                    Not found
-                                </Text>
-                                <Text tone="muted">This page is only available to admins.</Text>
-                            </Frame>
-                        ) : (
-                            <ListError label="usage" retry={usage.retry} />
-                        )
-                    ) : undefined
-                }
-                label="Loading usage"
-                sample={SAMPLE_USAGE}
-            >
+            <Skeleton data={usage ?? null} label="Loading usage" sample={SAMPLE_USAGE}>
                 {(data) => (
                     <Frame gap="5xl">
                         <PageSection title="Overview">

@@ -1,6 +1,7 @@
 import '@inertiajs/core';
 
 import type { GeneratedSource } from '@/lib/add-source';
+import type { ImportBatch, ImportPlan } from '@/lib/source-import';
 
 export type AppProfile = {
     did: string;
@@ -18,6 +19,7 @@ declare module '@inertiajs/core' {
             name: string;
             status?: string | null;
             auth: { user: AppProfile | null };
+            publicFollowing?: boolean | null;
         };
         flashDataType: {
             toast?: string;
@@ -25,6 +27,8 @@ declare module '@inertiajs/core' {
             subscribed?: { rkey: string; fetchRun?: string };
             newsletterSaveId?: string;
             saved?: { rkey: string; tags: string[] };
+            importPlan?: ImportPlan;
+            imported?: ImportBatch;
         };
     }
 }

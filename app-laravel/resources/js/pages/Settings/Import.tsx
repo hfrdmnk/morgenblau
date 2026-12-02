@@ -1,5 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { useRef } from 'react';
+import { router, usePage, usePoll } from '@inertiajs/react';
+import { useEffect, useRef } from 'react';
 
 import { UploadIcon } from '@/components/icons';
 import { PublicDataHint } from '@/components/public-data-hint';
@@ -13,7 +14,7 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useSourceImport, type ImportState } from '@/hooks/use-source-import';
-import { useSources, type FeedSource } from '@/hooks/use-sources';
+import type { FeedSource } from '@/hooks/use-sources';
 import { DataSettings } from '@/layouts/data-settings';
 import { PATHS } from '@/lib/paths';
 import type { ImportOutcome, ImportPlan, ImportSource } from '@/lib/source-import';
@@ -386,20 +387,24 @@ function ImportResult({ outcome, onRetry }: { outcome: ImportOutcome; onRetry: (
     );
 }
 
+const IMPORT_POLL_MS = 2_000;
+
 function ImportCollection({ sources }: { sources: ImportSource[] }) {
-    const state = useSources<FeedSource[]>('/api/subscriptions', 2_000);
-    if (state.status !== 'loaded') {
-        const messages = {
-            loading: 'Checking posts…',
-            error: 'Couldn’t check post availability. Your subscriptions are saved.',
-        };
+    const feeds = usePage<{ feeds?: FeedSource[] }>().props.feeds;
+    const { start, stop } = usePoll(IMPORT_POLL_MS, { only: ['feeds', 'pendingFetches'] }, { autoStart: false });
+    useEffect(() => {
+        router.reload({ only: ['feeds', 'pendingFetches'] });
+        start();
+        return stop;
+    }, [start, stop]);
+    if (!feeds) {
         return (
             <Text role="status" size="sm" tone="muted">
-                {messages[state.status]}
+                Checking posts…
             </Text>
         );
     }
-    const byURL = new Map(state.data.map((source) => [source.feedUrl, source]));
+    const byURL = new Map(feeds.map((source) => [source.feedUrl, source]));
     const unavailable = sources.filter((source) => byURL.get(source.feedUrl)?.fetchStatus === 'unavailable');
     if (unavailable.length === 0) return null;
     return (

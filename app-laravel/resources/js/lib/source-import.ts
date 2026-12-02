@@ -1,5 +1,6 @@
 import { subscriptionChanges } from '@/lib/add-source';
-import { api, describeMutationError } from '@/lib/api';
+import { describeMutationError } from '@/lib/api';
+import { submit } from '@/lib/inertia-submit';
 
 export type ImportSource = {
     feedUrl: string;
@@ -9,7 +10,7 @@ export type ImportSource = {
 };
 
 export type ImportPlan = { sources: ImportSource[]; warnings: string[] };
-type ImportBatch = {
+export type ImportBatch = {
     added: number;
     updated: number;
     unchanged: number;
@@ -20,6 +21,28 @@ export type ImportOutcome = ImportBatch & {
     imported: ImportSource[];
     error?: string;
 };
+
+export type ImportProvider = 'opml' | 'youtube' | 'skyreader' | 'glean';
+
+const IMPORT_PROPS = ['pendingFetches'];
+
+export async function prepareImport(body: {
+    provider: ImportProvider;
+    opml?: string;
+    csv?: string;
+}): Promise<ImportPlan> {
+    const page = await submit('post', '/sources/import/prepare', { data: body, only: IMPORT_PROPS });
+    const plan = page.flash.importPlan;
+    if (!plan) throw new Error('Couldn’t read these sources. Try again.');
+    return plan;
+}
+
+async function importBatch(sources: ImportSource[]): Promise<ImportBatch> {
+    const page = await submit('post', '/sources/import', { data: { sources }, only: IMPORT_PROPS });
+    const result = page.flash.imported;
+    if (!result) throw new Error('The connection was interrupted. You can retry safely.');
+    return result;
+}
 
 export async function importSources(
     sources: ImportSource[],
@@ -35,13 +58,13 @@ export async function importSources(
         imported: [],
     };
     for (let offset = 0; offset < sources.length; offset += 5) {
+        if (signal.aborted) {
+            outcome.remaining = sources.slice(offset);
+            return outcome;
+        }
         const batch = sources.slice(offset, offset + 5);
         try {
-            const result = await api<ImportBatch>('/api/subscriptions/import', {
-                method: 'POST',
-                body: { sources: batch },
-                signal,
-            });
+            const result = await importBatch(batch);
             outcome.added += result.added;
             outcome.updated += result.updated;
             outcome.unchanged += result.unchanged;

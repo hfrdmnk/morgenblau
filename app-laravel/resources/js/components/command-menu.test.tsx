@@ -44,7 +44,6 @@ function quietServer(lists: Record<string, unknown[]> = {}) {
                 return json({ did: 'did:plc:example', handle: 'reader.example', displayName: null, avatar: null });
             if (path === '/sources/newsletters') return json({ active: [], stopped: [] });
             if (path.endsWith('/tags')) return json({ tags: [] });
-            if (path.startsWith('/api/public-following')) return json({ enabled: false });
             return json([]);
         },
         { preconnect: realFetch.preconnect },

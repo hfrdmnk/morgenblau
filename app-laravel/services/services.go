@@ -59,26 +59,26 @@ type Captions interface {
 }
 
 type Services struct {
-	SafeClient      *http.Client
-	Identity        identity.Directory
-	LocalNetwork    *localnet.Network
-	OAuthClient     *oauthconfig.Config
-	OAuthErr        error
-	SignIn          SignIn
-	SessionStore    store.Store
-	Sessions        *atsession.Manager
-	Profiles        *profiles.Cache
-	Admins          access.Admins
-	Allowlist       access.Allowlist
-	FeedbackEnabled bool
-	Fetcher         *fetcher.Fetcher
-	UndatedHistory  func(feedURL string) bool
-	WebSources      *websource.Service
-	FeedFinder      FeedFinder
-	FeedFetcher     FeedFetcher
-	Publications    Publications
-	Newsletters     newsletters.Config
-	Captions        Captions
+	SafeClient     *http.Client
+	Identity       identity.Directory
+	LocalNetwork   *localnet.Network
+	OAuthClient    *oauthconfig.Config
+	OAuthErr       error
+	SignIn         SignIn
+	SessionStore   store.Store
+	Sessions       *atsession.Manager
+	Profiles       *profiles.Cache
+	Admins         access.Admins
+	Allowlist      access.Allowlist
+	FeedbackTo     string
+	Fetcher        *fetcher.Fetcher
+	UndatedHistory func(feedURL string) bool
+	WebSources     *websource.Service
+	FeedFinder     FeedFinder
+	FeedFetcher    FeedFetcher
+	Publications   Publications
+	Newsletters    newsletters.Config
+	Captions       Captions
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -111,25 +111,25 @@ func New(env *config.Env, app *laravel.App) Services {
 	publications := standardfeed.NewClient(directory, safeClient)
 
 	return Services{
-		SafeClient:      safeClient,
-		Identity:        directory,
-		LocalNetwork:    localNetwork,
-		OAuthClient:     oauthClient,
-		OAuthErr:        oauthErr,
-		SignIn:          signIn,
-		Sessions:        atsession.NewManager(oauthApp, devConfig(getenv, localNetwork), safeClient, store.Store{}),
-		Profiles:        profiles.New(directory, profiles.PDSFetcher{Client: safeClient}),
-		Admins:          env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
-		Allowlist:       allowlist(env),
-		FeedbackEnabled: getenv("FEEDBACK_EMAIL") != "",
-		Fetcher:         feeds,
-		UndatedHistory:  web.IsFeedURL,
-		WebSources:      web,
-		FeedFinder:      feedfinder.New(safeClient).WithStandardResolver(publications),
-		FeedFetcher:     feeds,
-		Publications:    publications,
-		Newsletters:     newsletterConfig(env),
-		Captions:        youtube.New(safeClient, localNetwork.YouTubeOrigin()),
+		SafeClient:     safeClient,
+		Identity:       directory,
+		LocalNetwork:   localNetwork,
+		OAuthClient:    oauthClient,
+		OAuthErr:       oauthErr,
+		SignIn:         signIn,
+		Sessions:       atsession.NewManager(oauthApp, devConfig(getenv, localNetwork), safeClient, store.Store{}),
+		Profiles:       profiles.New(directory, profiles.PDSFetcher{Client: safeClient}),
+		Admins:         env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
+		Allowlist:      allowlist(env),
+		FeedbackTo:     strings.TrimSpace(getenv("FEEDBACK_EMAIL")),
+		Fetcher:        feeds,
+		UndatedHistory: web.IsFeedURL,
+		WebSources:     web,
+		FeedFinder:     feedfinder.New(safeClient).WithStandardResolver(publications),
+		FeedFetcher:    feeds,
+		Publications:   publications,
+		Newsletters:    newsletterConfig(env),
+		Captions:       youtube.New(safeClient, localNetwork.YouTubeOrigin()),
 	}
 }
 

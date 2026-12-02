@@ -6,16 +6,14 @@ import { animateWithoutWebAnimations } from '../test/web-animations';
 GlobalRegistrator.register({ url: 'http://app.example.com/sources' });
 animateWithoutWebAnimations();
 const { act } = await import('react');
-const { createRoot } = await import('react-dom/client');
+const { answerVisits, renderPage, visits } = await import('../test/inertia');
 const { FeedbackDialog } = await import('./feedback-dialog');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const realFetch = globalThis.fetch;
 let unmount = () => {};
 
 afterEach(() => {
-    act(() => unmount());
-    globalThis.fetch = realFetch;
+    unmount();
     document.body.innerHTML = '';
 });
 
@@ -28,11 +26,8 @@ async function settle() {
 }
 
 async function openWithDraft(message: string, files: File[]) {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const root = createRoot(container);
-    await act(async () => root.render(<FeedbackDialog />));
-    unmount = () => root.unmount();
+    const page = await renderPage(() => <FeedbackDialog />, { url: '/sources' });
+    unmount = page.unmount;
 
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Send feedback"]')!.click());
     await settle();
@@ -56,14 +51,6 @@ function submit() {
 }
 
 test('sends the message, the page details and only the images that can be attached', async () => {
-    let sent: FormData | undefined;
-    globalThis.fetch = Object.assign(
-        async (_url: Parameters<typeof fetch>[0], init?: RequestInit) => {
-            sent = init?.body as FormData;
-            return new Response(null, { status: 204 });
-        },
-        { preconnect: realFetch.preconnect },
-    );
     const screenshot = new File([new Uint8Array([137, 80, 78, 71])], 'digest.png', { type: 'image/png' });
     const notes = new File(['plain'], 'notes.pdf', { type: 'application/pdf' });
 
@@ -76,25 +63,26 @@ test('sends the message, the page details and only the images that can be attach
     await submit();
     await settle();
 
-    expect(sent?.get('message')).toBe('The digest skipped Tuesday.');
-    expect((sent?.getAll('images') as File[]).map((file) => file.name)).toEqual(['digest.png']);
-    const context = new Map(JSON.parse(String(sent?.get('context'))) as [string, string][]);
+    expect(visits.map(({ method, url }) => [method, url])).toEqual([['post', '/feedback']]);
+    const sent = visits[0].data as FormData;
+    expect(sent.get('message')).toBe('The digest skipped Tuesday.');
+    expect((sent.getAll('images[0]') as File[]).map((file) => file.name)).toEqual(['digest.png']);
+    expect(sent.has('images[1]')).toBe(false);
+    const context = new Map(JSON.parse(String(sent.get('context'))) as [string, string][]);
     expect(context.get('Page')).toBe('http://app.example.com/sources');
     expect(document.querySelector('textarea')).toBeNull();
 });
 
 test('a failed send keeps the draft and says why', async () => {
-    globalThis.fetch = Object.assign(
-        async () =>
-            Response.json(
-                { code: 'upstream_error', message: 'Couldn’t send your feedback. Try again in a moment.' },
-                { status: 502 },
-            ),
-        { preconnect: realFetch.preconnect },
-    );
     const screenshot = new File([new Uint8Array([137, 80, 78, 71])], 'digest.png', { type: 'image/png' });
 
     const textarea = await openWithDraft('The digest skipped Tuesday.', [screenshot]);
+    answerVisits((page) => ({
+        ...page,
+        props: Object.assign({}, page.props, {
+            errors: { upstream_error: 'Couldn’t send your feedback. Try again in a moment.' },
+        }),
+    }));
     await submit();
     await settle();
 

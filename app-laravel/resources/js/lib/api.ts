@@ -84,25 +84,32 @@ export async function api<T = undefined>(path: string, options: ApiOptions = {})
         method,
         credentials: 'same-origin',
         signal,
-        ...(body instanceof FormData
-            ? { body }
-            : body !== undefined && {
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify(body),
-              }),
+        ...(body !== undefined && {
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+        }),
     };
     const { response, fromCopy } = await reach(path, init, offline);
     if (response.status === 401) await clearOfflineCopies();
     if (offline && response.ok && !fromCopy) await keepOfflineCopy(path, response.clone());
-    if (!response.ok) {
-        const failure = (await response.json().catch(() => null)) as FailureBody | null;
-        throw new ApiError(
-            response.status,
-            failure?.code,
-            failure?.message ?? `Request failed (${response.status})`,
-            failure?.errors,
-        );
-    }
+    if (!response.ok) throw await failureOf(response);
     const text = await response.text();
     return (text === '' ? undefined : JSON.parse(text)) as T;
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+    const { response } = await reach(path, { credentials: 'same-origin' }, false);
+    if (response.status === 401) await clearOfflineCopies();
+    if (!response.ok) throw await failureOf(response);
+    return response.blob();
+}
+
+async function failureOf(response: Response): Promise<ApiError> {
+    const failure = (await response.json().catch(() => null)) as FailureBody | null;
+    return new ApiError(
+        response.status,
+        failure?.code,
+        failure?.message ?? `Request failed (${response.status})`,
+        failure?.errors,
+    );
 }

@@ -7,15 +7,13 @@ import type { ImportSource } from '@/lib/source-import';
 GlobalRegistrator.register({ url: 'http://app.example.com/settings/import' });
 const { act } = await import('react');
 const { default: ImportSources } = await import('./Import');
-const { renderPage, settle, visits } = await import('../../test/inertia');
+const { renderPage, settle, visits, answerVisits } = await import('../../test/inertia');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const realFetch = globalThis.fetch;
 let cleanup = () => {};
 afterEach(() => {
-    act(() => cleanup());
+    cleanup();
     cleanup = () => {};
-    globalThis.fetch = realFetch;
 });
 afterAll(() => GlobalRegistrator.unregister());
 
@@ -42,39 +40,44 @@ async function click(name: string) {
 }
 
 async function importReceipt(sources: ImportSource[], feeds: FeedSource[], failedSources: ImportSource[] = []) {
-    const batches: ImportSource[][] = [];
-    globalThis.fetch = Object.assign(
-        async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
-            switch (String(url)) {
-                case '/api/subscriptions/import/prepare':
-                    return Response.json({ sources, warnings: [] });
-                case '/api/subscriptions/import': {
-                    const batch: ImportSource[] = JSON.parse(String(init?.body)).sources;
-                    batches.push(batch);
-                    return Response.json({
-                        added: batch.length - failedSources.length,
-                        updated: 0,
-                        unchanged: 0,
-                        failures: failedSources.map((source) => ({
-                            feedUrl: source.feedUrl,
-                            message: 'Subscription could not be saved.',
-                        })),
-                    });
-                }
-                case '/api/subscriptions':
-                    return Response.json(feeds);
-                default:
-                    throw new Error(`Unexpected request: ${String(url)}`);
-            }
-        },
-        { preconnect: realFetch.preconnect },
-    );
     const page = await renderPage(() => <ImportSources />, { url: '/settings/import' });
     const container = page.container;
     cleanup = page.unmount;
+    answerVisits((current, visit) => {
+        switch (visit.url) {
+            case '/sources/import/prepare':
+                return { ...current, url: '/settings/import', flash: { importPlan: { sources, warnings: [] } } };
+            case '/sources/import': {
+                const batch = (visit.data as { sources: ImportSource[] }).sources;
+                return {
+                    ...current,
+                    url: '/settings/import',
+                    flash: {
+                        imported: {
+                            added: batch.length - failedSources.length,
+                            updated: 0,
+                            unchanged: 0,
+                            failures: failedSources.map((source) => ({
+                                feedUrl: source.feedUrl,
+                                message: 'Subscription could not be saved.',
+                            })),
+                        },
+                    },
+                };
+            }
+            case '/settings/import':
+                return { ...current, props: { ...current.props, feeds, pendingFetches: 0 } };
+            default:
+                return current;
+        }
+    });
     await click('Import from Skyreader');
     await click('Import sources');
+    await settle();
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    const batches = visits
+        .filter((visit) => visit.url === '/sources/import')
+        .map((visit) => (visit.data as { sources: ImportSource[] }).sources);
     return { container, batches };
 }
 
@@ -117,7 +120,7 @@ test('a single unavailable import has singular wording, and View sources closes 
     ).toEqual(['First Unavailable Example Publication']);
     await click('View sources');
     await settle();
-    expect(visits.map(({ url }) => url)).toEqual(['/sources']);
+    expect(visits.at(-1)?.url).toBe('/sources');
     expect(window.location.pathname).toBe('/sources');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(container.querySelector('h1')?.textContent).toBe('Import sources');
