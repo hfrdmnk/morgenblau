@@ -12,4 +12,5 @@ var All = []db.Migration{
 	{Name: "2026_12_02_000003_create_newsletter_tables", Run: createNewsletterTables},
 	{Name: "2026_12_02_000004_create_entry_opens_table", Run: createEntryOpensTable},
 	{Name: "2026_12_02_000005_create_web_source_tables", Run: createWebSourceTables},
+	{Name: "2026_12_02_000006_create_sync_runs_table", Run: createSyncRunsTable},
 }

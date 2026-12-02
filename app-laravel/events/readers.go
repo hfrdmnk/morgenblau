@@ -20,3 +20,9 @@ type ReaderNeedsSync struct {
 	UserID  int64
 	Trigger SyncTrigger
 }
+
+type FeedNeedsFetch struct {
+	UserID int64
+	FeedID int64
+	RunID  string
+}

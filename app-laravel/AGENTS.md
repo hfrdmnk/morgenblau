@@ -107,3 +107,5 @@ Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for
 ## Cross-area events
 
 Areas talk through `events/`: `ReaderSignedIn` and `ReaderEntered` (account), `ReaderNeedsSync` (any area that needs a reconciliation). The sync area registers their listeners in `listeners.All`. Dispatching an event nobody listens to yet is a no-op, so an area can depend on another through an event before that area lands.
+
+`FeedNeedsFetch` asks sync to fetch one feed for a reader (adding a source). Its dispatcher first creates a pending `models.SyncRun` of kind `fetch_feed` and passes its ID, so the page can poll that run at once. `sync_runs` replaces app/'s in-memory job tracker: the sync area writes its status, and any page reads it.
