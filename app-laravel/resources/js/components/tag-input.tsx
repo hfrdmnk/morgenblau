@@ -71,7 +71,7 @@ export function TagInput({
     inputRef,
     onDraft,
     onAdd,
-    suggestionsPath = '/api/subscriptions/tags',
+    suggestionsPath = '/sources/tags',
     hiddenLabel = false,
 }: {
     tags: string[];

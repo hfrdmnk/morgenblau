@@ -19,6 +19,7 @@ import (
 	"app/atidentity"
 	"app/atsession"
 	"app/claude"
+	"app/feedfinder"
 	"app/fetcher"
 	"app/localnet"
 	oauthconfig "app/oauth/config"
@@ -26,6 +27,7 @@ import (
 	"app/oauth/store"
 	"app/profiles"
 	"app/safehttp"
+	"app/standardfeed"
 	"app/websource"
 )
 
@@ -33,6 +35,19 @@ type SignIn interface {
 	StartAuthFlow(ctx context.Context, identifier string) (string, error)
 	ProcessCallback(ctx context.Context, params url.Values) (*oauth.ClientSessionData, error)
 	Logout(ctx context.Context, did syntax.DID, sessionID string) error
+}
+
+type FeedFinder interface {
+	Resolve(ctx context.Context, url string) ([]feedfinder.Candidate, error)
+}
+
+type FeedFetcher interface {
+	Fetch(ctx context.Context, rawURL string, state fetcher.FeedState) (*fetcher.Result, error)
+}
+
+type Publications interface {
+	GetPublication(ctx context.Context, rawURI string) (*standardfeed.Publication, error)
+	ListDocuments(ctx context.Context, pubURI string) ([]standardfeed.Document, error)
 }
 
 type Services struct {
@@ -51,6 +66,9 @@ type Services struct {
 	Fetcher         *fetcher.Fetcher
 	UndatedHistory  func(feedURL string) bool
 	WebSources      *websource.Service
+	FeedFinder      FeedFinder
+	FeedFetcher     FeedFetcher
+	Publications    Publications
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -79,7 +97,8 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 
 	web := webSources(getenv, safeClient, app.Config().Server.Port)
-	fetchOptions := append(localNetwork.FeedFetchOptions(), fetcher.WithLocalFeeds(func(u *url.URL) bool { return web.IsFeedURL(u.String()) }, web.FeedHandler()))
+	feeds := fetcher.New(append(localNetwork.FeedFetchOptions(), fetcher.WithLocalFeeds(func(u *url.URL) bool { return web.IsFeedURL(u.String()) }, web.FeedHandler()))...)
+	publications := standardfeed.NewClient(directory, safeClient)
 
 	return Services{
 		SafeClient:      safeClient,
@@ -93,9 +112,12 @@ func New(env *config.Env, app *laravel.App) Services {
 		Admins:          env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
 		Allowlist:       allowlist(env),
 		FeedbackEnabled: getenv("FEEDBACK_EMAIL") != "",
-		Fetcher:         fetcher.New(fetchOptions...),
+		Fetcher:         feeds,
 		UndatedHistory:  web.IsFeedURL,
 		WebSources:      web,
+		FeedFinder:      feedfinder.New(safeClient).WithStandardResolver(publications),
+		FeedFetcher:     feeds,
+		Publications:    publications,
 	}
 }
 

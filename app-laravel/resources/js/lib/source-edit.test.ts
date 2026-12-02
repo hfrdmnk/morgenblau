@@ -37,7 +37,6 @@ afterEach(() => {
     globalThis.fetch = realFetch;
 });
 
-const feed: EditableSource = { kind: 'feed', rkey: '3kexample', title: 'Example Publication', tags: ['tech'] };
 const newsletter = {
     kind: 'newsletter',
     id: 'nl-1',
@@ -57,15 +56,13 @@ test('a newsletter edit patches only the fields that changed', async () => {
     ]);
 });
 
-test('removing deletes a feed but stops a newsletter, which unsubscribing or deleting removes', async () => {
+test('removing stops a newsletter, which unsubscribing or deleting removes', async () => {
     record(204);
-    await removeSource(feed);
     await removeSource(newsletter);
     await resumeNewsletter({ ...newsletter, stopped: true });
     await unsubscribeNewsletter(newsletter);
     await deleteNewsletter(newsletter);
     expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
-        'DELETE /api/subscriptions/3kexample',
         'POST /api/newsletters/nl-1/stop',
         'POST /api/newsletters/nl-1/enable',
         'POST /api/newsletters/nl-1/unsubscribe',
@@ -75,9 +72,8 @@ test('removing deletes a feed but stops a newsletter, which unsubscribing or del
 
 test('ids are encoded into the path', async () => {
     record();
-    await removeSource({ ...feed, rkey: 'a/b' });
     await editNewsletter({ ...newsletter, id: 'n/1' }, { primary: false });
-    expect(requests.map(({ url }) => url)).toEqual(['/api/subscriptions/a%2Fb', '/api/newsletters/n%2F1']);
+    expect(requests.map(({ url }) => url)).toEqual(['/api/newsletters/n%2F1']);
 });
 
 test('adding tags splits on commas, trims, and skips case-insensitive duplicates', () => {

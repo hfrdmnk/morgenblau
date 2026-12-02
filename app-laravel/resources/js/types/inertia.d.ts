@@ -22,6 +22,7 @@ declare module '@inertiajs/core' {
         flashDataType: {
             toast?: string;
             generated?: GeneratedSource;
+            subscribed?: { rkey: string; fetchRun?: string };
         };
     }
 }

@@ -10,7 +10,7 @@ GlobalRegistrator.register({ url: 'http://app.example.com/' });
 animateWithoutWebAnimations();
 const { act } = await import('react');
 const { AddSourceDialog } = await import('./add-source-dialog');
-const { renderPage } = await import('../test/inertia');
+const { renderPage, visits, answerVisits } = await import('../test/inertia');
 const { http } = await import('@inertiajs/react');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -55,9 +55,10 @@ function respond(handler: (call: Call) => Response | Promise<Response>) {
     globalThis.fetch = Object.assign(
         async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
             const call = { url: String(url), body: JSON.parse(String(init?.body ?? '{}')) };
-            if (call.url.endsWith('/resolve')) return Response.json({ candidates: [], existingSubscriptions: [] });
-            if (call.url.endsWith('/profile')) return Response.json({ profile: null });
-            if (call.url.endsWith('/tags')) return Response.json({ tags: [] });
+            const { pathname } = new URL(call.url, window.location.href);
+            if (pathname === '/sources/candidates') return Response.json({ candidates: [], existingSubscriptions: [] });
+            if (pathname === '/sources/profile') return Response.json({ profile: null });
+            if (pathname === '/sources/tags') return Response.json({ tags: [] });
             return answer(call);
         },
         { preconnect: realFetch.preconnect },
@@ -104,12 +105,17 @@ async function waitFor(text: string) {
 
 async function generate() {
     const page = await renderPage(() => <AddSourceDialog initialUrl="https://news.example.com/" />);
+    answerVisits((page) => ({ ...page, flash: { subscribed: { rkey: '3example' } } }));
     unmount = () => {
         page.unmount();
         unmount = () => {};
     };
     await waitFor('Morgenblau found no feed');
     await click(button('Generate a feed'));
+}
+
+function added() {
+    return visits.filter(({ method }) => method === 'post').map(({ url, data }) => ({ url, data }));
 }
 
 function button(name: string) {
@@ -164,12 +170,11 @@ async function settle() {
 
 test('generating opens its own screen, previews the posts, and adds the feed under the name and tags the reader gives it', async () => {
     let release = () => {};
-    const calls = respond(({ url }) =>
-        url === '/web-sources'
-            ? new Promise((resolve) => {
-                  release = () => resolve(Response.json(preview));
-              })
-            : Response.json({ rkey: '3example' }),
+    const calls = respond(
+        () =>
+            new Promise((resolve) => {
+                release = () => resolve(Response.json(preview));
+            }),
     );
     await generate();
     expect(document.querySelector('[aria-label="Back"]')).not.toBeNull();
@@ -196,27 +201,34 @@ test('generating opens its own screen, previews the posts, and adds the feed und
     await type(tag, 'reading');
     await click(button('Add to sources'));
     await settle();
-    expect(calls.map((call) => call.url)).toEqual(['/web-sources', '/api/subscriptions']);
+    expect(calls.map((call) => call.url)).toEqual(['/web-sources']);
     expect(calls[0].body).toEqual({ url: 'https://news.example.com/' });
-    expect(calls[1].body).toEqual({
-        feedUrl: 'https://app.example.com/feed/abc',
-        title: 'Example Notes',
-        siteUrl: 'https://news.example.com/',
-        tags: ['reading'],
-    });
+    expect(added()).toEqual([
+        {
+            url: '/sources',
+            data: {
+                feedUrl: 'https://app.example.com/feed/abc',
+                title: 'Example Notes',
+                siteUrl: 'https://news.example.com/',
+                tags: ['reading'],
+            },
+        },
+    ]);
 });
 
 test('a generated feed added as it is keeps its own name', async () => {
-    const calls = respond(({ url }) => Response.json(url === '/web-sources' ? preview : { rkey: '3example' }));
+    respond(() => Response.json(preview));
     await generate();
     await waitFor('First post');
     await click(button('Add to sources'));
     await settle();
-    expect(calls[1].body).toEqual({
-        feedUrl: 'https://app.example.com/feed/abc',
-        title: 'Example Publication',
-        siteUrl: 'https://news.example.com/',
-    });
+    expect(added().map(({ data }) => data)).toEqual([
+        {
+            feedUrl: 'https://app.example.com/feed/abc',
+            title: 'Example Publication',
+            siteUrl: 'https://news.example.com/',
+        },
+    ]);
 });
 
 test('an unsure list asks for one post, regenerates around it, and can still be added', async () => {

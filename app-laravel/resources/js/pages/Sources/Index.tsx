@@ -1,8 +1,9 @@
+import { router } from '@inertiajs/react';
 import { useRef, type ReactNode, type RefObject } from 'react';
 
 import { EditNewsletterSheet, EditSourceSheet } from '@/components/add-source-dialog';
 import { FeedHealth, GeneratedNote } from '@/components/feed-health';
-import { ItemList, ListError, ListItem } from '@/components/item-list';
+import { ItemList, ListItem } from '@/components/item-list';
 import { EmptyState } from '@/components/status-state';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,14 +14,31 @@ import { Text } from '@/design/text';
 import { GeneratedMark, PrimaryMark } from '@/components/ui/source-mark';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { useSources, type FeedSource, type NewsletterSource } from '@/hooks/use-sources';
+import { useSourcePolling } from '@/hooks/use-source-polling';
+import type { FeedSource, NewsletterSource } from '@/hooks/use-sources';
 import { newsletterSourceHref, PATHS, sourceHref } from '@/lib/paths';
 import { displayURL, groupByInitial } from '@/lib/source-display';
 
 type RemovedFocus = RefObject<HTMLHeadingElement | null>;
 
-type Feeds = ReturnType<typeof useSources<FeedSource[]>>;
-type Newsletters = ReturnType<typeof useSources<{ active: NewsletterSource[]; stopped: NewsletterSource[] }>>;
+type Newsletters = { active: NewsletterSource[]; stopped: NewsletterSource[] };
+
+type SourcesProps = {
+    sources: FeedSource[];
+    newsletters?: Newsletters;
+    pendingFetches: number;
+};
+
+const FEED_PROPS = ['sources', 'pendingFetches'];
+const NO_NEWSLETTERS: Newsletters = { active: [], stopped: [] };
+
+function reloadFeeds() {
+    router.reload({ only: FEED_PROPS });
+}
+
+function reloadNewsletters() {
+    router.reload({ only: ['newsletters'] });
+}
 
 const IMPORT_ACTION = (
     <Button render={<Link href={PATHS.import} variant="plain" />} nativeButton={false} variant="ghost">
@@ -28,12 +46,10 @@ const IMPORT_ACTION = (
     </Button>
 );
 
-export default function Sources() {
+export default function Sources({ sources, newsletters = NO_NEWSLETTERS, pendingFetches }: SourcesProps) {
     const heading = useRef<HTMLHeadingElement>(null);
-    const feeds = useSources<FeedSource[]>('/api/subscriptions', 15_000);
-    const newsletters = useSources<{ active: NewsletterSource[]; stopped: NewsletterSource[] }>('/api/newsletters');
+    useSourcePolling(pendingFetches, FEED_PROPS);
     useDocumentTitle('Sources');
-    const settled = feeds.status !== 'loading' && newsletters.status !== 'loading';
     return (
         <Frame
             as="main"
@@ -47,7 +63,7 @@ export default function Sources() {
             <Text as="h1" visuallyHidden ref={heading} tabIndex={-1}>
                 Sources
             </Text>
-            {sourceCount(feeds, newsletters) === 0 ? (
+            {sources.length + newsletters.active.length + newsletters.stopped.length === 0 ? (
                 <EmptyState
                     symbol="streams"
                     title="No sources yet."
@@ -56,24 +72,12 @@ export default function Sources() {
                 />
             ) : (
                 <TooltipProvider>
-                    <FeedList removedFocus={heading} settled={settled} state={feeds} />
-                    <NewsletterList removedFocus={heading} settled={settled} state={newsletters} />
+                    <FeedList feeds={sources} removedFocus={heading} />
+                    <NewsletterList newsletters={newsletters} removedFocus={heading} />
                 </TooltipProvider>
             )}
         </Frame>
     );
-}
-
-function settledData<T>(
-    state: { status: 'loading' } | { status: 'loaded'; data: T } | { status: 'error' },
-    settled: boolean,
-) {
-    return settled && state.status === 'loaded' ? state.data : null;
-}
-
-function sourceCount(feeds: Feeds, newsletters: Newsletters): number | null {
-    if (feeds.status !== 'loaded' || newsletters.status !== 'loaded') return null;
-    return feeds.data.length + newsletters.data.active.length + newsletters.data.stopped.length;
 }
 
 const SAMPLE_FEEDS: FeedSource[] = [
@@ -99,15 +103,10 @@ const SAMPLE_NEWSLETTERS: NewsletterSource[] = ['Example Newsletter', 'Sample Di
     tags: [],
 }));
 
-function FeedList({ removedFocus, settled, state }: { removedFocus: RemovedFocus; settled: boolean; state: Feeds }) {
+function FeedList({ feeds, removedFocus }: { feeds: FeedSource[]; removedFocus: RemovedFocus }) {
     return (
         <PageSection title="Feeds">
-            <Skeleton
-                data={settledData(state, settled)}
-                error={state.status === 'error' ? <ListError label="feeds" retry={state.retry} /> : undefined}
-                label="Loading feeds"
-                sample={SAMPLE_FEEDS}
-            >
+            <Skeleton data={feeds} label="Loading feeds" sample={SAMPLE_FEEDS}>
                 {(feeds) =>
                     feeds.length ? (
                         <LetterGroups
@@ -132,7 +131,7 @@ function FeedList({ removedFocus, settled, state }: { removedFocus: RemovedFocus
                                     note={<GeneratedNote source={source} />}
                                     menu={
                                         <EditSourceSheet
-                                            onChanged={state.refresh}
+                                            onChanged={reloadFeeds}
                                             removedFocus={removedFocus}
                                             source={source}
                                         />
@@ -154,40 +153,29 @@ function FeedList({ removedFocus, settled, state }: { removedFocus: RemovedFocus
     );
 }
 
-function NewsletterList({
-    removedFocus,
-    settled,
-    state,
-}: {
-    removedFocus: RemovedFocus;
-    settled: boolean;
-    state: Newsletters;
-}) {
+function NewsletterList({ newsletters, removedFocus }: { newsletters: Newsletters; removedFocus: RemovedFocus }) {
     return (
         <>
             <PageSection title="Newsletters">
                 <Skeleton
-                    data={settledData(state, settled)}
-                    error={state.status === 'error' ? <ListError label="newsletters" retry={state.retry} /> : undefined}
+                    data={newsletters}
                     label="Loading newsletters"
                     sample={{ active: SAMPLE_NEWSLETTERS, stopped: [] }}
                 >
-                    {(newsletters) => (
+                    {(loaded) => (
                         <ActiveNewsletters
-                            newsletters={newsletters}
-                            onChanged={state.refresh}
+                            newsletters={loaded}
+                            onChanged={reloadNewsletters}
                             removedFocus={removedFocus}
                         />
                     )}
                 </Skeleton>
             </PageSection>
-            {state.status === 'loaded' ? (
-                <StoppedNewsletters
-                    onChanged={state.refresh}
-                    removedFocus={removedFocus}
-                    sources={state.data.stopped}
-                />
-            ) : null}
+            <StoppedNewsletters
+                onChanged={reloadNewsletters}
+                removedFocus={removedFocus}
+                sources={newsletters.stopped}
+            />
         </>
     );
 }
@@ -197,7 +185,7 @@ function ActiveNewsletters({
     onChanged,
     removedFocus,
 }: {
-    newsletters: { active: NewsletterSource[]; stopped: NewsletterSource[] };
+    newsletters: Newsletters;
     onChanged: () => void;
     removedFocus: RemovedFocus;
 }) {

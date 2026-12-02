@@ -1,0 +1,356 @@
+package sources_test
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"go.laravel.com/eventtest"
+	"go.laravel.com/laraveltest"
+
+	"app/events"
+	"app/lexicon"
+	"app/models"
+	"app/standardfeed"
+	"app/tests"
+)
+
+type pdsRoute struct {
+	name       string
+	pattern    string
+	method     string
+	path       string
+	body       map[string]any
+	seed       func(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS)
+	invalid    string
+	maxCommits int
+	mirrors    bool
+	pdsAfter   func(t *testing.T, pds *tests.PDS)
+}
+
+var pdsRoutes = []pdsRoute{
+	{
+		name: "add feed", pattern: "POST /sources", method: http.MethodPost, path: "/sources",
+		body:       map[string]any{"feedUrl": "https://feeds.example.com/a.xml", "title": "Example Feed", "siteUrl": "https://feeds.example.com"},
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "add customized publication", pattern: "POST /sources", method: http.MethodPost, path: "/sources",
+		body:       map[string]any{"publication": publication, "title": "Example Publication", "tags": []string{"news"}},
+		maxCommits: 1, mirrors: true,
+		pdsAfter: func(t *testing.T, pds *tests.PDS) {
+			if len(pds.Records(standardfeed.CollectionSubscription)) != 1 || len(pds.Records(lexicon.Subscription)) != 1 {
+				t.Errorf("PDS = %v %v, want the existence record and its sidecar", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription))
+			}
+		},
+	},
+	{
+		name: "add feed for a site followed as a publication", pattern: "POST /sources", method: http.MethodPost, path: "/sources",
+		body: map[string]any{"feedUrl": "https://feeds.example.com/c.xml", "siteUrl": "https://feeds.example.com/"},
+		seed: func(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
+			site := "https://feeds.example.com"
+			seedPublication(t, client, user, pds, &site)
+		},
+		invalid: "subscription",
+	},
+	{
+		name: "add publication for a site followed as a feed", pattern: "POST /sources", method: http.MethodPost, path: "/sources",
+		body:    map[string]any{"publication": "at://did:plc:publisher/site.standard.publication/3other", "siteUrl": "https://feeds.example.com"},
+		seed:    seedFeedRoute,
+		invalid: "subscription",
+	},
+	{
+		name: "edit feed", pattern: "PATCH /sources/{rkey}", method: http.MethodPatch, path: "/sources/3feed",
+		body: map[string]any{"title": "Renamed", "tags": []string{"later"}}, seed: seedFeedRoute,
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "repoint feed", pattern: "PATCH /sources/{rkey}", method: http.MethodPatch, path: "/sources/3feed",
+		body: map[string]any{"feedUrl": "https://feeds.example.com/b.xml"}, seed: seedFeedRoute,
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "edit publication", pattern: "PATCH /sources/{rkey}", method: http.MethodPatch, path: "/sources/3std",
+		body: map[string]any{"title": "Renamed"}, seed: seedPublicationRoute,
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "remove feed", pattern: "DELETE /sources/{rkey}", method: http.MethodDelete, path: "/sources/3feed",
+		seed:       seedFeedRoute,
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "remove publication with duplicate and sidecar", pattern: "DELETE /sources/{rkey}", method: http.MethodDelete, path: "/sources/3std",
+		seed:       seedPublicationRoute,
+		maxCommits: 1, mirrors: true,
+		pdsAfter: func(t *testing.T, pds *tests.PDS) {
+			if len(pds.Records(standardfeed.CollectionSubscription)) != 0 || len(pds.Records(lexicon.Subscription)) != 0 {
+				t.Errorf("PDS = %v %v, want the existence records and sidecar gone", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription))
+			}
+		},
+	},
+}
+
+func seedFeedRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
+	seedFeed(t, client, user, pds, "3feed", "https://feeds.example.com/a.xml")
+}
+
+func seedPublicationRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
+	seedPublication(t, client, user, pds, nil)
+}
+
+type routeEnv struct {
+	client *laraveltest.Client
+	reader *laraveltest.Client
+	pds    *tests.PDS
+	events *eventtest.Fake
+}
+
+func newRouteEnv(t *testing.T, route pdsRoute) routeEnv {
+	t.Helper()
+	client := tests.New(t)
+	dispatched := eventtest.New(client, eventtest.Only(events.ReaderNeedsSync{}, events.FeedNeedsFetch{}))
+	reader, user, pds := tests.SignIn(t, client)
+	if route.seed != nil {
+		route.seed(t, client, user, pds)
+	}
+	return routeEnv{client: client, reader: reader, pds: pds, events: dispatched}
+}
+
+func (env routeEnv) serve(t *testing.T, route pdsRoute) *responseCheck {
+	t.Helper()
+	res := send(t, env.reader, route.method, route.path, route.body)
+	errs := errorsOf(res)
+	return &responseCheck{status: res.Status, body: res.Body, invalid: func(field string) bool {
+		if field == "" {
+			return len(errs) > 0
+		}
+		return len(errs[field]) > 0
+	}}
+}
+
+type responseCheck struct {
+	status  int
+	body    string
+	invalid func(field string) bool
+}
+
+func repairs(env routeEnv) int {
+	count := 0
+	for _, e := range env.events.Dispatched[events.ReaderNeedsSync]() {
+		if e.Trigger == events.SyncRepair {
+			count++
+		}
+	}
+	return count
+}
+
+func TestPDSRoutesCommitAtMostOnceThenMirror(t *testing.T) {
+	for _, route := range pdsRoutes {
+		t.Run(route.name, func(t *testing.T) {
+			env := newRouteEnv(t, route)
+			before := snapshot(t, env.client)
+			res := env.serve(t, route)
+
+			if res.status != http.StatusSeeOther && res.status != http.StatusFound {
+				t.Fatalf("status = %d, want a redirect back; body = %s", res.status, res.body)
+			}
+			if route.invalid != "" && !res.invalid(route.invalid) {
+				t.Errorf("want an error on %s", route.invalid)
+			}
+			if route.invalid == "" && res.invalid("") {
+				t.Errorf("want no errors")
+			}
+			if got := len(env.pds.Commits()); got > route.maxCommits {
+				t.Errorf("PDS commits = %d, want at most %d; one commit per request keeps a reported failure meaning nothing committed (law 1)", got, route.maxCommits)
+			}
+			if changed := snapshot(t, env.client) != before; changed != route.mirrors {
+				t.Errorf("index changed = %v, want %v", changed, route.mirrors)
+			}
+			if got := repairs(env); got != 0 {
+				t.Errorf("repair dispatches = %d, want 0 when the mirror succeeds", got)
+			}
+			if route.pdsAfter != nil {
+				route.pdsAfter(t, env.pds)
+			}
+		})
+	}
+}
+
+func TestPDSRoutesLeaveTheIndexUntouchedWhenTheCommitFails(t *testing.T) {
+	for _, route := range pdsRoutes {
+		t.Run(route.name, func(t *testing.T) {
+			env := newRouteEnv(t, route)
+			env.pds.FailCommits(true)
+			before := snapshot(t, env.client)
+			res := env.serve(t, route)
+
+			if after := snapshot(t, env.client); after != before {
+				t.Errorf("index changed after a failed commit; it may only mirror a committed PDS write (law 1):\nbefore %s\nafter  %s", before, after)
+			}
+			if len(env.pds.Commits()) > 0 && !res.invalid("") {
+				t.Errorf("status = %d with no errors after the commit failed, want a reported failure", res.status)
+			}
+			if got := repairs(env); got != 0 {
+				t.Errorf("repair dispatches = %d, want 0 when nothing committed", got)
+			}
+			env.events.AssertNotDispatched(func(events.FeedNeedsFetch) bool { return true })
+		})
+	}
+}
+
+func TestPDSRoutesReportACommittedWriteWhenTheMirrorFails(t *testing.T) {
+	for _, route := range pdsRoutes {
+		if !route.mirrors {
+			continue
+		}
+		t.Run(route.name, func(t *testing.T) {
+			env := newRouteEnv(t, route)
+			failMirrors(t, env.client)
+			res := env.serve(t, route)
+
+			if (res.status != http.StatusSeeOther && res.status != http.StatusFound) || res.invalid("") {
+				t.Fatalf("status = %d, want a clean redirect back; a committed PDS write must be reported as committed. body = %s", res.status, res.body)
+			}
+			if len(env.pds.Commits()) == 0 {
+				t.Fatal("no PDS commit reached the PDS")
+			}
+			if got := repairs(env); got != 1 {
+				t.Errorf("repair dispatches = %d, want 1", got)
+			}
+		})
+	}
+}
+
+type routeInfo struct {
+	Methods    []string `json:"methods"`
+	URI        string   `json:"uri"`
+	Handler    string   `json:"handler"`
+	Middleware []string `json:"middleware"`
+}
+
+func TestEveryPDSRouteCarriesTheBudgetAndIsDrivenByTheRouteChecks(t *testing.T) {
+	client := tests.New(t)
+	var routes []routeInfo
+	if err := json.Unmarshal([]byte(client.Command("route:list --json").Stdout), &routes); err != nil {
+		t.Fatal(err)
+	}
+	reaching := handlersReachingThePDS(t)
+	if len(reaching) == 0 {
+		t.Fatal("found no handler that reaches the PDS; restore discovery so law 1 checks the real write paths")
+	}
+
+	driven := map[string]bool{}
+	for _, route := range pdsRoutes {
+		driven[route.pattern] = true
+	}
+	wired := map[string]bool{}
+	for _, route := range routes {
+		budgeted := slices.Contains(route.Middleware, "app/pds.OneCommitPerRequest")
+		if !reaching[route.Handler] && !budgeted {
+			continue
+		}
+		for _, method := range route.Methods {
+			pattern := method + " " + route.URI
+			if !budgeted {
+				t.Errorf("%s reaches the PDS without pds.OneCommitPerRequest; every PDS route commits at most once (law 1)", pattern)
+			}
+			if !slices.Contains(route.Middleware, "app/readers.HoldSession") {
+				t.Errorf("%s reaches the PDS without readers.HoldSession", pattern)
+			}
+			if strings.HasPrefix(route.URI, "/sources") {
+				wired[pattern] = true
+				if !driven[pattern] {
+					t.Errorf("%s reaches the PDS but pdsRoutes never drives it; law 1's route checks cover only routes in that table", pattern)
+				}
+			}
+		}
+	}
+	for pattern := range driven {
+		if !wired[pattern] {
+			t.Errorf("pdsRoutes drives %s, which no longer reaches the PDS; drop the stale row", pattern)
+		}
+	}
+}
+
+func handlersReachingThePDS(t *testing.T) map[string]bool {
+	t.Helper()
+	root := filepath.Join("..", "..", "..", "handlers")
+	dirs, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reaching := map[string]bool{}
+	for _, dir := range dirs {
+		if !dir.IsDir() {
+			continue
+		}
+		packages, err := parser.ParseDir(token.NewFileSet(), filepath.Join(root, dir.Name()), func(info os.FileInfo) bool {
+			return !strings.HasSuffix(info.Name(), "_test.go")
+		}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pkg := range packages {
+			for name := range functionsReachingThePDS(pkg) {
+				reaching["app/handlers/"+dir.Name()+"."+name] = true
+			}
+		}
+	}
+	return reaching
+}
+
+func functionsReachingThePDS(pkg *ast.Package) map[string]bool {
+	bodies := map[string]*ast.BlockStmt{}
+	imports := map[string]bool{}
+	for _, file := range pkg.Files {
+		for _, spec := range file.Imports {
+			path, _ := strconv.Unquote(spec.Path.Value)
+			if path != "app/pds" && path != "app/atprepo" {
+				continue
+			}
+			name := filepath.Base(path)
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			imports[name] = true
+		}
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Body != nil {
+				bodies[fn.Name.Name] = fn.Body
+			}
+		}
+	}
+	reaching := map[string]bool{}
+	for changed := true; changed; {
+		changed = false
+		for name, body := range bodies {
+			if reaching[name] {
+				continue
+			}
+			ast.Inspect(body, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.SelectorExpr:
+					if x, ok := n.X.(*ast.Ident); ok && imports[x.Name] {
+						reaching[name] = true
+					}
+				case *ast.Ident:
+					if reaching[n.Name] && n.Name != name {
+						reaching[name] = true
+					}
+				}
+				return !reaching[name]
+			})
+			changed = changed || reaching[name]
+		}
+	}
+	return reaching
+}

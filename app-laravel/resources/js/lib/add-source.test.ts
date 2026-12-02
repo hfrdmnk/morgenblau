@@ -2,20 +2,16 @@ import { afterEach, expect, test } from 'bun:test';
 
 import { ApiError } from './api';
 import {
-    addSource,
     anchorError,
     anchorRejection,
     canRetryGeneration,
     discoverSources,
-    editSource,
-    generatedCandidate,
     generatedVerdict,
     generationError,
     newsletterAddress,
     sourceKey,
     sourceLocation,
     sourceTitle,
-    subscriptionChanges,
 } from './add-source';
 
 const realFetch = globalThis.fetch;
@@ -35,10 +31,8 @@ function respond(handler: (url: string, init?: RequestInit) => Response) {
 test('discovery trims input, accepts bare domains, and passes cancellation', async () => {
     const signal = new AbortController().signal;
     respond((url, init) => {
-        expect(url).toBe('/api/subscriptions/resolve');
-        expect(JSON.parse(String(init?.body))).toEqual({
-            url: 'https://example.com/posts',
-        });
+        expect(url).toBe('/sources/candidates?url=https%3A%2F%2Fexample.com%2Fposts');
+        expect(init?.method).toBe('GET');
         expect(init?.signal).toBe(signal);
         return Response.json({ candidates: [], existingSubscriptions: [] });
     });
@@ -52,76 +46,6 @@ test('discovery rejects non-web schemes without sending a request', async () => 
     await expect(discoverSources('javascript:alert(1)', new AbortController().signal)).rejects.toThrow(
         'Enter a website or feed URL.',
     );
-});
-
-test('keeps RSS titles, sends options only when set, and does not otherwise customize native publications', async () => {
-    const bodies: unknown[] = [];
-    respond((_url, init) => {
-        bodies.push(JSON.parse(String(init?.body)));
-        return Response.json({ rkey: '3example' });
-    });
-    await addSource({ feedUrl: 'https://example.com/rss', title: 'Example' });
-    await addSource({
-        kind: 'standardfeed',
-        publication: 'at://did:plc:example/site.standard.publication/test',
-        title: 'Native',
-        siteUrl: 'https://example.org',
-    });
-    await addSource(
-        { kind: 'standardfeed', publication: 'at://did:plc:example/site.standard.publication/tagged' },
-        { tags: ['Friends'], primary: true },
-    );
-    await addSource({ feedUrl: 'https://example.com/plain' }, { tags: [], primary: false });
-    expect(bodies).toEqual([
-        { feedUrl: 'https://example.com/rss', title: 'Example' },
-        {
-            publication: 'at://did:plc:example/site.standard.publication/test',
-            siteUrl: 'https://example.org',
-        },
-        {
-            publication: 'at://did:plc:example/site.standard.publication/tagged',
-            tags: ['Friends'],
-            primary: true,
-        },
-        { feedUrl: 'https://example.com/plain' },
-    ]);
-});
-
-test('notifies after each confirmed addition, including before a partial failure', async () => {
-    let completed = 0;
-    const observed: number[] = [];
-    const listener = () => observed.push(completed);
-    subscriptionChanges.addEventListener('change', listener);
-    respond(() => {
-        expect(observed.length).toBe(completed);
-        completed++;
-        return completed === 3
-            ? Response.json({ message: 'Unavailable' }, { status: 502 })
-            : Response.json({ rkey: '3example' });
-    });
-    try {
-        await addSource({ feedUrl: 'https://example.com/first.xml' });
-        await addSource({ feedUrl: 'https://example.com/second.xml' });
-        await expect(addSource({ feedUrl: 'https://example.com/third.xml' })).rejects.toThrow('Unavailable');
-        expect(observed).toEqual([1, 2]);
-    } finally {
-        subscriptionChanges.removeEventListener('change', listener);
-    }
-});
-
-test('does not notify when the subscription response cannot be confirmed', async () => {
-    let notifications = 0;
-    const listener = () => notifications++;
-    subscriptionChanges.addEventListener('change', listener);
-    respond(() => {
-        throw new TypeError('Network failure');
-    });
-    try {
-        await expect(addSource({ feedUrl: 'https://example.com/rss' })).rejects.toThrow('Network failure');
-        expect(notifications).toBe(0);
-    } finally {
-        subscriptionChanges.removeEventListener('change', listener);
-    }
 });
 
 test('untitled sources prefer the site for their title but the feed for their location', () => {
@@ -179,11 +103,6 @@ test('newsletter read failure does not attempt to create an address', async () =
     });
     await expect(newsletterAddress(new AbortController().signal)).rejects.toThrow('Unavailable');
     expect(methods).toEqual(['GET']);
-});
-
-test('subscription permission failure preserves the reauthentication signal', async () => {
-    respond(() => Response.json({ code: 'reauth_required', message: 'Sign in again' }, { status: 403 }));
-    await expect(addSource({ feedUrl: 'https://example.com/rss' })).rejects.toMatchObject({ isReauth: true });
 });
 
 const generated = {
@@ -282,23 +201,6 @@ test('a shared feed that failed its last poll still offers the posts it serves',
     });
 });
 
-test('a generated feed subscribes through the ordinary add path with its title and site', async () => {
-    const bodies: unknown[] = [];
-    respond((url, init) => {
-        expect(url).toBe('/api/subscriptions');
-        bodies.push(JSON.parse(String(init?.body)));
-        return Response.json({ rkey: '3example' });
-    });
-    await addSource(generatedCandidate(generated));
-    expect(bodies).toEqual([
-        {
-            feedUrl: 'https://app.example.com/feed/abc',
-            title: 'Example Publication',
-            siteUrl: 'https://news.example.com/',
-        },
-    ]);
-});
-
 test('only a bad post address is the reader’s to fix', () => {
     expect(anchorError(new Error('Enter the address of one post on that page.'))).toEqual({
         message: 'Enter the address of one post on that page.',
@@ -319,45 +221,4 @@ test('a post that left the feed as it was says so calmly, by cause', () => {
     expect(anchorRejection('not_on_page')).toBe('That post isn’t linked on this page. The feed stays as it was.');
     expect(anchorRejection('not_confirmed')).toBe('That post didn’t help. The feed stays as it was.');
     expect(anchorRejection('no_better')).toBe('That post didn’t help. The feed stays as it was.');
-});
-
-test('a change that re-points a feed notifies again once its fetch has landed', async () => {
-    const polled: string[] = [];
-    let changes = 0;
-    const count = () => changes++;
-    respond((url) => {
-        if (url === '/api/subscriptions/rkey-1') return Response.json({ rkey: 'rkey-1', jobId: 'job-1' });
-        polled.push(url);
-        return Response.json({ id: 'job-1', status: polled.length === 1 ? 'running' : 'done' });
-    });
-    subscriptionChanges.addEventListener('change', count);
-    try {
-        await editSource('rkey-1', {
-            feedUrl: 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv',
-        });
-        expect(changes).toBe(1);
-        for (let tries = 0; tries < 50 && changes < 2; tries++)
-            await new Promise((resolve) => setTimeout(resolve, 100));
-        expect(polled).toEqual(['/api/jobs/job-1', '/api/jobs/job-1']);
-        expect(changes).toBe(2);
-    } finally {
-        subscriptionChanges.removeEventListener('change', count);
-    }
-});
-
-test('a change without a fetch notifies once and polls nothing', async () => {
-    let changes = 0;
-    const count = () => changes++;
-    respond((url) => {
-        if (url === '/api/subscriptions/rkey-1') return Response.json({ rkey: 'rkey-1' });
-        throw new Error(`unexpected ${url}`);
-    });
-    subscriptionChanges.addEventListener('change', count);
-    try {
-        await editSource('rkey-1', { title: 'Example Publication' });
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(changes).toBe(1);
-    } finally {
-        subscriptionChanges.removeEventListener('change', count);
-    }
 });
