@@ -64,7 +64,7 @@ export function useSources<T>(path: string, pollInterval = 0) {
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
         const refresh = () => setAttempt((value) => value + 1);
-        if (path.startsWith('/api/subscriptions') || path === '/sources/feeds') {
+        if (path === '/sources/feeds') {
             subscriptionChanges.addEventListener('change', refresh);
         }
         async function load() {

@@ -18,7 +18,7 @@ afterEach(() => {
 afterAll(() => GlobalRegistrator.unregister());
 
 function Probe() {
-    const state = useSources<{ fetchStatus: string }>('/api/subscriptions', 10);
+    const state = useSources<{ fetchStatus: string }>('/sources/feeds', 10);
     return <p>{state.status === 'loaded' ? state.data.fetchStatus : state.status}</p>;
 }
 
@@ -102,10 +102,10 @@ test('a new path never shows the previous source, even when its request fails', 
         root.unmount();
         container.remove();
     };
-    await act(async () => root.render(<Detail path="/api/subscriptions/a" />));
+    await act(async () => root.render(<Detail path="/sources/a" />));
     await act(async () => requests[0].resolve(Response.json({ title: 'Example Publication' })));
     expect(container.textContent).toBe('Example Publication');
-    await act(async () => root.render(<Detail path="/api/subscriptions/b" />));
+    await act(async () => root.render(<Detail path="/sources/b" />));
     expect(container.textContent).toBe('loading');
     await act(async () =>
         requests[1].resolve(Response.json({ code: 'internal_error', message: 'internal error' }, { status: 500 })),
