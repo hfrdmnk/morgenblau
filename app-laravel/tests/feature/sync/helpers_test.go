@@ -88,11 +88,11 @@ func newFeedServer(t *testing.T, body string) *feedServer {
 			return
 		}
 		if f.etag != "" {
+			w.Header().Set("ETag", f.etag)
 			if r.Header.Get("If-None-Match") == f.etag {
 				w.WriteHeader(http.StatusNotModified)
 				return
 			}
-			w.Header().Set("ETag", f.etag)
 		}
 		w.Header().Set("Content-Type", "application/rss+xml")
 		_, _ = w.Write([]byte(f.body))
