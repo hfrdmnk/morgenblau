@@ -1,0 +1,298 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+
+	"app/services"
+)
+
+const dateLayout = "2006-01-02"
+
+type Entry struct {
+	ID          int64       `json:"id"`
+	EntrySlug   string      `json:"entrySlug"`
+	Title       *string     `json:"title"`
+	URL         string      `json:"url"`
+	ContentType string      `json:"contentType"`
+	PublishedAt string      `json:"publishedAt"`
+	Source      EntrySource `json:"source"`
+	Body        *string     `json:"body"`
+	Metadata    *string     `json:"metadata,omitempty"`
+	Image       *string     `json:"image,omitempty"`
+	SavedState  *SavedState `json:"savedState"`
+}
+
+type EntrySource struct {
+	FeedURL    string  `json:"feedUrl"`
+	Title      *string `json:"title"`
+	SiteURL    *string `json:"siteUrl"`
+	FaviconURL *string `json:"faviconUrl"`
+	Rkey       string  `json:"rkey"`
+	Primary    bool    `json:"primary,omitzero"`
+}
+
+type SavedState struct {
+	Rkey    string   `json:"rkey"`
+	Tags    []string `json:"tags,omitempty"`
+	SavedAt string   `json:"savedAt"`
+}
+
+type FollowedPost struct {
+	ID            int64
+	URL           string
+	PublishedAt   *time.Time
+	ContentHTML   *string
+	ExtractedBody *string
+	ImageURL      string
+}
+
+type postRow struct {
+	ID                int64
+	FeedID            int64
+	Slug              string
+	URL               string `db:"url"`
+	Title             *string
+	ContentHTML       *string `db:"content_html"`
+	ContentType       string
+	PublishedAt       *time.Time
+	Metadata          *db.JSON[map[string]any]
+	ExtractedBody     *string
+	Rkey              string
+	IsPrimary         bool
+	SubscriptionTitle *string
+	FeedURL           string `db:"feed_url"`
+	CatalogTitle      *string
+	SiteURL           *string `db:"site_url"`
+	IconURL           *string `db:"icon_url"`
+}
+
+const postSelect = `
+SELECT e.id, e.feed_id, e.slug, e.url, e.title, e.content_html, e.content_type, e.published_at, e.metadata, e.extracted_body,
+    s.rkey, s.is_primary, s.title AS subscription_title,
+    f.feed_url, f.title AS catalog_title, f.site_url, f.icon_url
+FROM feed_entries e
+JOIN feeds f ON f.id = e.feed_id
+JOIN subscriptions s ON s.feed_id = e.feed_id
+`
+
+func DigestDay(requested, zone string, now time.Time) (string, time.Time, time.Time) {
+	loc := Location(zone)
+	today := now.In(loc).Format(dateLayout)
+	day, err := time.ParseInLocation(dateLayout, requested, loc)
+	if err != nil || requested > today {
+		day, _ = time.ParseInLocation(dateLayout, today, loc)
+	}
+	return day.Format(dateLayout), day.UTC(), day.AddDate(0, 0, 1).UTC()
+}
+
+func IsDigestDate(value string) bool {
+	_, err := time.Parse(dateLayout, value)
+	return err == nil
+}
+
+func Location(zone string) *time.Location {
+	if zone == "" || zone == "Local" {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+func DigestEntries(ctx context.Context, userID int64, start, end time.Time) ([]Entry, error) {
+	rows, err := db.Select[postRow](ctx, postSelect+`
+WHERE s.user_id = ? AND e.published_at >= ? AND e.published_at < ?
+ORDER BY e.published_at DESC, e.id DESC`, userID, start.UTC(), end.UTC())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Entry, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.listed())
+	}
+	return out, nil
+}
+
+type Listed struct {
+	At      time.Time
+	Primary bool
+	Entry   any
+}
+
+func DigestOrder(items []Listed) []any {
+	slices.SortStableFunc(items, func(a, b Listed) int {
+		if a.Primary != b.Primary {
+			if a.Primary {
+				return -1
+			}
+			return 1
+		}
+		return b.At.Compare(a.At)
+	})
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		out = append(out, item.Entry)
+	}
+	return out
+}
+
+func ListedPosts(entries []Entry) []Listed {
+	out := make([]Listed, 0, len(entries))
+	for _, entry := range entries {
+		at, _ := time.Parse(time.RFC3339, entry.PublishedAt)
+		out = append(out, Listed{At: at, Primary: entry.Source.Primary, Entry: entry})
+	}
+	return out
+}
+
+func FindFollowedPost(ctx context.Context, userID int64, slug string) (*FollowedPost, error) {
+	row, err := followedRow(ctx, userID, slug)
+	if row == nil {
+		return nil, err
+	}
+	return &FollowedPost{
+		ID: row.ID, URL: row.URL, PublishedAt: row.PublishedAt,
+		ContentHTML: row.ContentHTML, ExtractedBody: row.ExtractedBody, ImageURL: row.imageURL(),
+	}, nil
+}
+
+func ReaderEntry(ctx context.Context, userID int64, slug string) (*Entry, error) {
+	row, err := followedRow(ctx, userID, slug)
+	if row == nil {
+		return nil, err
+	}
+	entry := row.entry()
+	entry.Source.Primary = false
+	if row.ExtractedBody != nil && *row.ExtractedBody != "" {
+		entry.Body = row.ExtractedBody
+	}
+	entry.SavedState, err = savedState(ctx, userID, row.URL)
+	return &entry, err
+}
+
+func MarkPostOpened(ctx context.Context, userID int64, slug string) (bool, error) {
+	post, err := FindFollowedPost(ctx, userID, slug)
+	if post == nil {
+		return false, err
+	}
+	_, err = db.Table("entry_opens").InsertOrIgnore(ctx, db.Values{"user_id": userID, "feed_entry_id": post.ID, "opened_at": date.Now(ctx).UTC()})
+	return err == nil, err
+}
+
+func ExtractArticle(ctx context.Context, rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", err
+	}
+	return extractReadable(ctx, services.From(ctx).SafeClient, u)
+}
+
+func StoreExtractedBody(ctx context.Context, postID int64, body string) error {
+	_, err := db.Table("feed_entries").WhereEq("id", postID).Update(ctx, db.Values{"extracted_body": body})
+	return err
+}
+
+func followedRow(ctx context.Context, userID int64, slug string) (*postRow, error) {
+	row, err := db.SelectOne[postRow](ctx, postSelect+`WHERE s.user_id = ? AND e.slug = ?`, userID, slug)
+	if db.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func savedState(ctx context.Context, userID int64, itemURL string) (*SavedState, error) {
+	type saveRow struct {
+		Rkey      string
+		Tags      db.JSON[[]string]
+		CreatedAt time.Time
+	}
+	row, err := db.Table("saves").WhereEq("user_id", userID).WhereEq("item_url", itemURL).
+		Select("rkey", "tags", "created_at").First[saveRow](ctx)
+	if db.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &SavedState{Rkey: row.Rkey, Tags: row.Tags.V, SavedAt: row.CreatedAt.UTC().Format(time.RFC3339)}, nil
+}
+
+func (row postRow) listed() Entry {
+	entry := row.entry()
+	if row.imageURL() != "" {
+		entry.Image = new("/api/entries/" + url.PathEscape(row.Slug) + "/image")
+	}
+	return entry
+}
+
+func (row postRow) entry() Entry {
+	title := row.SubscriptionTitle
+	if title == nil || *title == "" {
+		title = row.CatalogTitle
+	}
+	icon := row.IconURL
+	if icon != nil && *icon == "" {
+		icon = nil
+	}
+	return Entry{
+		ID:          row.ID,
+		EntrySlug:   row.Slug,
+		Title:       row.Title,
+		URL:         row.URL,
+		ContentType: row.ContentType,
+		PublishedAt: formatTime(row.PublishedAt),
+		Source:      EntrySource{FeedURL: row.FeedURL, Title: title, SiteURL: row.SiteURL, FaviconURL: icon, Rkey: row.Rkey, Primary: row.IsPrimary},
+		Body:        row.ContentHTML,
+		Metadata:    row.metadataText(),
+	}
+}
+
+func (row postRow) metadataText() *string {
+	if row.Metadata == nil || row.Metadata.V == nil {
+		return nil
+	}
+	raw, err := json.Marshal(row.Metadata.V)
+	if err != nil {
+		return nil
+	}
+	return new(string(raw))
+}
+
+func (row postRow) imageURL() string {
+	if row.Metadata == nil {
+		return ""
+	}
+	image, _ := row.Metadata.V["image"].(string)
+	return ResolveImageURL(image, row.URL)
+}
+
+func ResolveImageURL(raw, entryURL string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	ref, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if base, err := url.Parse(entryURL); err == nil {
+		ref = base.ResolveReference(ref)
+	}
+	if (ref.Scheme != "http" && ref.Scheme != "https") || ref.Host == "" {
+		return ""
+	}
+	return ref.String()
+}

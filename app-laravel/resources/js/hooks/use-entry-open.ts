@@ -1,18 +1,16 @@
 import { http } from '@inertiajs/react';
 import { useEffect } from 'react';
 
-import { api } from '@/lib/api';
+import { PATHS } from '@/lib/paths';
 import type { ReaderEntry } from '@/lib/reader';
 
 const OPEN_AFTER_MS = 10_000;
 
 function markOpened(entry: ReaderEntry): Promise<unknown> {
-    if (entry.newsletter)
-        return http.getClient().request({
-            method: 'post',
-            url: `/newsletters/messages/${encodeURIComponent(entry.newsletter.messageId)}/open`,
-        });
-    return api(`/api/entries/${encodeURIComponent(entry.entrySlug)}/open`, { method: 'POST' });
+    const url = entry.newsletter
+        ? `/newsletters/messages/${encodeURIComponent(entry.newsletter.messageId)}/open`
+        : `${PATHS.entry}/${encodeURIComponent(entry.entrySlug)}/open`;
+    return http.getClient().request({ method: 'post', url });
 }
 
 export function useEntryOpen(entry: ReaderEntry, live: boolean) {

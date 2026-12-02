@@ -5,6 +5,7 @@ import {
     entryListPath,
     libraryHref,
     newsletterSourceHref,
+    PATHS,
     readerBack,
     readerSourceHref,
     sourceHref,
@@ -79,14 +80,13 @@ describe('reader source link', () => {
 describe('entry list', () => {
     test('an entry steps through the list it was opened from', () => {
         expect(entryListPath(sourceHref('3kexample2a'), 'Europe/Berlin')).toBe(
-            '/api/subscriptions/3kexample2a/entries',
+            '/entries?from=%2Fsources%2F3kexample2a&timezone=Europe%2FBerlin',
         );
         expect(entryListPath(newsletterSourceHref('nl_example'), 'Europe/Berlin')).toBe(
-            '/api/newsletters/nl_example/entries',
+            '/entries?from=%2Fsources%2Fnewsletters%2Fnl_example&timezone=Europe%2FBerlin',
         );
-        expect(entryListPath('2026-10-14', 'Europe/Berlin')).toBe(
-            '/api/digest?date=2026-10-14&timezone=Europe%2FBerlin',
-        );
+        expect(entryListPath(PATHS.catchup, 'Europe/Berlin')).toBe('/entries?from=%2Fcatchup&timezone=Europe%2FBerlin');
+        expect(entryListPath('2026-10-14', 'Europe/Berlin')).toBe('/entries?from=2026-10-14&timezone=Europe%2FBerlin');
     });
 
     test('an entry without a trusted origin has no list', () => {

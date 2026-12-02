@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useAppLocation } from '@/hooks/use-app-location';
 import { useShortcuts } from '@/hooks/use-shortcuts';
 import { api } from '@/lib/api';
+import { readerTimezone } from '@/lib/digest';
 import { parseDigestDate } from '@/lib/digest-dates';
 import { entryHref, entryListPath, PATHS, sourceOrigin } from '@/lib/paths';
 import { showShortcutNotice } from '@/lib/shortcuts';
@@ -69,7 +70,7 @@ export function useEntrySteps(slug: string, from: string | null) {
 
     async function move(offset: 1 | -1) {
         if (lifetime.current.signal.aborted) return;
-        const path = entryListPath(from, Intl.DateTimeFormat().resolvedOptions().timeZone);
+        const path = entryListPath(from, readerTimezone());
         const target = path ? await targetIn(path, offset) : undefined;
         if (target === null) return;
         if (!target) return showShortcutNotice(edgeNotice(from, offset));

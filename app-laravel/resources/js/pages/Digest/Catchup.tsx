@@ -1,22 +1,18 @@
 import { BackLink } from '@/components/back-link';
-import { ItemList, ListError, ListItem } from '@/components/item-list';
+import { ItemList, ListItem } from '@/components/item-list';
 import { EmptyState } from '@/components/status-state';
 import { Link } from '@/components/ui/link';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
-import type { DigestEntry } from '@/hooks/use-digest';
 import { useDocumentTitle } from '@/hooks/use-document-title';
-import { useSources } from '@/hooks/use-sources';
-import { catchupApiPath, entryHref, PATHS, readerSourceHref } from '@/lib/paths';
-
-type CatchupEntry = DigestEntry & { publishedAt: string };
-type CatchupResponse = { entries: CatchupEntry[] };
+import type { CatchupData, CatchupEntry } from '@/lib/digest';
+import { entryHref, PATHS, readerSourceHref } from '@/lib/paths';
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 
 const SAMPLE_SOURCE = { title: 'Example Publication', siteUrl: 'https://example.com', faviconUrl: null };
-const SAMPLE_CATCHUP: CatchupResponse = {
+const SAMPLE_CATCHUP: CatchupData = {
     entries: [
         'A sample headline that runs about as long as most do',
         'A shorter sample headline',
@@ -31,9 +27,8 @@ const SAMPLE_CATCHUP: CatchupResponse = {
     })),
 };
 
-export default function Catchup() {
+export default function Catchup({ catchup }: { catchup?: CatchupData }) {
     useDocumentTitle('From the past week');
-    const catchup = useSources<CatchupResponse>(catchupApiPath(Intl.DateTimeFormat().resolvedOptions().timeZone));
     return (
         <Frame as="main" gap="3xl" id="main" maxWidth="3xl" paddingX={{ base: 'xl', sm: '3xl' }} width="full">
             <Frame align="start" aria-label="Past week" as="nav">
@@ -47,14 +42,7 @@ export default function Catchup() {
                     A source that publishes less frequently ranks higher.
                 </Text>
             </Frame>
-            <Skeleton
-                data={catchup.status === 'loaded' ? catchup.data : null}
-                error={
-                    catchup.status === 'error' ? <ListError label="the past week" retry={catchup.retry} /> : undefined
-                }
-                label="Loading the past week"
-                sample={SAMPLE_CATCHUP}
-            >
+            <Skeleton data={catchup} label="Loading the past week" sample={SAMPLE_CATCHUP}>
                 {({ entries }) =>
                     entries.length === 0 ? (
                         <EmptyState

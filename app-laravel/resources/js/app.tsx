@@ -1,11 +1,12 @@
 import '../css/app.css';
 
-import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
+import { createInertiaApp, http, type ResolvedComponent } from '@inertiajs/react';
 import { registerSW } from 'virtual:pwa-register';
 
 import { ErrorBoundary } from '@/components/error-boundary';
 import { AppRoot } from '@/layouts/app-root';
 import { AppShell } from '@/layouts/app-shell';
+import { readerTimezone } from '@/lib/digest';
 
 type PageModule = { default: ResolvedComponent };
 
@@ -17,6 +18,7 @@ const devPages = import.meta.env.DEV ? import.meta.glob<PageModule>('./pages/Dev
 const PAGES_WITHOUT_SHELL = new Set(['Auth/Login', 'Entries/Show', 'Dev/Styleguide']);
 
 registerSW({ immediate: true });
+http.onRequest((config) => ({ ...config, headers: { ...config.headers, 'X-Timezone': readerTimezone() } }));
 
 void createInertiaApp({
     resolve: async (name) => {

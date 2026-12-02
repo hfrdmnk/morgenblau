@@ -32,6 +32,7 @@ import (
 	"app/safehttp"
 	"app/standardfeed"
 	"app/websource"
+	"app/youtube"
 )
 
 type SignIn interface {
@@ -51,6 +52,10 @@ type FeedFetcher interface {
 type Publications interface {
 	GetPublication(ctx context.Context, rawURI string) (*standardfeed.Publication, error)
 	ListDocuments(ctx context.Context, pubURI string) ([]standardfeed.Document, error)
+}
+
+type Captions interface {
+	Fetch(ctx context.Context, videoID string) (youtube.Transcript, error)
 }
 
 type Services struct {
@@ -73,6 +78,7 @@ type Services struct {
 	FeedFetcher     FeedFetcher
 	Publications    Publications
 	Newsletters     newsletters.Config
+	Captions        Captions
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -123,6 +129,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		FeedFetcher:     feeds,
 		Publications:    publications,
 		Newsletters:     newsletterConfig(env),
+		Captions:        youtube.New(safeClient, localNetwork.YouTubeOrigin()),
 	}
 }
 
