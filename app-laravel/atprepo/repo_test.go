@@ -12,10 +12,10 @@ import (
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
-	"app/session"
+	"app/atsession"
 )
 
-func newTestSession(t *testing.T, srv *httptest.Server) *session.Session {
+func newTestSession(t *testing.T, srv *httptest.Server) *atsession.Session {
 	t.Helper()
 	did, err := syntax.ParseDID("did:plc:example")
 	if err != nil {
@@ -25,7 +25,7 @@ func newTestSession(t *testing.T, srv *httptest.Server) *session.Session {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return session.WrapOAuth(&oauth.ClientSession{
+	return atsession.WrapOAuth(&oauth.ClientSession{
 		Client: srv.Client(),
 		Config: &oauth.ClientConfig{},
 		Data: &oauth.ClientSessionData{
@@ -66,9 +66,9 @@ func TestRkeyFromATURI(t *testing.T) {
 
 func TestConditionalRecordWrites(t *testing.T) {
 	pds, ok := any(SessionWriter{}).(interface {
-		CreateRecordIfCommit(context.Context, *session.Session, syntax.NSID, map[string]any, string) (*RecordRef, error)
-		PutRecordIfCID(context.Context, *session.Session, syntax.NSID, string, map[string]any, string) (*RecordRef, error)
-		GetLatestCommit(context.Context, *session.Session) (string, error)
+		CreateRecordIfCommit(context.Context, *atsession.Session, syntax.NSID, map[string]any, string) (*RecordRef, error)
+		PutRecordIfCID(context.Context, *atsession.Session, syntax.NSID, string, map[string]any, string) (*RecordRef, error)
+		GetLatestCommit(context.Context, *atsession.Session) (string, error)
 	})
 	if !ok {
 		t.Fatal("SessionWriter lacks conditional writes")

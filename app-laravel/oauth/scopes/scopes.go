@@ -3,12 +3,12 @@ package scopes
 import (
 	"slices"
 
-	"app/session"
+	"app/atsession"
 )
 
 const StandardSubscription = "repo:site.standard.graph.subscription"
 
-func HasStandardSubscriptionWrite(sess *session.Session) bool {
+func HasStandardSubscriptionWrite(sess *atsession.Session) bool {
 	if sess == nil || sess.Data == nil {
 		return false
 	}

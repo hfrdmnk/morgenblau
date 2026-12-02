@@ -5,10 +5,10 @@ import (
 	"fmt"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
-	"app/session"
+	"app/atsession"
 )
 
-func (SessionWriter) GetLatestCommit(ctx context.Context, sess *session.Session) (string, error) {
+func (SessionWriter) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {
 	var out struct {
 		CID string `json:"cid"`
 	}
@@ -22,7 +22,7 @@ func (SessionWriter) GetLatestCommit(ctx context.Context, sess *session.Session)
 	return out.CID, nil
 }
 
-func (SessionWriter) CreateRecordIfCommit(ctx context.Context, sess *session.Session, collection syntax.NSID, record map[string]any, commit string) (*RecordRef, error) {
+func (SessionWriter) CreateRecordIfCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any, commit string) (*RecordRef, error) {
 	if commit == "" {
 		return nil, fmt.Errorf("conditional create requires a repository head")
 	}
@@ -37,7 +37,7 @@ func (SessionWriter) CreateRecordIfCommit(ctx context.Context, sess *session.Ses
 	return &out, nil
 }
 
-func (SessionWriter) PutRecordIfCID(ctx context.Context, sess *session.Session, collection syntax.NSID, rkey string, record map[string]any, cid string) (*RecordRef, error) {
+func (SessionWriter) PutRecordIfCID(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string, record map[string]any, cid string) (*RecordRef, error) {
 	if cid == "" {
 		return nil, fmt.Errorf("conditional update requires a record CID")
 	}

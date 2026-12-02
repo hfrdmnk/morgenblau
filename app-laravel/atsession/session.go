@@ -1,4 +1,4 @@
-package session
+package atsession
 
 import (
 	"context"
@@ -68,4 +68,15 @@ func (s *Session) RefreshTokens(ctx context.Context) error {
 
 type OAuthResumer interface {
 	ResumeSession(ctx context.Context, did syntax.DID, sessionID string) (*oauth.ClientSession, error)
+}
+
+type contextKey struct{}
+
+func With(ctx context.Context, s *Session) context.Context {
+	return context.WithValue(ctx, contextKey{}, s)
+}
+
+func From(ctx context.Context) *Session {
+	s, _ := ctx.Value(contextKey{}).(*Session)
+	return s
 }

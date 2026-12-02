@@ -11,7 +11,7 @@ func createOAuthTables(ctx context.Context) error {
 		table.ID()
 		table.ForeignID("user_id").Constrained().CascadeOnDelete()
 		table.String("session_id")
-		table.Binary("data")
+		table.Text("data")
 		table.Timestamps()
 
 		table.Unique("user_id", "session_id")
@@ -22,7 +22,7 @@ func createOAuthTables(ctx context.Context) error {
 
 	return schema.Create(ctx, "oauth_auth_requests", func(table *schema.Blueprint) {
 		table.String("state").Primary()
-		table.Binary("data")
+		table.Text("data")
 		table.Timestamp("expires_at").Index()
 		table.Timestamp("created_at")
 	})

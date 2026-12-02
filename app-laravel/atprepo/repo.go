@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
-	"app/session"
+	"app/atsession"
 )
 
 func RkeyFromATURI(uri string) string {
@@ -30,17 +30,17 @@ type RecordWrite struct {
 }
 
 type Writer interface {
-	CreateRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, record map[string]any) (*RecordRef, error)
-	PutRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, rkey string, record map[string]any) (*RecordRef, error)
-	DeleteRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, rkey string) error
+	CreateRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any) (*RecordRef, error)
+	PutRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string, record map[string]any) (*RecordRef, error)
+	DeleteRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string) error
 }
 
 type AtomicWriter interface {
-	ApplyWrites(ctx context.Context, sess *session.Session, writes []RecordWrite) ([]*RecordRef, error)
+	ApplyWrites(ctx context.Context, sess *atsession.Session, writes []RecordWrite) ([]*RecordRef, error)
 }
 
 type RecordGetter interface {
-	GetRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, rkey syntax.RecordKey) (*ListedRecord, error)
+	GetRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey syntax.RecordKey) (*ListedRecord, error)
 }
 
 type ListedRecord struct {
@@ -50,7 +50,7 @@ type ListedRecord struct {
 }
 
 type Lister interface {
-	ListRecords(ctx context.Context, sess *session.Session, collection syntax.NSID) ([]ListedRecord, error)
+	ListRecords(ctx context.Context, sess *atsession.Session, collection syntax.NSID) ([]ListedRecord, error)
 }
 
 type SessionWriter struct{}
@@ -96,7 +96,7 @@ type applyWritesResult struct {
 	CID  string `json:"cid"`
 }
 
-func (SessionWriter) CreateRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, record map[string]any) (*RecordRef, error) {
+func (SessionWriter) CreateRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any) (*RecordRef, error) {
 	body := createRecordBody{
 		Repo:       sess.Data.AccountDID.String(),
 		Collection: collection.String(),
@@ -109,7 +109,7 @@ func (SessionWriter) CreateRecord(ctx context.Context, sess *session.Session, co
 	return &out, nil
 }
 
-func (SessionWriter) ApplyWrites(ctx context.Context, sess *session.Session, writes []RecordWrite) ([]*RecordRef, error) {
+func (SessionWriter) ApplyWrites(ctx context.Context, sess *atsession.Session, writes []RecordWrite) ([]*RecordRef, error) {
 	if len(writes) == 0 {
 		return nil, fmt.Errorf("applyWrites requires at least one write")
 	}
@@ -153,7 +153,7 @@ func (SessionWriter) ApplyWrites(ctx context.Context, sess *session.Session, wri
 	return refs, nil
 }
 
-func (SessionWriter) GetRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, rkey syntax.RecordKey) (*ListedRecord, error) {
+func (SessionWriter) GetRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey syntax.RecordKey) (*ListedRecord, error) {
 	params := map[string]any{
 		"repo":       sess.Data.AccountDID.String(),
 		"collection": collection.String(),
@@ -166,7 +166,7 @@ func (SessionWriter) GetRecord(ctx context.Context, sess *session.Session, colle
 	return &out, nil
 }
 
-func (SessionWriter) PutRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, rkey string, record map[string]any) (*RecordRef, error) {
+func (SessionWriter) PutRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string, record map[string]any) (*RecordRef, error) {
 	body := putRecordBody{
 		Repo:       sess.Data.AccountDID.String(),
 		Collection: collection.String(),
@@ -185,7 +185,7 @@ type listRecordsResponse struct {
 	Cursor  string         `json:"cursor"`
 }
 
-func (SessionWriter) ListRecords(ctx context.Context, sess *session.Session, collection syntax.NSID) ([]ListedRecord, error) {
+func (SessionWriter) ListRecords(ctx context.Context, sess *atsession.Session, collection syntax.NSID) ([]ListedRecord, error) {
 	var (
 		out    []ListedRecord
 		cursor string
@@ -211,7 +211,7 @@ func (SessionWriter) ListRecords(ctx context.Context, sess *session.Session, col
 	}
 }
 
-func (SessionWriter) DeleteRecord(ctx context.Context, sess *session.Session, collection syntax.NSID, rkey string) error {
+func (SessionWriter) DeleteRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string) error {
 	body := deleteRecordBody{
 		Repo:       sess.Data.AccountDID.String(),
 		Collection: collection.String(),

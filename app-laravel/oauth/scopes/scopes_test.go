@@ -6,19 +6,19 @@ import (
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
-	"app/session"
+	"app/atsession"
 )
 
-func sessionWith(scopes []string) *session.Session {
-	return &session.Session{Data: &session.Data{Scopes: scopes}}
+func sessionWith(scopes []string) *atsession.Session {
+	return &atsession.Session{Data: &atsession.Data{Scopes: scopes}}
 }
 
 func TestHasStandardSubscriptionWrite(t *testing.T) {
 	did := syntax.DID("did:plc:abcdefghijklmnopqrstuvwx")
-	password := session.NewPassword(&atclient.APIClient{AccountDID: &did, Auth: &atclient.PasswordAuth{}}, "dev-example")
+	password := atsession.NewPassword(&atclient.APIClient{AccountDID: &did, Auth: &atclient.PasswordAuth{}}, "dev-example")
 	cases := []struct {
 		name string
-		sess *session.Session
+		sess *atsession.Session
 		want bool
 	}{
 		{"subscription grant", sessionWith([]string{"atproto", "include:blue.morgen.access", StandardSubscription}), true},
@@ -27,7 +27,7 @@ func TestHasStandardSubscriptionWrite(t *testing.T) {
 		{"nil scopes", sessionWith(nil), false},
 		{"empty string elements", sessionWith([]string{"", ""}), false},
 		{"nil session", nil, false},
-		{"nil data", &session.Session{}, false},
+		{"nil data", &atsession.Session{}, false},
 		{"password session, whose authority the PDS enforces instead of OAuth scopes", password, true},
 	}
 	for _, tc := range cases {
