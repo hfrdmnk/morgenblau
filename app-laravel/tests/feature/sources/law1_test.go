@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/eventtest"
 	"go.laravel.com/laraveltest"
 
+	"app/database/factories"
 	"app/events"
 	"app/lexicon"
 	"app/models"
@@ -97,6 +98,36 @@ var pdsRoutes = []pdsRoute{
 			}
 		},
 	},
+	{
+		name: "save url", pattern: "POST /saves", method: http.MethodPost, path: "/saves",
+		body:       map[string]any{"itemUrl": "https://blog.example.com/post", "feedUrl": "https://blog.example.com/feed.xml"},
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "save url already saved", pattern: "POST /saves", method: http.MethodPost, path: "/saves",
+		body: map[string]any{"itemUrl": "https://blog.example.com/post"}, seed: seedSaveRoute,
+	},
+	{
+		name: "save url the lexicon rejects", pattern: "POST /saves", method: http.MethodPost, path: "/saves",
+		body: map[string]any{"itemUrl": "not-a-url"}, invalid: "invalid_record",
+	},
+	{
+		name: "tag save", pattern: "PATCH /saves/{rkey}", method: http.MethodPatch, path: "/saves/3save",
+		body: map[string]any{"tags": []string{"later"}}, seed: seedSaveRoute,
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "remove save", pattern: "DELETE /saves/{rkey}", method: http.MethodDelete, path: "/saves/3save",
+		seed:       seedSaveRoute,
+		maxCommits: 1, mirrors: true,
+	},
+}
+
+func seedSaveRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
+	pds.Put(lexicon.Save, "3save", map[string]any{"itemUrl": "https://blog.example.com/post", "createdAt": seededAt})
+	client.Create(factories.Save.For("user", user), func(s *models.Save) {
+		s.Rkey, s.AtURI, s.ItemURL = "3save", "at://"+user.DID+"/"+lexicon.Save+"/3save", "https://blog.example.com/post"
+	})
 }
 
 func seedFeedRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
@@ -266,7 +297,7 @@ func TestEveryPDSRouteCarriesTheBudgetAndIsDrivenByTheRouteChecks(t *testing.T) 
 			if !slices.Contains(route.Middleware, "app/readers.HoldSession") {
 				t.Errorf("%s reaches the PDS without readers.HoldSession", pattern)
 			}
-			if strings.HasPrefix(route.URI, "/sources") {
+			if strings.HasPrefix(route.URI, "/sources") || strings.HasPrefix(route.URI, "/saves") {
 				wired[pattern] = true
 				if !driven[pattern] {
 					t.Errorf("%s reaches the PDS but pdsRoutes never drives it; law 1's route checks cover only routes in that table", pattern)

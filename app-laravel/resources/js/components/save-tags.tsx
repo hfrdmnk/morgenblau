@@ -23,7 +23,7 @@ export function SaveTagEditor({ save, inputRef }: { save: EntrySave; inputRef: R
                 }}
                 onDraft={setDraft}
                 overlong={hasOverlongTag(draft)}
-                suggestionsPath="/api/saves/tags"
+                suggestionsPath="/saves/tags"
                 tags={tags}
             />
             {tags.length ? (

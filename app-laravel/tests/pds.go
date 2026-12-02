@@ -46,6 +46,7 @@ type PDS struct {
 	rev         int
 	seq         int
 	failCommits bool
+	racedReads  map[string]bool
 	dev         devAccount
 }
 
@@ -191,6 +192,15 @@ func (p *PDS) Commits() []Commit {
 	return slices.Clone(p.commits)
 }
 
+func (p *PDS) ChangeAfterRead(collection, rkey string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.racedReads == nil {
+		p.racedReads = map[string]bool{}
+	}
+	p.racedReads[collection+"/"+rkey] = true
+}
+
 func (p *PDS) FailCommits(fail bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -237,6 +247,11 @@ func (p *PDS) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]any{"uri": p.uri(query.Get("repo"), query.Get("collection"), query.Get("rkey")), "cid": record.cid, "value": record.value})
+		if key := query.Get("collection") + "/" + query.Get("rkey"); p.racedReads[key] {
+			delete(p.racedReads, key)
+			p.rev++
+			p.set(query.Get("collection"), query.Get("rkey"), record.value)
+		}
 	case "com.atproto.repo.listRecords":
 		p.listRecords(w, query)
 	case "com.atproto.repo.createRecord", "com.atproto.repo.putRecord", "com.atproto.repo.deleteRecord", "com.atproto.repo.applyWrites":

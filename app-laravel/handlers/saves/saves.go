@@ -1,0 +1,61 @@
+package saves
+
+import (
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/atprepo"
+	"app/atsession"
+	"app/models"
+	"app/pds"
+)
+
+func repo() pds.Repo {
+	return pds.Gate{Repo: atprepo.SessionWriter{}}
+}
+
+type newSave struct {
+	ItemURL string `json:"itemUrl"`
+	FeedURL string `json:"feedUrl"`
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[newSave]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	saved, err := actions.SaveURL(r, models.CurrentUser(r), atsession.From(r), repo(), form.ItemURL, form.FeedURL)
+	if err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "saved", saved)
+	return web.Back()
+}
+
+type tagChange struct {
+	Tags *[]string `json:"tags"`
+}
+
+func Update(r *web.Request) *web.Response {
+	form, err := r.Validate[tagChange]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if form.Tags == nil {
+		return web.Invalid("tags", "tags is required")
+	}
+	saved, err := actions.TagSave(r, models.CurrentUser(r), atsession.From(r), repo(), r.PathValue("rkey"), *form.Tags)
+	if err != nil {
+		return web.Fail(err)
+	}
+	inertia.Flash(r, "saved", saved)
+	return web.Back()
+}
+
+func Destroy(r *web.Request) *web.Response {
+	if err := actions.RemoveSave(r, models.CurrentUser(r), atsession.From(r), repo(), r.PathValue("rkey")); err != nil {
+		return web.Fail(err)
+	}
+	return web.Back()
+}

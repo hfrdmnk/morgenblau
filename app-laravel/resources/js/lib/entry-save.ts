@@ -1,8 +1,8 @@
 import { toast } from 'sonner';
 
-import { api, describeMutationError } from '@/lib/api';
+import { describeMutationError } from '@/lib/api';
 import { submit } from '@/lib/inertia-submit';
-import { newsletterSavePath, saveNewsletter } from '@/lib/library';
+import { LIBRARY_PROPS, newsletterSavePath, saveNewsletter, savePath, saveURL } from '@/lib/library';
 import type { ReaderEntry } from '@/lib/reader';
 
 type SaveState = { saved: boolean; tags: string[]; savedAt: string | null };
@@ -27,13 +27,13 @@ function saveRoutes(entry: ReaderEntry): SaveRoutes | null {
         };
     }
     if (!entry.url) return null;
-    const body = { itemUrl: entry.url, feedUrl: entry.source.feedUrl };
-    const path = (rkey: string) => `/api/saves/${encodeURIComponent(rkey)}`;
+    const itemUrl = entry.url;
+    const feedUrl = entry.source.feedUrl;
     return {
-        create: async () => (await api<{ rkey?: string }>('/api/saves', { method: 'POST', body })).rkey ?? null,
+        create: () => saveURL(itemUrl, feedUrl, LIBRARY_PROPS),
         setTags: async (rkey, tags) =>
-            (await api<{ tags?: string[] }>(path(rkey), { method: 'PATCH', body: { tags } })).tags ?? [],
-        remove: (rkey) => api(path(rkey), { method: 'DELETE' }),
+            (await submit('patch', savePath(rkey), { data: { tags }, only: LIBRARY_PROPS })).flash.saved?.tags ?? [],
+        remove: (rkey) => submit('delete', savePath(rkey), { only: LIBRARY_PROPS }),
     };
 }
 
