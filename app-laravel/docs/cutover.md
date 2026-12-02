@@ -34,20 +34,20 @@ Create the environment, attach a Serverless Postgres database (Cloud injects `DA
 
 ### Environment variables
 
-| Variable | What to do |
-| --- | --- |
-| `APP_KEY` | New. Cloud generates it per environment. It encrypts Laravel's sessions and the `crypt.Encrypted` OAuth session rows. |
-| `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` | New. `APP_URL=https://app.morgen.blue`. |
-| `DATABASE_URL` | Injected by Cloud. |
-| `QUEUE_CONNECTION=cloud`, `CACHE_STORE=database` | New, per `deployment.md`. |
-| `BLUESKY_OAUTH_PRIVATE_KEY` | Copy it from Fly. Keeping the key keeps `/oauth-jwks.json` the same, so authorization servers that cached it keep working. |
+| Variable                                                                                                                | What to do                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_KEY`                                                                                                               | New. Cloud generates it per environment. It encrypts Laravel's sessions and the `crypt.Encrypted` OAuth session rows.                                    |
+| `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`                                                                      | New. `APP_URL=https://app.morgen.blue`.                                                                                                                  |
+| `DATABASE_URL`                                                                                                          | Injected by Cloud.                                                                                                                                       |
+| `QUEUE_CONNECTION=cloud`, `CACHE_STORE=database`                                                                        | New, per `deployment.md`.                                                                                                                                |
+| `BLUESKY_OAUTH_PRIVATE_KEY`                                                                                             | Copy it from Fly. Keeping the key keeps `/oauth-jwks.json` the same, so authorization servers that cached it keep working.                               |
 | `BLUESKY_CLIENT_ID`, `BLUESKY_REDIRECT`, `BLUESKY_OAUTH_CLIENT_URI`, `BLUESKY_OAUTH_CLIENT_NAME`, `BLUESKY_OAUTH_SCOPE` | Copy the values from `app/fly.toml`. The client ID is the URL of `/oauth-client-metadata.json` on the app's domain, so it changes if the domain changes. |
-| `ALPHA_ENABLED`, `ALPHA_ALLOWED_DIDS`, `ADMIN_DIDS` | Copy them. |
-| `NEWSLETTER_DOMAIN`, `POSTSHIBA_WEBHOOK_SECRET` | Copy them. |
-| `ANTHROPIC_API_KEY`, `WEB_MODEL_DAILY_USD` | Copy them if they are set on Fly. |
-| `FEEDBACK_EMAIL` and mail settings | Copy `FEEDBACK_EMAIL`. App/'s `MAIL_FROM` and `MAIL_SMTP_*` become Laravel's `MAIL_*` variables. |
-| `CLOUDFLARE_ORIGIN_SECRET` | Copy it if Cloudflare keeps proxying in front of Cloud (see Q below). |
-| `SESSION_COOKIE_KEY`, `SESSION_STORE_KEYS`, `DB_PATH`, `LITESTREAM_*`, `SMTP_*`, `PORT` | Drop them. |
+| `ALPHA_ENABLED`, `ALPHA_ALLOWED_DIDS`, `ADMIN_DIDS`                                                                     | Copy them.                                                                                                                                               |
+| `NEWSLETTER_DOMAIN`, `POSTSHIBA_WEBHOOK_SECRET`                                                                         | Copy them.                                                                                                                                               |
+| `ANTHROPIC_API_KEY`, `WEB_MODEL_DAILY_USD`                                                                              | Copy them if they are set on Fly.                                                                                                                        |
+| `FEEDBACK_EMAIL` and mail settings                                                                                      | Copy `FEEDBACK_EMAIL`. App/'s `MAIL_FROM` and `MAIL_SMTP_*` become Laravel's `MAIL_*` variables.                                                         |
+| `CLOUDFLARE_ORIGIN_SECRET`                                                                                              | Copy it if Cloudflare keeps proxying in front of Cloud (see Q below).                                                                                    |
+| `SESSION_COOKIE_KEY`, `SESSION_STORE_KEYS`, `DB_PATH`, `LITESTREAM_*`, `SMTP_*`, `PORT`                                 | Drop them.                                                                                                                                               |
 
 Keep the domain `app.morgen.blue`. Readers' PDS subscription records name `https://app.morgen.blue/feed/<id>` and `/web/<id>`, and the generated-feed base URL comes from `BLUESKY_CLIENT_ID`'s host. A new domain would break every generated-feed subscription and change the OAuth client ID.
 
