@@ -1,4 +1,8 @@
+import type { Errors, Page, RequestPayload } from '@inertiajs/core';
+import { router } from '@inertiajs/react';
+
 import { api, ApiError } from './api';
+import { sourceHref, PATHS } from './paths';
 
 export const subscriptionChanges = new EventTarget();
 
@@ -63,14 +67,14 @@ function webURL(input: string) {
     return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : undefined;
 }
 
+function lookup(path: string, query: Record<string, string>) {
+    return `${path}?${new URLSearchParams(query)}`;
+}
+
 export function discoverSources(input: string, signal: AbortSignal) {
     const url = webURL(input);
     if (!url) return Promise.reject(new Error('Enter a website or feed URL.'));
-    return api<SourceDiscovery>('/api/subscriptions/resolve', {
-        method: 'POST',
-        body: { url },
-        signal,
-    });
+    return api<SourceDiscovery>(lookup('/sources/candidates', { url }), { signal });
 }
 
 export type GeneratedHealth = 'ok' | 'needs_attention' | 'blocked_by_site' | 'broken';
@@ -180,6 +184,45 @@ export function generatedCandidate(source: GeneratedSource): SourceCandidate {
     };
 }
 
+export const SOURCE_PROPS = ['sources', 'source', 'entries', 'pendingFetches'];
+
+const FAILURES: Record<string, { status: number; code: string }> = {
+    reauth_required: { status: 403, code: 'reauth_required' },
+    not_found: { status: 404, code: 'not_found' },
+    subscription: { status: 409, code: 'conflict' },
+    invalid_record: { status: 500, code: 'invalid_record' },
+    upstream_error: { status: 502, code: 'upstream_error' },
+};
+
+function failure(errors: Errors) {
+    const [field = '', message = 'Request failed'] = Object.entries(errors)[0] ?? [];
+    const { status, code } = FAILURES[field] ?? { status: 400, code: 'invalid_request' };
+    return new ApiError(status, code, message);
+}
+
+function visit(method: 'post' | 'patch' | 'delete', url: string, data: RequestPayload = {}) {
+    return new Promise<Page>((resolve, reject) => {
+        router.visit(url, {
+            method,
+            data,
+            only: SOURCE_PROPS,
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: resolve,
+            onError: (errors) => reject(failure(errors)),
+            onHttpException: (response) => {
+                reject(new ApiError(response.status, undefined, `Request failed (${response.status})`));
+                return false;
+            },
+            onNetworkError: (error) => {
+                reject(new TypeError(error.message));
+                return false;
+            },
+            onCancel: () => reject(new TypeError('The request was cancelled')),
+        });
+    });
+}
+
 export type SourceOptions = { tags: string[]; primary: boolean; title?: string };
 
 export async function addSource(candidate: SourceCandidate, options: SourceOptions = { tags: [], primary: false }) {
@@ -187,62 +230,45 @@ export async function addSource(candidate: SourceCandidate, options: SourceOptio
         candidate.kind === 'standardfeed'
             ? { publication: candidate.publication, title: options.title }
             : { feedUrl: candidate.feedUrl, title: options.title ?? candidate.title };
-    const result = await api<{ rkey: string }>('/api/subscriptions', {
-        method: 'POST',
-        body: {
-            ...identity,
-            siteUrl: candidate.siteUrl,
-            ...(options.tags.length && { tags: options.tags }),
-            ...(options.primary && { primary: true }),
-        },
+    const page = await visit('post', PATHS.sources, {
+        ...identity,
+        siteUrl: candidate.siteUrl,
+        ...(options.tags.length && { tags: options.tags }),
+        ...(options.primary && { primary: true }),
     });
+    const subscribed = page.flash.subscribed;
+    if (!subscribed) throw new Error('The subscription was not confirmed.');
     subscriptionChanges.dispatchEvent(new Event('change'));
-    return result;
+    return subscribed;
 }
 
 export type SourceChange = { title?: string; tags?: string[]; primary?: boolean; feedUrl?: string };
 
 export async function editSource(rkey: string, change: SourceChange) {
-    const { jobId } = await api<{ jobId?: string }>(`/api/subscriptions/${encodeURIComponent(rkey)}`, {
-        method: 'PATCH',
-        body: change,
-    });
+    await visit('patch', sourceHref(rkey), change);
     subscriptionChanges.dispatchEvent(new Event('change'));
-    if (jobId) void settled(jobId).then(() => subscriptionChanges.dispatchEvent(new Event('change')));
-}
-
-const JOB_POLL_MS = 750;
-const JOB_POLLS = 80;
-
-async function settled(jobId: string) {
-    for (let poll = 0; poll < JOB_POLLS; poll++) {
-        await new Promise((resolve) => setTimeout(resolve, JOB_POLL_MS));
-        const job = await api<{ status: string }>(`/api/jobs/${encodeURIComponent(jobId)}`).catch(() => null);
-        if (job?.status !== 'running') return;
-    }
 }
 
 export async function unsubscribe(rkey: string) {
-    await api(`/api/subscriptions/${encodeURIComponent(rkey)}`, { method: 'DELETE' });
+    await visit('delete', sourceHref(rkey));
     subscriptionChanges.dispatchEvent(new Event('change'));
 }
 
 export type PreviewPost = { title: string; publishedAt?: string; url?: string; contentHtml?: string };
 
 export async function previewSource(candidate: SourceCandidate, signal: AbortSignal) {
-    const { items } = await api<{ items: PreviewPost[] }>('/api/subscriptions/preview', {
-        method: 'POST',
-        body:
+    const { items } = await api<{ items: PreviewPost[] }>(
+        lookup(
+            '/sources/previews',
             candidate.kind === 'standardfeed' ? { publication: candidate.publication } : { feedUrl: candidate.feedUrl },
-        signal,
-    });
+        ),
+        { signal },
+    );
     return items;
 }
 
 export async function previewArticle(url: string, signal?: AbortSignal) {
-    const { contentHtml } = await api<{ contentHtml: string }>('/api/subscriptions/preview/article', {
-        method: 'POST',
-        body: { url },
+    const { contentHtml } = await api<{ contentHtml: string }>(lookup('/sources/previews/article', { url }), {
         signal,
     });
     return contentHtml;
@@ -270,11 +296,7 @@ export type SiteResult = SourceDiscovery & { url: string; profile: SiteProfile |
 export async function findSite(input: string, signal: AbortSignal): Promise<SiteResult> {
     const url = webURL(input);
     const profile = url
-        ? api<{ profile: SiteProfile | null }>('/api/subscriptions/profile', {
-              method: 'POST',
-              body: { url },
-              signal,
-          }).then(
+        ? api<{ profile: SiteProfile | null }>(lookup('/sources/profile', { url }), { signal }).then(
               (result) => result.profile ?? null,
               () => null,
           )

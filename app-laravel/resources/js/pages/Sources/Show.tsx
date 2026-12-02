@@ -1,3 +1,5 @@
+import { router } from '@inertiajs/react';
+
 import { EditSourceSheet } from '@/components/add-source-dialog';
 import { SourceHealth } from '@/components/feed-health';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -8,39 +10,57 @@ import { GeneratedMark } from '@/components/ui/source-mark';
 import { useAppLocation } from '@/hooks/use-app-location';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useFeedSourceCommands } from '@/hooks/use-source-commands';
-import { useSources, type FeedSourceDetail, type SourceEntry } from '@/hooks/use-sources';
+import { useSourcePolling } from '@/hooks/use-source-polling';
+import type { FeedSourceDetail, SourceEntry } from '@/hooks/use-sources';
 import { httpURL } from '@/lib/reader';
 import { PATHS, sourceHref } from '@/lib/paths';
 import { displayURL, feedFacts, feedSite, feedTitle } from '@/lib/source-display';
 
-export default function Source({ rkey }: { rkey: string }) {
-    const path = `/api/subscriptions/${encodeURIComponent(rkey)}`;
-    const source = useSources<FeedSourceDetail>(path, 15_000);
-    const entries = useSources<SourceEntry[]>(`${path}/entries`);
+type SourceProps = {
+    rkey: string;
+    source: FeedSourceDetail | null;
+    entries?: SourceEntry[];
+    pendingFetches: number;
+};
+
+const SOURCE_PROPS = ['source', 'entries', 'pendingFetches'];
+
+function reload() {
+    router.reload({ only: SOURCE_PROPS });
+}
+
+export default function Source({ rkey, source, entries, pendingFetches }: SourceProps) {
     const [, navigate] = useAppLocation();
-    const loaded = source.status === 'loaded' ? source.data : null;
-    useDocumentTitle(loaded ? feedTitle(loaded) : 'Source');
-    useFeedSourceCommands(loaded, entries);
+    useSourcePolling(pendingFetches, SOURCE_PROPS);
+    useDocumentTitle(source ? feedTitle(source) : 'Source');
+    useFeedSourceCommands(source, entries);
 
     return (
         <SourceDetailPage>
             <Skeleton
-                data={loaded}
-                error={source.status === 'error' ? <SourceUnavailable label="this source" state={source} /> : undefined}
+                data={source}
+                error={
+                    source ? undefined : (
+                        <SourceUnavailable
+                            label="this source"
+                            state={{ status: 'error', notFound: true, retry: reload, refresh: reload }}
+                        />
+                    )
+                }
                 label="Loading this source"
                 sample={SAMPLE_SOURCE}
             >
                 {(data) => (
                     <>
-                        <FeedSourceHeader
-                            onChanged={source.refresh}
-                            onRemoved={() => navigate(PATHS.sources)}
-                            source={data}
-                        />
+                        <FeedSourceHeader onChanged={reload} onRemoved={() => navigate(PATHS.sources)} source={data} />
                         <SourceEntries
                             empty="No posts have arrived from this source yet."
                             from={sourceHref(rkey)}
-                            state={entries}
+                            state={
+                                entries
+                                    ? { status: 'loaded', data: entries, retry: reload, refresh: reload }
+                                    : { status: 'loading', retry: reload, refresh: reload }
+                            }
                             title="Posts"
                         />
                     </>

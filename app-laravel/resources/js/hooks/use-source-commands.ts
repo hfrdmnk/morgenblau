@@ -6,7 +6,6 @@ import type {
     NewsletterSource,
     NewsletterSourceDetail,
     SourceEntry,
-    useSources,
 } from '@/hooks/use-sources';
 import { editSource, subscriptionChanges, unsubscribe, youtubeFeeds } from '@/lib/add-source';
 import { ACTIONS, copied, openInTab, type Command, type CommandStep } from '@/lib/commands';
@@ -27,17 +26,16 @@ import {
 } from '@/lib/source-edit';
 
 type Navigate = ReturnType<typeof useAppLocation>[1];
-type Entries = ReturnType<typeof useSources<SourceEntry[]>>;
 
-const TAG_SUGGESTIONS = '/api/subscriptions/tags';
+const TAG_SUGGESTIONS = '/sources/tags';
 
 function nameProblem(value: string): string | null {
     return titleTooLong(value) ? `Names can be up to ${MAX_TITLE_LENGTH} characters.` : null;
 }
 
-export function useFeedSourceCommands(source: FeedSourceDetail | null, entries: Entries) {
+export function useFeedSourceCommands(source: FeedSourceDetail | null, entries: SourceEntry[] | undefined) {
     const [, navigate] = useAppLocation();
-    const latest = entries.status === 'loaded' ? entries.data[0]?.entrySlug : undefined;
+    const latest = entries?.[0]?.entrySlug;
     useCommands(
         source ? [...feedEdits(source), ...feedLinks(source, latest, navigate), feedRemoval(source, navigate)] : [],
     );

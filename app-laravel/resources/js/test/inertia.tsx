@@ -24,6 +24,13 @@ let initialized = false;
 
 export const visits: { method: string; url: string; data: unknown }[] = [];
 
+type Visit = (typeof visits)[number];
+let answer: (page: Page, visit: Visit) => Page = (page) => page;
+
+export function answerVisits(next: (page: Page, visit: Visit) => Page) {
+    answer = next;
+}
+
 function pageAt(url: string): Page {
     return {
         component: TEST_COMPONENT,
@@ -44,10 +51,11 @@ function pathOf(url: string): string {
 http.setClient({
     async request(config: HttpRequestConfig) {
         const url = pathOf(config.url);
-        visits.push({ method: config.method, url, data: config.data });
+        const visit = { method: config.method, url, data: config.data };
+        visits.push(visit);
         return {
             status: 200,
-            data: JSON.stringify(pageAt(url)),
+            data: JSON.stringify(answer(pageAt(url), visit)),
             headers: { 'x-inertia': 'true', 'content-type': 'application/json' },
         };
     },
@@ -69,6 +77,7 @@ export async function renderPage(
         return ui();
     };
     visits.length = 0;
+    answer = (page) => page;
     const page = pageAt(pathOf(window.location.href));
     const container = document.createElement('div');
     document.body.append(container);

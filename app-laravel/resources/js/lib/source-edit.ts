@@ -1,5 +1,6 @@
 import type { FeedSource, NewsletterSource } from '@/hooks/use-sources';
 
+import { unsubscribe } from './add-source';
 import { api, ApiError } from './api';
 
 export type EditableSource =
@@ -78,10 +79,8 @@ export function newsletterEditable(
     };
 }
 
-function sourcePath(source: EditableSource): string {
-    return source.kind === 'feed'
-        ? `/api/subscriptions/${encodeURIComponent(source.rkey)}`
-        : `/api/newsletters/${encodeURIComponent(source.id)}`;
+function sourcePath(source: Extract<EditableSource, { kind: 'newsletter' }>): string {
+    return `/api/newsletters/${encodeURIComponent(source.id)}`;
 }
 
 export function editNewsletter(
@@ -92,7 +91,7 @@ export function editNewsletter(
 }
 
 export function removeSource(source: EditableSource) {
-    if (source.kind === 'feed') return api(sourcePath(source), { method: 'DELETE' });
+    if (source.kind === 'feed') return unsubscribe(source.rkey);
     return api(`${sourcePath(source)}/stop`, { method: 'POST' });
 }
 

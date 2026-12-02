@@ -9,7 +9,7 @@ const { act } = await import('react');
 const { CommandMenu } = await import('./command-menu');
 const { useCommands } = await import('@/hooks/use-commands');
 const { ACTIONS, CommandProblem } = await import('@/lib/commands');
-const { reader, renderPage, settle } = await import('../test/inertia');
+const { reader, renderPage, settle, visits } = await import('../test/inertia');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const realFetch = globalThis.fetch;
@@ -96,7 +96,7 @@ function SourcePage() {
                 kind: 'tags',
                 title: 'Tags',
                 tags: ['design'],
-                suggestionsPath: '/api/subscriptions/tags',
+                suggestionsPath: '/sources/tags',
                 save: (tags) => {
                     tagWrites.push(tags);
                     if (!tags.includes('weekend')) return Promise.resolve();
@@ -190,7 +190,7 @@ test('a save is found by its title without its accents, and opens in the reader 
 
 test('Rename a source… picks the source first, and Escape steps back to the picker before the menu', async () => {
     await render({
-        '/api/subscriptions': [
+        '/sources/feeds': [
             {
                 rkey: '3feed',
                 title: 'Example Weekly',
@@ -224,8 +224,9 @@ test('Rename a source… picks the source first, and Escape steps back to the pi
     await press('Enter');
     await type('Example Morning');
     await press('Enter');
-    expect(writes).toEqual([
-        { path: '/api/subscriptions/3other', method: 'PATCH', body: { title: 'Example Morning' } },
+    expect(writes).toEqual([]);
+    expect(visits.filter(({ method }) => method !== 'get')).toEqual([
+        { method: 'patch', url: '/sources/3other', data: { title: 'Example Morning' } },
     ]);
 });
 

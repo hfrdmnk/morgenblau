@@ -7,7 +7,7 @@ GlobalRegistrator.register({ url: 'http://app.example.com/' });
 animateWithoutWebAnimations();
 const { act } = await import('react');
 const { AddSourceDialog, EditSourceSheet } = await import('./add-source-dialog');
-const { renderPage } = await import('../test/inertia');
+const { renderPage, visits, answerVisits } = await import('../test/inertia');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const realFetch = globalThis.fetch;
@@ -20,11 +20,22 @@ afterEach(() => {
 
 afterAll(() => GlobalRegistrator.unregister());
 
-function respond(handler: (url: string, body: string) => Response) {
+function respond(handler: (path: string, body: string) => Response) {
     globalThis.fetch = Object.assign(
-        async (url: Parameters<typeof fetch>[0], init?: RequestInit) => handler(String(url), String(init?.body ?? '')),
+        async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+            const { pathname, searchParams } = new URL(String(url), window.location.href);
+            return handler(pathname, String(init?.body ?? JSON.stringify(Object.fromEntries(searchParams))));
+        },
         { preconnect: realFetch.preconnect },
     );
+}
+
+function subscribed(rkey: string) {
+    answerVisits((page) => ({ ...page, flash: { subscribed: { rkey } } }));
+}
+
+function mutations() {
+    return visits.filter(({ method }) => method !== 'get').map(({ method, url, data }) => ({ method, url, data }));
 }
 
 async function settle() {
@@ -120,7 +131,7 @@ async function back() {
 test('the publication follows its site’s second RSS feed through removal and re-adding in the sheet', async () => {
     const atom = 'https://news.example.com/atom.xml';
     respond((url) => {
-        if (url.endsWith('/resolve'))
+        if (url.endsWith('/sources/candidates'))
             return Response.json({
                 candidates: [
                     { feedUrl: 'https://news.example.com/rss.xml', title: 'Example RSS' },
@@ -134,15 +145,14 @@ test('the publication follows its site’s second RSS feed through removal and r
                 ],
                 existingSubscriptions: [{ feedUrl: atom, rkey: 'atom-rkey', title: 'Example Atom' }],
             });
-        if (url.endsWith('/profile')) return Response.json({ profile: null });
-        if (url.endsWith('/preview')) return Response.json({ items: [] });
-        if (url.endsWith('/tags')) return Response.json({ tags: [] });
-        if (url.endsWith('/atom-rkey')) return new Response(null, { status: 204 });
-        if (url.endsWith('/api/subscriptions')) return Response.json({ rkey: 'atom-again' });
+        if (url.endsWith('/sources/profile')) return Response.json({ profile: null });
+        if (url.endsWith('/sources/previews')) return Response.json({ items: [] });
+        if (url.endsWith('/sources/tags')) return Response.json({ tags: [] });
         throw new Error(`unexpected ${url}`);
     });
     const followedNote = 'You follow this site through its RSS feed';
     await findFeeds('news.example.com');
+    subscribed('atom-again');
 
     await press('Example Standard');
     await waitFor(followedNote);
@@ -167,26 +177,22 @@ test('a YouTube channel added without Shorts follows its long-form feed and read
     const all = 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv';
     const longForm = 'https://www.youtube.com/feeds/videos.xml?playlist_id=UULFabcdefghijklmnopqrstuv';
     const previewed: string[] = [];
-    let added = '';
     respond((url, body) => {
-        if (url.endsWith('/resolve'))
+        if (url.endsWith('/sources/candidates'))
             return Response.json({
                 candidates: [{ feedUrl: all, title: 'Example Channel' }],
                 existingSubscriptions: [],
             });
-        if (url.endsWith('/profile')) return Response.json({ profile: null });
-        if (url.endsWith('/preview')) {
+        if (url.endsWith('/sources/profile')) return Response.json({ profile: null });
+        if (url.endsWith('/sources/previews')) {
             previewed.push(JSON.parse(body).feedUrl);
             return Response.json({ items: [] });
         }
-        if (url.endsWith('/tags')) return Response.json({ tags: [] });
-        if (url.endsWith('/api/subscriptions')) {
-            added = JSON.parse(body).feedUrl;
-            return Response.json({ rkey: 'long-rkey' });
-        }
+        if (url.endsWith('/sources/tags')) return Response.json({ tags: [] });
         throw new Error(`unexpected ${url}`);
     });
     await findFeeds('https://www.youtube.com/@example');
+    subscribed('long-rkey');
     await press('Example Channel');
     await waitFor('Exclude Shorts');
     const label = [...screen().querySelectorAll('label')].find((node) => node.textContent?.includes('Exclude Shorts'))!;
@@ -198,39 +204,37 @@ test('a YouTube channel added without Shorts follows its long-form feed and read
     expect(previewed).toEqual([all, longForm]);
 
     await press('Add to sources');
-    expect(added).toBe(longForm);
+    expect(mutations()).toEqual([
+        { method: 'post', url: '/sources', data: { feedUrl: longForm, title: 'Example Channel' } },
+    ]);
     await waitFor('In your sources');
 });
 
 test('during a YouTube outage the sheet says why there is no preview and still adds the channel', async () => {
     const feed = 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv';
-    let added = '';
-    respond((url, body) => {
-        if (url.endsWith('/resolve'))
+    respond((url) => {
+        if (url.endsWith('/sources/candidates'))
             return Response.json({
                 candidates: [{ feedUrl: feed, title: 'Example Channel' }],
                 existingSubscriptions: [],
             });
-        if (url.endsWith('/profile')) return Response.json({ profile: null });
-        if (url.endsWith('/preview'))
+        if (url.endsWith('/sources/profile')) return Response.json({ profile: null });
+        if (url.endsWith('/sources/previews'))
             return Response.json(
                 { code: 'youtube_down', message: 'YouTube’s feeds are down right now' },
                 { status: 502 },
             );
-        if (url.endsWith('/tags')) return Response.json({ tags: [] });
-        if (url.endsWith('/api/subscriptions')) {
-            added = JSON.parse(body).feedUrl;
-            return Response.json({ rkey: 'channel-rkey' });
-        }
+        if (url.endsWith('/sources/tags')) return Response.json({ tags: [] });
         throw new Error(`unexpected ${url}`);
     });
     await findFeeds('https://www.youtube.com/@example');
+    subscribed('channel-rkey');
     await press('Example Channel');
     await waitFor('YouTube’s feeds are down right now');
     expect(screen().textContent).not.toContain('Recent posts couldn’t be loaded.');
 
     await press('Add to sources');
-    expect(added).toBe(feed);
+    expect(mutations().map(({ data }) => (data as { feedUrl: string }).feedUrl)).toEqual([feed]);
     await waitFor('In your sources');
 });
 
@@ -238,18 +242,13 @@ test('editing a channel followed without Shorts renames it and brings Shorts bac
     const all = 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv';
     const longForm = 'https://www.youtube.com/feeds/videos.xml?playlist_id=UULFabcdefghijklmnopqrstuv';
     const previewed: string[] = [];
-    let patched: unknown;
     let changed = 0;
     respond((url, body) => {
-        if (url.endsWith('/preview')) {
+        if (url.endsWith('/sources/previews')) {
             previewed.push(JSON.parse(body).feedUrl);
             return Response.json({ items: [] });
         }
-        if (url.endsWith('/tags')) return Response.json({ tags: [] });
-        if (url.endsWith('/api/subscriptions/long-rkey')) {
-            patched = JSON.parse(body);
-            return Response.json({ rkey: 'long-rkey' });
-        }
+        if (url.endsWith('/sources/tags')) return Response.json({ tags: [] });
         throw new Error(`unexpected ${url}`);
     });
     const source = {
@@ -297,24 +296,21 @@ test('editing a channel followed without Shorts renames it and brings Shorts bac
     });
     await press('Save changes');
     expect(previewed).toEqual([longForm, all, longForm, all]);
-    expect(patched).toEqual({ title: 'Example Videos', feedUrl: all });
+    expect(mutations()).toEqual([
+        { method: 'patch', url: '/sources/long-rkey', data: { title: 'Example Videos', feedUrl: all } },
+    ]);
     expect(changed).toBe(1);
 });
 
 test('an untitled feed with a long address can be added and edited without renaming it', async () => {
     const long = `https://news.example.com/feed.xml?${'utm_source=example&'.repeat(8)}x=1`;
     const tooLong = 'N'.repeat(129);
-    const bodies: unknown[] = [];
-    respond((url, body) => {
-        if (url.endsWith('/resolve'))
+    respond((url) => {
+        if (url.endsWith('/sources/candidates'))
             return Response.json({ candidates: [{ feedUrl: long }], existingSubscriptions: [] });
-        if (url.endsWith('/profile')) return Response.json({ profile: null });
-        if (url.endsWith('/preview')) return Response.json({ items: [] });
-        if (url.endsWith('/tags')) return Response.json({ tags: [] });
-        if (url.endsWith('/api/subscriptions/long-rkey') || url.endsWith('/api/subscriptions')) {
-            bodies.push(JSON.parse(body));
-            return Response.json({ rkey: 'long-rkey' });
-        }
+        if (url.endsWith('/sources/profile')) return Response.json({ profile: null });
+        if (url.endsWith('/sources/previews')) return Response.json({ items: [] });
+        if (url.endsWith('/sources/tags')) return Response.json({ tags: [] });
         throw new Error(`unexpected ${url}`);
     });
     const button = (text: string) =>
@@ -327,6 +323,7 @@ test('an untitled feed with a long address can be added and edited without renam
         });
 
     await findFeeds('news.example.com');
+    subscribed('long-rkey');
     await press(long);
     await waitFor('Add to sources');
     expect(name().value).toBe(long);
@@ -341,7 +338,7 @@ test('an untitled feed with a long address can be added and edited without renam
     );
     await type(long);
     await press('Add to sources');
-    expect(bodies[0]).toEqual({ feedUrl: long });
+    expect(mutations()).toEqual([{ method: 'post', url: '/sources', data: { feedUrl: long } }]);
     act(() => unmount());
 
     const source = {
@@ -367,5 +364,5 @@ test('an untitled feed with a long address can be added and edited without renam
     await settle();
     expect(button('Save changes').disabled).toBe(false);
     await press('Save changes');
-    expect(bodies[1]).toEqual({ primary: true });
+    expect(mutations()).toEqual([{ method: 'patch', url: '/sources/long-rkey', data: { primary: true } }]);
 });
