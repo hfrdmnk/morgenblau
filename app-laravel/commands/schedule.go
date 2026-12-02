@@ -6,13 +6,18 @@ import (
 
 	"go.laravel.com/schedule"
 
+	"app/actions"
 	"app/oauth/store"
+	"app/syncengine"
 )
 
 const WakeCron = "7 */2 * * *"
 
 func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Call("oauth-auth-request-gc", DeleteExpiredAuthRequests).Cron(WakeCron).OnOneRunner()
+	s.Call("refresh-due-feeds", syncengine.RefreshDueFeeds).Cron(WakeCron).OnOneRunner()
+	s.Call("sweep-unfollowed-feeds", syncengine.SweepUnfollowedFeeds).Cron(WakeCron).OnOneRunner()
+	s.Call("prune-sync-runs", actions.PruneSyncRuns).Cron(WakeCron).OnOneRunner()
 }
 
 func DeleteExpiredAuthRequests(ctx context.Context) error {
