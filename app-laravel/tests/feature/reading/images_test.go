@@ -160,6 +160,7 @@ func bodyImages(client *laraveltest.Client, user models.User, origin string) {
 		e.URL = origin + "/posts/a"
 		e.ContentHTML = new(`<p>Intro</p><img src="../img/chart.png?a=1&amp;b=2" alt="Chart"><img src="/img/page"><img src="/img/oversized.png">`)
 		e.ExtractedBody = new(`<img src="/img/extracted.png">`)
+		e.Metadata = new(db.NewJSON(map[string]any{"images": []string{"/img/media.png"}}))
 	})
 }
 
@@ -169,10 +170,10 @@ func bodyImage(src string) string {
 
 func TestABodyImageTheStoredArticleShowsIsStreamed(t *testing.T) {
 	client, reader, user := signedIn(t)
-	origin, _, last := images(t, client, map[string][]byte{"/img/chart.png": []byte("png bytes"), "/img/extracted.png": []byte("png bytes")})
+	origin, _, last := images(t, client, map[string][]byte{"/img/chart.png": []byte("png bytes"), "/img/extracted.png": []byte("png bytes"), "/img/media.png": []byte("png bytes")})
 	bodyImages(client, user, origin)
 
-	for _, src := range []string{"../img/chart.png?a=1&b=2", "/img/extracted.png"} {
+	for _, src := range []string{"../img/chart.png?a=1&b=2", "/img/extracted.png", "/img/media.png"} {
 		res := reader.Get(bodyImage(src)).AssertOK().
 			AssertHeader("Content-Type", "image/png").
 			AssertHeader("X-Content-Type-Options", "nosniff").

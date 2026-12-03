@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,7 +40,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 	src := actions.ResolveImageURL(query.Src, post.URL)
-	if src == "" || !shows(post.ContentHTML, query.Src) && !shows(post.ExtractedBody, query.Src) {
+	if src == "" || !shows(post.ContentHTML, query.Src) && !shows(post.ExtractedBody, query.Src) && !slices.Contains(post.MediaImages, query.Src) {
 		return web.Abort(http.StatusNotFound)
 	}
 

@@ -52,6 +52,7 @@ type FollowedPost struct {
 	ContentHTML   *string
 	ExtractedBody *string
 	ImageURL      string
+	MediaImages   []string
 }
 
 type postRow struct {
@@ -163,6 +164,7 @@ func FindFollowedPost(ctx context.Context, userID int64, slug string) (*Followed
 	return &FollowedPost{
 		ID: row.ID, URL: row.URL, PublishedAt: row.PublishedAt,
 		ContentHTML: row.ContentHTML, ExtractedBody: row.ExtractedBody, ImageURL: row.imageURL(),
+		MediaImages: row.mediaImages(),
 	}, nil
 }
 
@@ -277,6 +279,20 @@ func (row postRow) imageURL() string {
 	}
 	image, _ := row.Metadata.V["image"].(string)
 	return ResolveImageURL(image, row.URL)
+}
+
+func (row postRow) mediaImages() []string {
+	if row.Metadata == nil {
+		return nil
+	}
+	list, _ := row.Metadata.V["images"].([]any)
+	images := make([]string, 0, len(list))
+	for _, image := range list {
+		if src, ok := image.(string); ok {
+			images = append(images, src)
+		}
+	}
+	return images
 }
 
 func ResolveImageURL(raw, entryURL string) string {

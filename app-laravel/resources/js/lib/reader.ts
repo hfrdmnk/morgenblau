@@ -50,7 +50,7 @@ export function readerContentURL(value: string, base: string): string {
 }
 
 export function readerBody(
-    entry: Pick<ReaderEntry, 'body' | 'url' | 'contentType' | 'newsletter'> & { entrySlug?: string },
+    entry: Pick<ReaderEntry, 'body' | 'url' | 'contentType' | 'newsletter' | 'metadata'> & { entrySlug?: string },
 ): string {
     const body = entry.body || '';
     const base = httpURL(entry.url);
@@ -58,6 +58,16 @@ export function readerBody(
 
     const template = document.createElement('template');
     template.innerHTML = body;
+    if (entry.entrySlug && entry.contentType !== 'video' && !template.content.querySelector('img')) {
+        template.content.prepend(
+            ...(readerMetadata(entry.metadata).images ?? []).map((src) => {
+                const image = document.createElement('img');
+                image.setAttribute('src', src);
+                image.setAttribute('alt', '');
+                return image;
+            }),
+        );
+    }
     for (const attribute of ['href', 'src', 'cite']) {
         for (const element of template.content.querySelectorAll(`[${attribute}]`)) {
             const value = element.getAttribute(attribute)!;
@@ -113,13 +123,17 @@ export function entryExcerpt(body: string | null): string {
 export function readerMetadata(raw?: string | null): {
     author?: string;
     video?: { url: string; type: string };
+    images?: string[];
 } {
     try {
         const data = JSON.parse(raw || '{}');
         const url = httpURL(typeof data?.enclosure?.url === 'string' ? data.enclosure.url : null);
         const type = typeof data?.enclosure?.type === 'string' ? data.enclosure.type.toLowerCase() : '';
+        const images: unknown[] = Array.isArray(data?.images) ? data.images : [];
+        const imageURLs = images.filter((image): image is string => typeof image === 'string');
         return {
             ...(typeof data?.author === 'string' && { author: data.author }),
+            ...(imageURLs.length > 0 && { images: imageURLs }),
             ...(url &&
                 type.startsWith('video/') && {
                     video: { url, type },
