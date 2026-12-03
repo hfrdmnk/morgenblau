@@ -30,6 +30,15 @@ func TestGuestsAreSentToTheLoginPageAndAPICallsGetTheSessionEndedEnvelope(t *tes
 	client.Get("/api/probe").AssertSee(unauthenticatedBody)
 }
 
+func TestGuestsGetTheSessionEndedEnvelopeFromJSONLookups(t *testing.T) {
+	client := tests.New(t)
+
+	for _, path := range []string{"/entries", "/saves", "/sources/feeds", "/sources/newsletters"} {
+		client.WithoutRedirects().Get(path).AssertUnauthorized().AssertSee(unauthenticatedBody)
+	}
+	client.WithoutRedirects().Post("/entry/example/open", nil).AssertUnauthorized().AssertSee(unauthenticatedBody)
+}
+
 func TestASignedInReaderReachesTheAppWithTheirPDSSession(t *testing.T) {
 	client := tests.New(t, withProbeRoutes())
 	reader, user, _ := tests.SignIn(t, client)
