@@ -186,5 +186,5 @@ func refuseGuest(r *web.Request) *web.Response {
 }
 
 func isAPI(r *web.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/api/")
+	return strings.HasPrefix(r.URL.Path, "/api/") || r.Route().JSON
 }

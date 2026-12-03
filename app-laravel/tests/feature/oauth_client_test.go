@@ -85,6 +85,18 @@ func TestTheJWKSPublishesOnlyThePublicKey(t *testing.T) {
 	assertEncoderOutput(t, res.Body)
 }
 
+func TestTheOAuthClientDocumentsAllowAnyOrigin(t *testing.T) {
+	client := tests.New(t, oauthClientEnv(t, true))
+
+	for _, path := range []string{"/oauth-client-metadata.json", "/oauth-jwks.json"} {
+		client.Get(path).AssertOK().
+			AssertHeader("Access-Control-Allow-Origin", "*").
+			AssertHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH").
+			AssertHeader("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token").
+			AssertHeader("Access-Control-Allow-Credentials", "false")
+	}
+}
+
 func assertEncoderOutput(t *testing.T, body string) {
 	t.Helper()
 	var compact bytes.Buffer

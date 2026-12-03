@@ -205,6 +205,6 @@ func TestGuestsCannotOpenTheLibrary(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"APP_URL": "https://app.example.com"}))
 
 	client.WithoutRedirects().Get("/library").AssertRedirect("/login")
-	client.WithoutRedirects().GetJSON("/saves").AssertRedirect("/login")
-	client.WithoutRedirects().GetJSON("/saves/tags").AssertRedirect("/login")
+	client.WithoutRedirects().GetJSON("/saves").AssertUnauthorized()
+	client.WithoutRedirects().GetJSON("/saves/tags").AssertUnauthorized()
 }
