@@ -55,8 +55,8 @@ This directory is the port of `app/` (Go + sqlc + React SPA) to Laravel for Go. 
 
 - Behaviour is ported, not redesigned: read the `app/` code and tests for a feature before writing it here, and keep its observable behaviour, copy and edge cases. The `verify-morgenblau` feature files in `.agents/skills/verify-morgenblau/features/` describe what users see.
 - What may change: the JSON API becomes Inertia pages and form posts, sqlc becomes models and the query builder, the in-process job tracker becomes queued jobs, the SQLite schema becomes the Postgres schema in `database/migrations/`. Everything else is kept.
-- Byte-compatible surfaces (an external client reads them): `/user/{did}/following.{json,opml}`, `/oauth-client-metadata.json`, `/oauth-jwks.json`, `/feed/{id}` and `/web/{id}`, OPML export, `POST /webhooks/postshiba`. Plain non-Inertia routes, not JSON APIs: the image, favicon, avatar and newsletter-asset proxies.
-- Dropped on purpose: the built-in SMTP receiver and its ACME certificates (newsletters arrive only through the PostShiba webhook), Litestream, Fly, `SESSION_COOKIE_KEY`, `SESSION_STORE_KEYS` (Laravel's session and `APP_KEY` replace them).
+- Byte-compatible surfaces (an external client reads them): `/user/{did}/following.{json,opml}`, `/oauth-client-metadata.json`, `/oauth-jwks.json`, `/feed/{id}` and `/web/{id}`, OPML export, `POST /webhooks/postshiba`. Their bodies match `app/` byte for byte; the framework's `X-Content-Type-Options`, `X-Frame-Options` and `X-Request-Id` headers on them stay. Plain non-Inertia routes, not JSON APIs: the image, favicon, avatar and newsletter-asset proxies.
+- Dropped on purpose: the built-in SMTP receiver and its ACME certificates (newsletters arrive only through the PostShiba webhook; outbound feedback mail goes through the `smtp` mailer in `mails/smtp.go`, since Laravel for Go ships no SMTP mailer), Litestream, Fly, `SESSION_COOKIE_KEY`, `SESSION_STORE_KEYS` (Laravel's session and `APP_KEY` replace them).
 
 ## Layout
 

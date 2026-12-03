@@ -17,6 +17,7 @@ import (
 	"app/database/seeders"
 	"app/jobs"
 	"app/listeners"
+	"app/mails"
 	"app/models"
 	"app/origin"
 	"app/readers"
@@ -55,13 +56,24 @@ func Options() laravel.Options {
 		Seeders:    seeders.All,
 
 		Commands:  commands.All,
-		Register:  commands.RegisterLocal,
+		Register:  register,
 		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
 		Jobs:      jobs.All,
 
 		Services: laravel.BuildServices(services.New),
 	}
+}
+
+func register(app *laravel.Registrar) error {
+	env := app.Env()
+	app.Mailer("smtp", mails.SMTP{
+		Host:     env.String("MAIL_HOST", ""),
+		Port:     env.Int("MAIL_PORT", 587),
+		Username: env.String("MAIL_USERNAME", ""),
+		Password: env.String("MAIL_PASSWORD", ""),
+	})
+	return commands.RegisterLocal(app)
 }
 
 func share(r *web.Request) (inertia.Props, error) {
