@@ -26,6 +26,26 @@ test('a stored entry loads its images through the proxy with the raw src, and st
     );
 });
 
+test('feed media images lead a stored entry only when its body shows no image of its own', () => {
+    const entry = {
+        entrySlug: 'abc123',
+        url: 'https://photos.example.com/albums/autumn/',
+        contentType: 'blogpost',
+        metadata: '{"images":["https://photos.example.com/p/a_m.jpg","https://photos.example.com/p/b_m.jpg"]}',
+    };
+    const template = document.createElement('template');
+    template.innerHTML = readerBody({ ...entry, body: '<p>118 photos</p>' });
+    expect([...template.content.children].map((element) => element.localName)).toEqual(['img', 'img', 'p']);
+    expect(template.content.querySelector('img')?.getAttribute('src')).toBe(
+        '/api/entries/abc123/images?src=https%3A%2F%2Fphotos.example.com%2Fp%2Fa_m.jpg',
+    );
+    expect(readerBody({ ...entry, body: null })).toContain('a_m.jpg');
+
+    template.innerHTML = readerBody({ ...entry, body: '<p>Hi</p><img src="https://photos.example.com/p/a_l.jpg">' });
+    expect(template.content.querySelectorAll('img')).toHaveLength(1);
+    expect(readerBody({ ...entry, contentType: 'video', body: '<p>Hi</p>' })).toBe('<p>Hi</p>');
+});
+
 test('newsletter body keeps private app asset URLs and blocked images unchanged', () => {
     const body = '<img src="/api/newsletter-assets/example-id"><img alt="Blocked image">';
     expect(

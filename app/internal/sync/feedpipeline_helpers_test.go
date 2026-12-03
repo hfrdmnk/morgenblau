@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed"
+	ext "github.com/mmcdole/gofeed/extensions"
 
 	"morgenblau/internal/database/db"
 )
@@ -116,6 +117,27 @@ func TestBuildMetadata(t *testing.T) {
 		{name: "enclosure", item: &gofeed.Item{
 			Enclosures: []*gofeed.Enclosure{{URL: "https://example.com/audio.mp3", Type: "audio/mpeg"}},
 		}, want: map[string]any{"enclosure": map[string]any{"url": "https://example.com/audio.mp3", "type": "audio/mpeg"}}},
+		{name: "media images", item: &gofeed.Item{
+			Extensions: ext.Extensions{"media": {"content": {
+				{Attrs: map[string]string{"url": "https://example.com/a.jpg", "medium": "image"}},
+				{Attrs: map[string]string{"url": "https://example.com/clip.mp4", "type": "video/mp4", "medium": "video"}},
+				{Attrs: map[string]string{"url": "https://example.com/b.webp", "type": "image/webp"}},
+			}}},
+			Enclosures: []*gofeed.Enclosure{{URL: "https://example.com/a_small.jpg", Type: "image/jpeg"}},
+		}, want: map[string]any{
+			"enclosure": map[string]any{"url": "https://example.com/a_small.jpg", "type": "image/jpeg"},
+			"images":    []string{"https://example.com/a.jpg", "https://example.com/b.webp"},
+		}},
+		{name: "image enclosures without media images", item: &gofeed.Item{
+			Enclosures: []*gofeed.Enclosure{
+				{URL: "https://example.com/c.png", Type: "image/png"},
+				{URL: "https://example.com/c.png", Type: "image/png"},
+				{URL: "https://example.com/episode.mp3", Type: "audio/mpeg"},
+			},
+		}, want: map[string]any{
+			"enclosure": map[string]any{"url": "https://example.com/c.png", "type": "image/png"},
+			"images":    []string{"https://example.com/c.png"},
+		}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,19 @@ func entryImageURL(metadata *string, entryURL string) string {
 		return ""
 	}
 	return resolveImageURL(meta.Image, entryURL)
+}
+
+func mediaImages(metadata *string) []string {
+	if metadata == nil {
+		return nil
+	}
+	var meta struct {
+		Images []string `json:"images"`
+	}
+	if json.Unmarshal([]byte(*metadata), &meta) != nil {
+		return nil
+	}
+	return meta.Images
 }
 
 func resolveImageURL(raw, entryURL string) string {
@@ -154,7 +168,7 @@ func EntryBodyImageHandler(reader EntryReader, client *http.Client) http.Handler
 		}
 		raw := r.URL.Query().Get("src")
 		src := resolveImageURL(raw, entry.Url)
-		if src == "" || !bodyShowsImage(entry.ContentHtml, raw) && !bodyShowsImage(entry.ExtractedBody, raw) {
+		if src == "" || !bodyShowsImage(entry.ContentHtml, raw) && !bodyShowsImage(entry.ExtractedBody, raw) && !slices.Contains(mediaImages(entry.Metadata), raw) {
 			writeError(w, http.StatusNotFound, codeNotFound, "not found")
 			return
 		}

@@ -434,8 +434,8 @@ function ExtractPrompt({ pending, onExtract }: { pending: boolean; onExtract: ()
 
 function ReaderBody({ entry }: { entry: ReaderEntry }) {
     const [font] = useReaderFont();
-    if (entry.body?.trim())
-        return <ArticleBody data-font={font} dangerouslySetInnerHTML={{ __html: readerBody(entry) }} />;
+    const body = readerBody(entry);
+    if (body.trim()) return <ArticleBody data-font={font} dangerouslySetInnerHTML={{ __html: body }} />;
     if (entry.contentType === 'video') return null;
     return (
         <Text tone="muted">

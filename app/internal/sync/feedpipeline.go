@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -377,7 +378,36 @@ func buildMetadata(item *gofeed.Item) map[string]any {
 			"type": enc.Type,
 		}
 	}
+	if images := mediaImages(item); len(images) > 0 {
+		out["images"] = images
+	}
 	return out
+}
+
+const maxMediaImages = 20
+
+func mediaImages(item *gofeed.Item) []string {
+	var images []string
+	add := func(src string) {
+		src = strings.TrimSpace(src)
+		if src != "" && len(images) < maxMediaImages && !slices.Contains(images, src) {
+			images = append(images, src)
+		}
+	}
+	for _, c := range item.Extensions["media"]["content"] {
+		if c.Attrs["medium"] == "image" || strings.HasPrefix(strings.ToLower(c.Attrs["type"]), "image/") {
+			add(c.Attrs["url"])
+		}
+	}
+	if len(images) > 0 {
+		return images
+	}
+	for _, enc := range item.Enclosures {
+		if strings.HasPrefix(strings.ToLower(enc.Type), "image/") {
+			add(enc.URL)
+		}
+	}
+	return images
 }
 
 func inBackoff(f db.Feed, now time.Time) bool {

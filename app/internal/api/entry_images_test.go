@@ -17,7 +17,7 @@ func bodyImageUpstream(t *testing.T) (*httptest.Server, *atomic.Int64, *atomic.V
 		hits.Add(1)
 		lastPath.Store(r.URL.RequestURI())
 		switch r.URL.Path {
-		case "/img/chart.png", "/img/extracted.png":
+		case "/img/chart.png", "/img/extracted.png", "/img/media.png":
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write([]byte("png bytes"))
 		case "/img/page":
@@ -45,14 +45,16 @@ func bodyImageReader(postURL string) *fakeEntryReader {
 	entry.Url = postURL
 	content := `<p>Intro</p><img src="../img/chart.png?a=1&amp;b=2" alt="Chart"><img src="/img/page"><img src="/img/huge.png">`
 	extracted := `<img src="/img/extracted.png">`
+	metadata := `{"images":["/img/media.png"]}`
 	entry.ContentHtml = &content
 	entry.ExtractedBody = &extracted
+	entry.Metadata = &metadata
 	return &fakeEntryReader{entry: entry, subOK: true}
 }
 
 func TestEntryBodyImage_StreamsAnImageTheStoredArticleShows(t *testing.T) {
 	upstream, _, lastPath := bodyImageUpstream(t)
-	for _, src := range []string{"../img/chart.png?a=1&b=2", "/img/extracted.png"} {
+	for _, src := range []string{"../img/chart.png?a=1&b=2", "/img/extracted.png", "/img/media.png"} {
 		t.Run(src, func(t *testing.T) {
 			rr := httptest.NewRecorder()
 			EntryBodyImageHandler(bodyImageReader(upstream.URL+"/posts/a"), upstream.Client()).ServeHTTP(rr, bodyImageRequest(src))
