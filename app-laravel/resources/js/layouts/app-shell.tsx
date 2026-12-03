@@ -26,7 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link href="#main" variant="skip">
                 Skip to content
             </Link>
-            {isAdminPath(location) ? (
+            {profile?.isAdmin && isAdminPath(location) ? (
                 <Banner tone="admin">Admin only</Banner>
             ) : online ? null : (
                 <Banner tone="quiet">You’re offline. Morgenblau shows what it loaded last.</Banner>
