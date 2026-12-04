@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"app/models"
 	"app/postkey"
@@ -225,11 +226,11 @@ func joinReasons(a, b string) string {
 }
 
 func recentPolls(ctx context.Context, sourceID string) ([]models.WebSourcePoll, error) {
-	return db.Table("web_source_polls").WhereEq("web_source_id", sourceID).OrderByDesc("id").Limit(historyPolls).Get[models.WebSourcePoll](ctx)
+	return model.Query[models.WebSourcePoll]().WhereEq("web_source_id", sourceID).OrderByDesc("id").Limit(historyPolls).Get(ctx)
 }
 
 func storedItems(ctx context.Context, sourceID string) ([]models.WebSourceItem, error) {
-	return db.Table("web_source_items").WhereEq("web_source_id", sourceID).Get[models.WebSourceItem](ctx)
+	return model.Query[models.WebSourceItem]().WhereEq("web_source_id", sourceID).Get(ctx)
 }
 
 func (s *Service) pollState(ctx context.Context, src models.WebSource, at time.Time) (PollState, error) {
@@ -284,9 +285,9 @@ func (s *Service) pollState(ctx context.Context, src models.WebSource, at time.T
 }
 
 func weeklyAlarmOpen(ctx context.Context, src models.WebSource) (bool, error) {
-	last, err := db.Table("web_source_repairs").
+	last, err := model.Query[models.WebSourceRepair]().
 		WhereEq("web_source_id", src.ID).WhereEq("cause", string(RepairCauseWeeklyCheck)).
-		OrderByDesc("id").First[models.WebSourceRepair](ctx)
+		OrderByDesc("id").First(ctx)
 	if db.IsNotFound(err) {
 		return false, nil
 	}

@@ -16,6 +16,7 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/rate"
 
 	"app/backoff"
@@ -588,15 +589,19 @@ func (s *Service) source(row models.WebSource) Source {
 }
 
 func findSource(ctx context.Context, id string) (models.WebSource, error) {
-	return db.Table("web_sources").WhereEq("id", id).First[models.WebSource](ctx)
+	return model.Find[models.WebSource](ctx, id)
 }
 
 func sourceByKey(ctx context.Context, key string) (models.WebSource, error) {
-	return db.SelectOne[models.WebSource](ctx, `SELECT ws.* FROM web_sources ws
-		LEFT JOIN web_source_aliases a ON a.web_source_id = ws.id AND a.listing_key = ?
-		WHERE ws.listing_key = ? OR a.listing_key IS NOT NULL
-		ORDER BY a.listing_key IS NOT NULL
-		LIMIT 1`, key, key)
+	return db.Table("web_sources as ws").
+		LeftJoinOn("web_source_aliases as a", func(j *db.Query) *db.Query {
+			return j.WhereColumn("a.web_source_id", "=", "ws.id").WhereEq("a.listing_key", key)
+		}).
+		Select("ws.*").
+		WhereEq("ws.listing_key", key).
+		OrWhere("a.listing_key", "<>", nil).
+		OrderByRaw("a.listing_key is not null").
+		First[models.WebSource](ctx)
 }
 
 func offerByListingKey(ctx context.Context, key string, at time.Time) (models.WebSource, error) {
@@ -640,20 +645,20 @@ func isWebLink(raw string) bool {
 }
 
 func insertItems(ctx context.Context, sourceID string, items []Item, at time.Time, history bool) error {
+	rows := make([]db.Values, len(items))
 	for i, it := range items {
 		var published *time.Time
 		if !it.Date.IsZero() {
 			d := it.Date.UTC().Truncate(time.Second)
 			published = &d
 		}
-		if _, err := db.Table("web_source_items").InsertOrIgnore(ctx, db.Values{
+		rows[i] = db.Values{
 			"web_source_id": sourceID, "url": it.URL, "title": it.Title, "published_at": published, "excerpt": excerpt(it.Excerpt),
 			"first_seen_at": at, "history": history, "position": i,
-		}); err != nil {
-			return err
 		}
 	}
-	return nil
+	_, err := db.Table("web_source_items").InsertOrIgnore(ctx, rows...)
+	return err
 }
 
 func recordPoll(ctx context.Context, sourceID string, at time.Time, items []Item, fp Fingerprint) error {
@@ -675,14 +680,14 @@ func recordPoll(ctx context.Context, sourceID string, at time.Time, items []Item
 
 func feedRows(ctx context.Context, sourceID string, limit int) ([]models.WebSourceItem, error) {
 	const shown = "COALESCE(published_at, CASE WHEN NOT history THEN first_seen_at END)"
-	return db.Table("web_source_items").
+	return model.Query[models.WebSourceItem]().
 		WhereEq("web_source_id", sourceID).
 		OrderByRaw(shown + " IS NULL").
 		OrderByRaw(shown + " DESC").
 		OrderByDesc("first_seen_at").
 		OrderBy("position").
 		Limit(limit).
-		Get[models.WebSourceItem](ctx)
+		Get(ctx)
 }
 
 func feedItem(r models.WebSourceItem) Item {
