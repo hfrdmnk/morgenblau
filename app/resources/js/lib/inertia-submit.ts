@@ -12,7 +12,7 @@ export function mutate(method: MutationMethod, url: string, data: RequestPayload
     else router[method](url, data, options);
 }
 
-function failureMessage(data: unknown, status: number): string {
+export function failureMessage(data: unknown, status: number): string {
     if (data && typeof data === 'object' && 'message' in data && typeof data.message === 'string') return data.message;
     return `Request failed (${status})`;
 }

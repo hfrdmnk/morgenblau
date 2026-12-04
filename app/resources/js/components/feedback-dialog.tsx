@@ -1,4 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
+import { useForm } from '@inertiajs/react';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 import { toast } from 'sonner';
@@ -18,8 +19,8 @@ import { Kbd } from '@/components/ui/kbd';
 import { Frame } from '@/design/frame';
 import { MotionFrame } from '@/design/motion';
 import { Text } from '@/design/text';
-import { describeMutationError } from '@/lib/api';
-import { FEEDBACK_IMAGE_TYPES, MAX_FEEDBACK_IMAGE_BYTES, MAX_FEEDBACK_IMAGES, sendFeedback } from '@/lib/feedback';
+import { FEEDBACK_IMAGE_TYPES, feedbackPayload, MAX_FEEDBACK_IMAGE_BYTES, MAX_FEEDBACK_IMAGES } from '@/lib/feedback';
+import { failureMessage } from '@/lib/inertia-submit';
 
 const THUMB = { duration: 0.16, ease: [0.16, 1, 0.3, 1] as const };
 const SEND_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl Enter';
@@ -28,14 +29,14 @@ type Attachment = { id: string; file: File; url: string };
 
 export function FeedbackDialog() {
     const [open, setOpen] = useState(false);
-    const [message, setMessage] = useState('');
-    const [attachments, setAttachments] = useState<Attachment[]>([]);
+    const form = useForm<{ message: string; attachments: Attachment[] }>({ message: '', attachments: [] });
     const [notice, setNotice] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    const [sending, setSending] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fieldId = useId();
     const { dragging, intakeHandlers } = useImageIntake(add);
+    const { message, attachments } = form.data;
+    const sending = form.processing;
+    const error = Object.values(form.errors)[0] ?? null;
     const canSend = message.trim() !== '' && !sending;
 
     const urls = useRef(new Set<string>());
@@ -53,40 +54,47 @@ export function FeedbackDialog() {
             urls.current.add(url);
             return { id: crypto.randomUUID(), file, url };
         });
-        setAttachments([...attachments, ...added]);
+        form.setData((data) => ({ ...data, attachments: [...attachments, ...added] }));
         setNotice(refused);
     }
 
     function remove(gone: Attachment) {
         URL.revokeObjectURL(gone.url);
         urls.current.delete(gone.url);
-        setAttachments(attachments.filter((a) => a.id !== gone.id));
+        form.setData((data) => ({ ...data, attachments: attachments.filter((a) => a.id !== gone.id) }));
         setNotice(null);
     }
 
-    async function send() {
+    function send() {
         if (!canSend) return;
-        setSending(true);
-        setError(null);
-        try {
-            await sendFeedback(
-                message.trim(),
-                attachments.map((a) => a.file),
-            );
-            urls.current.forEach((url) => URL.revokeObjectURL(url));
-            urls.current.clear();
-            setAttachments([]);
-            setMessage('');
-            setNotice(null);
-            setOpen(false);
-            toast.success('Feedback sent. Thank you.');
-        } catch (failure) {
-            setError(
-                describeMutationError(failure, 'Couldn’t send your feedback. Check your connection and try again.'),
-            );
-        } finally {
-            setSending(false);
-        }
+        form.clearErrors();
+        form.transform((data) =>
+            feedbackPayload(
+                data.message.trim(),
+                data.attachments.map((a) => a.file),
+            ),
+        );
+        form.post('/feedback', {
+            only: ['auth'],
+            preserveScroll: true,
+            onSuccess: () => {
+                urls.current.forEach((url) => URL.revokeObjectURL(url));
+                urls.current.clear();
+                form.reset();
+                setNotice(null);
+                setOpen(false);
+                toast.success('Feedback sent. Thank you.');
+            },
+            onHttpException: (response) => {
+                form.setError('message', failureMessage(response.data, response.status));
+                return false;
+            },
+            onNetworkError: () => {
+                form.setError('message', 'Couldn’t send your feedback. Check your connection and try again.');
+                return false;
+            },
+            onCancel: () => form.setError('message', 'Request cancelled'),
+        });
     }
 
     return (
@@ -109,7 +117,7 @@ export function FeedbackDialog() {
                     dragging={dragging}
                     onSubmit={(event) => {
                         event.preventDefault();
-                        void send();
+                        send();
                     }}
                 >
                     <AttachmentList attachments={attachments} disabled={sending} onRemove={remove} />
@@ -121,13 +129,14 @@ export function FeedbackDialog() {
                         disabled={sending}
                         id={fieldId}
                         onChange={(event) => {
-                            setMessage(event.target.value);
-                            setError(null);
+                            const next = event.target.value;
+                            form.setData((data) => ({ ...data, message: next }));
+                            form.clearErrors();
                         }}
                         onKeyDown={(event) => {
                             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                                 event.preventDefault();
-                                void send();
+                                send();
                             }
                         }}
                         placeholder="What’s working and what isn’t…"
