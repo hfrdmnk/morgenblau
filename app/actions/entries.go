@@ -76,15 +76,6 @@ type postRow struct {
 	IconURL           *string `db:"icon_url"`
 }
 
-const postSelect = `
-SELECT e.id, e.feed_id, e.slug, e.url, e.title, e.content_html, e.content_type, e.published_at, e.metadata, e.extracted_body,
-    s.rkey, s.is_primary, s.title AS subscription_title,
-    f.feed_url, f.title AS catalog_title, f.site_url, f.icon_url
-FROM feed_entries e
-JOIN feeds f ON f.id = e.feed_id
-JOIN subscriptions s ON s.feed_id = e.feed_id
-`
-
 func DigestDay(requested, zone string, now time.Time) (string, time.Time, time.Time) {
 	loc := Location(zone)
 	today := now.In(loc).Format(dateLayout)
@@ -112,9 +103,12 @@ func Location(zone string) *time.Location {
 }
 
 func DigestEntries(ctx context.Context, userID int64, start, end time.Time) ([]Entry, error) {
-	rows, err := db.Select[postRow](ctx, postSelect+`
-WHERE s.user_id = ? AND e.published_at >= ? AND e.published_at < ?
-ORDER BY e.published_at DESC, e.id DESC`, userID, start.UTC(), end.UTC())
+	rows, err := followedPosts(userID).
+		WhereGe("e.published_at", start.UTC()).
+		WhereLt("e.published_at", end.UTC()).
+		OrderByDesc("e.published_at").
+		OrderByDesc("e.id").
+		Get[postRow](ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +205,7 @@ func StoreExtractedBody(ctx context.Context, postID int64, body string) error {
 }
 
 func followedRow(ctx context.Context, userID int64, slug string) (*postRow, error) {
-	row, err := db.SelectOne[postRow](ctx, postSelect+`WHERE s.user_id = ? AND e.slug = ?`, userID, slug)
+	row, err := followedPosts(userID).WhereEq("e.slug", slug).First[postRow](ctx)
 	if db.IsNotFound(err) {
 		return nil, nil
 	}
@@ -219,6 +213,18 @@ func followedRow(ctx context.Context, userID int64, slug string) (*postRow, erro
 		return nil, err
 	}
 	return &row, nil
+}
+
+func followedPosts(userID int64) *db.Query {
+	return db.Table("feed_entries as e").
+		Join("feeds as f", "f.id", "=", "e.feed_id").
+		Join("subscriptions as s", "s.feed_id", "=", "e.feed_id").
+		WhereEq("s.user_id", userID).
+		Select(
+			"e.id", "e.feed_id", "e.slug", "e.url", "e.title", "e.content_html", "e.content_type", "e.published_at", "e.metadata", "e.extracted_body",
+			"s.rkey", "s.is_primary", "s.title as subscription_title",
+			"f.feed_url", "f.title as catalog_title", "f.site_url", "f.icon_url",
+		)
 }
 
 func savedState(ctx context.Context, userID int64, itemURL string) (*SavedState, error) {

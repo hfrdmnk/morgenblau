@@ -262,21 +262,29 @@ type urlSaveRow struct {
 }
 
 func URLSaves(ctx context.Context, userID int64) ([]LibrarySave, error) {
-	rows, err := db.Select[urlSaveRow](ctx, `
-SELECT
-    s.rkey, s.at_uri, s.item_url, s.feed_url, s.tags, s.created_at,
-    e.title AS entry_title, e.slug AS entry_slug, e.url AS entry_url, f.feed_url AS entry_feed_url,
-    e.content_html AS entry_content_html, e.extracted_body AS entry_body, e.content_type AS entry_content_type,
-    f.title AS catalog_title, f.site_url AS feed_site_url, f.icon_url AS feed_icon_url,
-    sub.title AS subscription_title, sub.rkey AS subscription_rkey
-FROM saves s
-LEFT JOIN feed_entries e ON e.id = (
-    SELECT id FROM feed_entries WHERE url = s.item_url ORDER BY published_at DESC NULLS LAST, id DESC LIMIT 1
-)
-LEFT JOIN feeds f ON f.id = e.feed_id
-LEFT JOIN subscriptions sub ON sub.user_id = s.user_id AND sub.feed_id = e.feed_id
-WHERE s.user_id = ?
-ORDER BY s.created_at DESC, s.rkey DESC`, userID)
+	newest := db.Table("feed_entries as c").
+		Select("c.id").
+		WhereColumn("c.url", "=", "s.item_url").
+		OrderByRaw("c.published_at desc nulls last").
+		OrderByDesc("c.id").
+		Limit(1)
+	rows, err := db.Table("saves as s").
+		LeftJoinOn("feed_entries as e", func(q *db.Query) *db.Query { return q.WhereEq("e.id", newest) }).
+		LeftJoin("feeds as f", "f.id", "=", "e.feed_id").
+		LeftJoinOn("subscriptions as sub", func(q *db.Query) *db.Query {
+			return q.WhereColumn("sub.user_id", "=", "s.user_id").WhereColumn("sub.feed_id", "=", "e.feed_id")
+		}).
+		WhereEq("s.user_id", userID).
+		Select(
+			"s.rkey", "s.at_uri", "s.item_url", "s.feed_url", "s.tags", "s.created_at",
+			"e.title as entry_title", "e.slug as entry_slug", "e.url as entry_url", "f.feed_url as entry_feed_url",
+			"e.content_html as entry_content_html", "e.extracted_body as entry_body", "e.content_type as entry_content_type",
+			"f.title as catalog_title", "f.site_url as feed_site_url", "f.icon_url as feed_icon_url",
+			"sub.title as subscription_title", "sub.rkey as subscription_rkey",
+		).
+		OrderByDesc("s.created_at").
+		OrderByDesc("s.rkey").
+		Get[urlSaveRow](ctx)
 	if err != nil {
 		return nil, err
 	}

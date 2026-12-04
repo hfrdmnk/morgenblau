@@ -46,14 +46,29 @@ func CatchupCandidates(ctx context.Context, userID int64, window CatchupWindow) 
 		RecentCount         int64
 		Opened              bool
 	}
-	rows, err := db.Select[candidateRow](ctx, `
-SELECT p.*,
-    (SELECT max(b.published_at) FROM feed_entries b WHERE b.feed_id = p.feed_id AND b.published_at < p.published_at) AS previous_published_at,
-    (SELECT count(*) FROM feed_entries c WHERE c.feed_id = p.feed_id AND c.published_at >= ? AND c.published_at < ?) AS recent_count,
-    EXISTS (SELECT 1 FROM entry_opens o WHERE o.user_id = ? AND o.feed_entry_id = p.id AND o.opened_at < ?) AS opened
-FROM (`+postSelect+`WHERE s.user_id = ? AND e.published_at >= ? AND e.published_at < ?) p
-ORDER BY p.published_at DESC, p.id DESC`,
-		window.FrequencySince.UTC(), window.Until.UTC(), userID, window.Until.UTC(), userID, window.Since.UTC(), window.Until.UTC())
+	posts := followedPosts(userID).WhereGe("e.published_at", window.Since.UTC()).WhereLt("e.published_at", window.Until.UTC())
+	previous := db.Table("feed_entries as b").
+		SelectRaw("max(b.published_at)").
+		WhereColumn("b.feed_id", "=", "p.feed_id").
+		WhereColumn("b.published_at", "<", "p.published_at")
+	recent := db.Table("feed_entries as c").
+		SelectRaw("count(*)").
+		WhereColumn("c.feed_id", "=", "p.feed_id").
+		WhereGe("c.published_at", window.FrequencySince.UTC()).
+		WhereLt("c.published_at", window.Until.UTC())
+	opened := db.Table("entry_opens as o").
+		SelectRaw("count(*) > 0").
+		WhereEq("o.user_id", userID).
+		WhereColumn("o.feed_entry_id", "=", "p.id").
+		WhereLt("o.opened_at", window.Until.UTC())
+	rows, err := db.TableSub(posts, "p").
+		Select("p.*").
+		SelectSub(previous, "previous_published_at").
+		SelectSub(recent, "recent_count").
+		SelectSub(opened, "opened").
+		OrderByDesc("p.published_at").
+		OrderByDesc("p.id").
+		Get[candidateRow](ctx)
 	if err != nil {
 		return nil, err
 	}
