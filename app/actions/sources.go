@@ -10,9 +10,11 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"app/feedfinder"
 	"app/lexicon"
+	"app/models"
 )
 
 const (
@@ -172,13 +174,15 @@ func SourceEntries(ctx context.Context, userID int64, rkey string) ([]SourceEntr
 		ContentType string
 		PublishedAt *time.Time
 	}
-	rows, err := db.Select[entryRow](ctx, `
-SELECT e.id, e.slug, e.title, e.url, e.content_type, e.published_at
-FROM subscriptions s
-JOIN feed_entries e ON e.feed_id = s.feed_id
-WHERE s.user_id = ? AND s.rkey = ?
-ORDER BY e.published_at DESC NULLS LAST, e.id DESC
-LIMIT ?`, userID, rkey, sourceEntriesLimit)
+	rows, err := db.Table("subscriptions as s").
+		Join("feed_entries as e", "e.feed_id", "=", "s.feed_id").
+		Select("e.id", "e.slug", "e.title", "e.url", "e.content_type", "e.published_at").
+		WhereEq("s.user_id", userID).
+		WhereEq("s.rkey", rkey).
+		OrderByRaw("e.published_at desc nulls last").
+		OrderByDesc("e.id").
+		Limit(sourceEntriesLimit).
+		Get[entryRow](ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +201,7 @@ LIMIT ?`, userID, rkey, sourceEntriesLimit)
 }
 
 func SourceTags(ctx context.Context, userID int64) ([]string, error) {
-	lists, err := db.Select[db.JSON[[]string]](ctx, `SELECT tags FROM subscriptions WHERE user_id = ? ORDER BY rkey`, userID)
+	lists, err := model.Query[models.Subscription]().WhereEq("user_id", userID).OrderBy("rkey").Pluck[db.JSON[[]string]](ctx, "tags")
 	if err != nil {
 		return nil, err
 	}
@@ -410,8 +414,11 @@ func formatTime(t *time.Time) string {
 const fetchRunWindow = time.Minute
 
 func PendingFetches(ctx context.Context, userID int64) (int64, error) {
-	return db.SelectOne[int64](ctx, `
-SELECT count(*) FROM sync_runs
-WHERE user_id = ? AND kind = 'fetch_feed' AND status IN ('pending', 'running') AND started_at > ?`,
-		userID, date.Now(ctx).UTC().Add(-fetchRunWindow))
+	count, err := model.Query[models.SyncRun]().
+		WhereEq("user_id", userID).
+		WhereEq("kind", models.SyncRunFetchFeed).
+		WhereIn("status", activeRunStatuses).
+		WhereGt("started_at", date.Now(ctx).UTC().Add(-fetchRunWindow)).
+		Count(ctx)
+	return int64(count), err
 }

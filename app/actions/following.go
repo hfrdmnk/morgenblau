@@ -48,11 +48,12 @@ func PublishedSources(ctx context.Context, did string) ([]PublicSource, bool, er
 	if err != nil {
 		return nil, false, err
 	}
-	rows, err := db.Select[publicSourceRow](ctx, `
-SELECT s.kind, f.feed_url, s.title, s.is_primary, s.tags, f.site_url, f.title AS catalog_title
-FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-WHERE s.user_id = ?
-ORDER BY s.id`, reader.ID)
+	rows, err := db.Table("subscriptions as s").
+		Join("feeds as f", "f.id", "=", "s.feed_id").
+		Select("s.kind", "f.feed_url", "s.title", "s.is_primary", "s.tags", "f.site_url", "f.title as catalog_title").
+		WhereEq("s.user_id", reader.ID).
+		OrderBy("s.id").
+		Get[publicSourceRow](ctx)
 	if err != nil {
 		return nil, false, err
 	}
@@ -82,7 +83,7 @@ func PublicOutlines(sources []PublicSource) []opml.Tagged {
 }
 
 func SetPublicFollowing(ctx context.Context, reader *models.User, enabled bool) error {
-	_, err := db.Table("users").WhereEq("id", reader.ID).Update(ctx, db.Values{"public_following": enabled, "updated_at": date.Now(ctx)})
+	_, err := model.Query[models.User]().WhereEq("id", reader.ID).Update(ctx, db.Values{"public_following": enabled, "updated_at": date.Now(ctx)})
 	return err
 }
 
