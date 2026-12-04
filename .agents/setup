@@ -76,8 +76,12 @@ install_bun() {
 	ln -sfn bun "$bin_dir/bunx"
 }
 
-install_dependencies() {
+warm_go_cache() {
 	go mod download
+	go build -o /dev/null .
+}
+
+install_dependencies() {
 	bun install --frozen-lockfile
 	bun install --cwd "$repo_root/.agents/skills/verify-morgenblau/tools" --frozen-lockfile
 	bun run build
@@ -95,11 +99,15 @@ prepare_local_state() {
 	git config core.hooksPath .githooks
 }
 
-run_step 'installing system tools' install_system_tools
 run_step 'installing Go' install_go
+# The cold Go compile is CPU-bound and takes most of setup, so it overlaps the network-bound installs.
+run_step 'warming Go build cache' warm_go_cache &
+go_cache_pid=$!
+run_step 'installing system tools' install_system_tools
 run_step 'installing Bun' install_bun
 run_step 'installing project dependencies' install_dependencies
 run_step 'preparing Postgres' prepare_postgres
+wait "$go_cache_pid"
 run_step 'preparing local state' prepare_local_state
 
 printf '[setup] ready\n'
