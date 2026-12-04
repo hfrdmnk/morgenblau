@@ -21,7 +21,6 @@ var builderWrites = map[string]bool{
 
 var ownWritesOutsideRequests = map[string]bool{
 	"syncengine":   true,
-	"cutover":      true,
 	"database":     true,
 	"tests":        true,
 	"node_modules": true,

@@ -20,7 +20,6 @@ var unscopedNewsletterQueries = map[string]string{
 	"SweepReceipts":        "the scheduled sweep looks across owners for stuck receipts, reads only their IDs and owners, and hands each to a job that works within that owner",
 	"globalStorageBytes":   "the global storage quota sums sizes across owners and reads no content",
 	"ActiveSourcesByOwner": "admin usage counts active sources per owner and reads no content",
-	"archiveRows":          "the one-time cutover reads app/'s SQLite archive across owners; every row it returns is written back only through insertOwned under the user ID of the DID that owned it",
 }
 
 var ownerScopes = []string{"owned", "sameOwner", "joinSameOwner", "leftJoinSameOwner", "insertOwned"}

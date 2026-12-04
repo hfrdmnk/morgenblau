@@ -8,7 +8,6 @@ import (
 var All = []laravel.Command{
 	&WebfeedEval{},
 	&SendNewsletter{},
-	&CutoverImport{},
 }
 
 func RegisterLocal(app *laravel.Registrar) error {

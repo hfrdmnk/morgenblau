@@ -16,7 +16,6 @@ const (
 	transcriptTable = "video_transcripts"
 	transcriptModel = "VideoTranscript"
 	readerPackage   = "handlers/transcripts"
-	cutoverDrop     = "cutover/archive.go"
 )
 
 var queryFreeDB = []string{"IsNotFound"}
@@ -57,7 +56,7 @@ func TestVideoTranscriptsReachOnlyTheReaderEndpoint(t *testing.T) {
 		ast.Inspect(file, func(node ast.Node) bool {
 			switch n := node.(type) {
 			case *ast.BasicLit:
-				if n.Kind == token.STRING && table.MatchString(n.Value) && dir != "database/migrations" && path != cutoverDrop {
+				if n.Kind == token.STRING && table.MatchString(n.Value) && dir != "database/migrations" {
 					t.Errorf("%s names %s; only %s reads or writes transcripts, through models.%s, so caption text never reaches the PDS, a digest, a feed or an export (law 4)", path, transcriptTable, readerPackage, transcriptModel)
 				}
 			case *ast.SelectorExpr:

@@ -12,7 +12,7 @@ Feed subscriptions and URL saves commit to the reader's PDS before the `subscrip
 
 - One commit per budget: the `TestGate*`, `TestBulkBudget*`, `TestEachBudgetIsIndependent` and `TestReadsNeverSpendTheBudget` tests in [`pds/pds_test.go`](pds/pds_test.go).
 - Every PDS route is budgeted and driven: `TestEveryPDSRouteCarriesTheBudgetAndIsDrivenByTheRouteChecks` in [`tests/feature/sources/law1_test.go`](tests/feature/sources/law1_test.go) fails when a route whose handler reaches the PDS lacks `pds.OneCommitPerRequest` or `readers.HoldSession`, or is missing from the `pdsRoutes` table. `TestPDSRoutesCommitAtMostOnceThenMirror` drives every row through the real routes against a counting PDS; bulk rows (import) check the per-source budget and that each failure is reported.
-- PDS first: `TestReadingIndexWritesRunOnlyAsCommitThenMirrorMirrors` in [`pds/law_test.go`](pds/law_test.go) parses the app and fails on any SQL or query-builder write to `subscriptions` or `saves` outside a `pds.CommitThenMirror` mirror closure, following unexported helpers to their call sites. `syncengine/` and `database/` are exempt, and so is `cutover/`, whose one-time `cutover:import` restores app/'s mirror of records the PDS already holds rather than writing new ones. `TestPDSRoutesLeaveTheIndexUntouchedWhenTheCommitFails` proves it per route.
+- PDS first: `TestReadingIndexWritesRunOnlyAsCommitThenMirrorMirrors` in [`pds/law_test.go`](pds/law_test.go) parses the app and fails on any SQL or query-builder write to `subscriptions` or `saves` outside a `pds.CommitThenMirror` mirror closure, following unexported helpers to their call sites. `syncengine/` and `database/` are exempt. `TestPDSRoutesLeaveTheIndexUntouchedWhenTheCommitFails` proves it per route.
 - Several records, one transaction: `TestAnExistenceAndSidecarPairIsOneAtomicWrite` and `TestDeletingAStandardSubscriptionRemovesDuplicatesAndTheSidecarInOneCommit` in [`actions/sidecar_test.go`](actions/sidecar_test.go), and `TestRemovingAPublicationDeletesDuplicatesAndTheSidecarInOneCommit` in `tests/feature/sources/destroy_test.go`.
 - Mirror failures stay committed: `TestCommitThenMirror` in `pds/pds_test.go` and `TestPDSRoutesReportACommittedWriteWhenTheMirrorFails`, which expects a clean redirect and one repair dispatch.
 - Reconciliation on entry: `TestAnAuthenticatedFullPageLoadReconcilesTheReadersRecords` and `TestSigningInStartsAReaderSync` in [`tests/feature/sync/reconcile_test.go`](tests/feature/sync/reconcile_test.go).
@@ -52,7 +52,7 @@ Caption text fetched from YouTube is shown only in the in-app reader. It never e
 
 **Enforced by:**
 
-- One reader, own queries: `TestVideoTranscriptsReachOnlyTheReaderEndpoint` (which lets `cutover/archive.go` name the table only to drop app/'s copy and count its rows, never to read them) and `TestVideoTranscriptsStayInTheirOwnQueries` in [`handlers/transcripts/law_test.go`](handlers/transcripts/law_test.go).
+- One reader, own queries: `TestVideoTranscriptsReachOnlyTheReaderEndpoint` and `TestVideoTranscriptsStayInTheirOwnQueries` in [`handlers/transcripts/law_test.go`](handlers/transcripts/law_test.go).
 - One holder: `TestOnlyTheTranscriptHandlerAndServicesImportYouTube` in [`youtube/boundary_test.go`](youtube/boundary_test.go).
 - Only followers fetch: `TestNothingIsFetchedForAReaderWhoDoesNotFollowTheFeed` in [`tests/feature/reading/transcripts_test.go`](tests/feature/reading/transcripts_test.go).
 
