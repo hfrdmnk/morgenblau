@@ -4,9 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/model"
 
 	"app/database/factories"
 	"app/models"
@@ -168,10 +166,7 @@ func TestTheDigestReportsASyncThatIsStillCollecting(t *testing.T) {
 		t.Fatalf("hasActiveJob = %v before any sync", digest["hasActiveJob"])
 	}
 	trigger := "manual"
-	run := models.SyncRun{UserID: &user.ID, Kind: models.SyncRunSyncUser, Trigger: &trigger, Status: models.SyncRunRunning, StartedAt: date.Now(client.Context())}
-	if err := model.Create(client.Context(), &run); err != nil {
-		t.Fatal(err)
-	}
+	client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Trigger, r.Status = &user.ID, &trigger, models.SyncRunRunning })
 
 	if digest := digestOf(t, reader, "/"); digest["hasActiveJob"] != true {
 		t.Errorf("hasActiveJob = %v, want true while a sync runs", digest["hasActiveJob"])

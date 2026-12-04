@@ -148,19 +148,12 @@ func newsletterSave(t *testing.T, e env, title, body string, savedAt time.Time, 
 		t.Fatal(err)
 	}
 	sourceID, messageID := str.ULID(), str.ULID()
-	now := e.client.Now()
-	if err := db.Table("newsletter_sources").Insert(ctx, db.Values{
-		"id": sourceID, "user_id": e.user.ID, "source_key": "list:" + sourceID, "identity_kind": "list_id",
-		"title": "Example Weekly", "created_at": now, "updated_at": now,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("newsletter_messages").Insert(ctx, db.Values{
-		"id": messageID, "user_id": e.user.ID, "source_id": sourceID, "slug": "issue-" + messageID, "dedupe_key": messageID,
-		"title": title, "body_text": body, "received_at": savedAt, "created_at": now, "updated_at": now,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	source := e.client.Create(factories.NewsletterSource, func(s *models.NewsletterSource) {
+		s.ID, s.UserID, s.SourceKey, s.Title = sourceID, e.user.ID, "list:"+sourceID, "Example Weekly"
+	})
+	e.client.Create(factories.NewsletterMessage.State(factories.InSource(source)), func(m *models.NewsletterMessage) {
+		m.ID, m.Slug, m.DedupeKey, m.Title, m.BodyText, m.ReceivedAt = messageID, "issue-"+messageID, messageID, &title, &body, savedAt
+	})
 	saveID, err := newsletters.SaveMessage(ctx, e.user.ID, messageID)
 	if err != nil {
 		t.Fatal(err)

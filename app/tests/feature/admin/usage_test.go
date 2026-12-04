@@ -10,7 +10,6 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 
 	"app/access"
 	"app/database/factories"
@@ -87,15 +86,13 @@ func activeAt(t *testing.T, env adminEnv, user models.User, at time.Time) {
 
 func receiveNewsletters(t *testing.T, env adminEnv, user models.User, statuses ...string) {
 	t.Helper()
-	ctx := env.client.Context()
-	if err := model.Create(ctx, &models.NewsletterAddress{UserID: user.ID, LocalPart: "reader" + syntax.DID(user.DID).Identifier()}); err != nil {
-		t.Fatal(err)
-	}
+	env.client.Create(factories.NewsletterAddress, func(a *models.NewsletterAddress) {
+		a.UserID, a.LocalPart = user.ID, "reader"+syntax.DID(user.DID).Identifier()
+	})
 	for i, status := range statuses {
-		source := models.NewsletterSource{UserID: user.ID, SourceKey: "from:" + string(rune('a'+i)) + "@example.com", IdentityKind: "from", Title: "Example Weekly", Status: status}
-		if err := model.Create(ctx, &source); err != nil {
-			t.Fatal(err)
-		}
+		env.client.Create(factories.NewsletterSource, func(s *models.NewsletterSource) {
+			s.UserID, s.SourceKey, s.IdentityKind, s.Title, s.Status = user.ID, "from:"+string(rune('a'+i))+"@example.com", models.NewsletterIdentityFrom, "Example Weekly", status
+		})
 	}
 }
 
