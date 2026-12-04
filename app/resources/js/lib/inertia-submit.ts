@@ -1,20 +1,25 @@
-import type { Method, Page, RequestPayload } from '@inertiajs/core';
+import type { Page, RequestPayload, VisitHelperOptions } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 
 import { ApiError } from '@/lib/api';
 
+type MutationMethod = 'post' | 'put' | 'patch' | 'delete';
+
 type SubmitOptions = { data?: RequestPayload; only?: string[] };
+
+export function mutate(method: MutationMethod, url: string, data: RequestPayload, options: VisitHelperOptions) {
+    if (method === 'delete') router.delete(url, { ...options, data });
+    else router[method](url, data, options);
+}
 
 function failureMessage(data: unknown, status: number): string {
     if (data && typeof data === 'object' && 'message' in data && typeof data.message === 'string') return data.message;
     return `Request failed (${status})`;
 }
 
-export function submit(method: Method, url: string, { data = {}, only }: SubmitOptions = {}): Promise<Page> {
+export function submit(method: MutationMethod, url: string, { data = {}, only }: SubmitOptions = {}): Promise<Page> {
     return new Promise((resolve, reject) => {
-        router.visit(url, {
-            method,
-            data,
+        mutate(method, url, data, {
             only,
             preserveScroll: true,
             preserveState: true,

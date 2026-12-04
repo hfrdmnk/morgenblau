@@ -2,6 +2,7 @@ import type { Errors, Page, RequestPayload } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 
 import { api, ApiError } from './api';
+import { mutate } from './inertia-submit';
 import { sourceHref, PATHS } from './paths';
 
 export const subscriptionChanges = new EventTarget();
@@ -238,9 +239,7 @@ function failure(errors: Errors) {
 
 function visit(method: 'post' | 'patch' | 'delete', url: string, data: RequestPayload = {}) {
     return new Promise<Page>((resolve, reject) => {
-        router.visit(url, {
-            method,
-            data,
+        mutate(method, url, data, {
             only: SOURCE_PROPS,
             preserveScroll: true,
             preserveState: true,
