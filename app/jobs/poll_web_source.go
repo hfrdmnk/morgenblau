@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"go.laravel.com/queue"
@@ -22,5 +23,8 @@ func (PollWebSource) JobOptions() queue.Options {
 }
 
 func (j PollWebSource) Handle(ctx context.Context) error {
-	return services.From(ctx).WebSources.Poll(ctx, j.SourceID, j.CheckSection)
+	if err := services.From(ctx).WebSources.Poll(ctx, j.SourceID, j.CheckSection); err != nil {
+		return fmt.Errorf("poll web source %s: %w", j.SourceID, err)
+	}
+	return nil
 }

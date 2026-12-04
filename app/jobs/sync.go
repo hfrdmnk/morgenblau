@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"go.laravel.com/queue"
@@ -18,7 +19,10 @@ func (SyncReader) JobOptions() queue.Options {
 }
 
 func (j SyncReader) Handle(ctx context.Context) error {
-	return syncengine.Engine{}.SyncReader(ctx, j.RunID)
+	if err := (syncengine.Engine{}).SyncReader(ctx, j.RunID); err != nil {
+		return fmt.Errorf("sync run %s: %w", j.RunID, err)
+	}
+	return nil
 }
 
 func (j SyncReader) Failed(ctx context.Context, err error) error {
@@ -34,7 +38,10 @@ func (FetchFeed) JobOptions() queue.Options {
 }
 
 func (j FetchFeed) Handle(ctx context.Context) error {
-	return syncengine.FetchForRun(ctx, j.RunID)
+	if err := syncengine.FetchForRun(ctx, j.RunID); err != nil {
+		return fmt.Errorf("fetch run %s: %w", j.RunID, err)
+	}
+	return nil
 }
 
 func (j FetchFeed) Failed(ctx context.Context, err error) error {
