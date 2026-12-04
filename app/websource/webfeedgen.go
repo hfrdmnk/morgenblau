@@ -65,7 +65,7 @@ func (g *WebfeedGenerator) Setup(ctx context.Context, listingURL, anchorURL stri
 	if anchorURL != "" && g.opts.Model != nil {
 		gen.Confirm = g.confirmAnchored(listingURL, res)
 	}
-	slog.Info("web source setup", "listing", listingURL, "anchored", anchorURL != "", "health", health,
+	slog.InfoContext(ctx, "web source setup", "listing", listingURL, "anchored", anchorURL != "", "health", health,
 		"reasons", res.Reasons, "items", len(res.Items), "stages", gen.Cost.Stages, "usd", gen.Cost.USD)
 	return gen, nil
 }
@@ -73,7 +73,7 @@ func (g *WebfeedGenerator) Setup(ctx context.Context, listingURL, anchorURL stri
 func (g *WebfeedGenerator) confirmAnchored(listingURL string, res *webfeed.Result) func(context.Context) (Confirmation, error) {
 	return func(ctx context.Context) (Confirmation, error) {
 		rec, err := webfeed.ConfirmAnchored(ctx, g.opts.Model, res)
-		slog.Info("web source anchor check", "listing", listingURL, "broken", rec.Broken, "reason", rec.Reason, "usd", rec.USD, "err", err)
+		slog.InfoContext(ctx, "web source anchor check", "listing", listingURL, "broken", rec.Broken, "reason", rec.Reason, "usd", rec.USD, "err", err)
 		return Confirmation{Agreed: err == nil && !rec.Broken, Reason: rec.Reason, USD: rec.USD}, err
 	}
 }
@@ -97,7 +97,7 @@ func (g *WebfeedGenerator) Poll(ctx context.Context, raw json.RawMessage, prev P
 	}
 	switch polled.Verdict {
 	case webfeed.PollBroken:
-		slog.Info("web source poll broken", "listing", recipe.ListingURL, "reason", polled.Reason, "blocked", polled.Blocked)
+		slog.InfoContext(ctx, "web source poll broken", "listing", recipe.ListingURL, "reason", polled.Reason, "blocked", polled.Blocked)
 		out.Verdict, out.Reason, out.Blocked = VerdictBroken, brokenReason(polled.Reason, polled.Blocked), polled.Blocked
 		return out, nil
 	case webfeed.PollSuspect:
@@ -114,7 +114,7 @@ func (g *WebfeedGenerator) Poll(ctx context.Context, raw json.RawMessage, prev P
 		out.Checked = true
 		rec, err := webfeed.WeeklyCheck(ctx, g.opts.Model, recipe.ListingURL, polled.Page(), historyItems(history), polled.Items)
 		out.CheckUSD = rec.USD
-		slog.Info("web source weekly check", "listing", recipe.ListingURL, "broken", rec.Broken, "reason", rec.Reason, "usd", rec.USD, "err", err)
+		slog.InfoContext(ctx, "web source weekly check", "listing", recipe.ListingURL, "broken", rec.Broken, "reason", rec.Reason, "usd", rec.USD, "err", err)
 		if err == nil && rec.Broken {
 			return g.repair(ctx, out, polled, recipe, history, prev, RepairCauseWeeklyCheck, "weekly_check")
 		}
@@ -147,7 +147,7 @@ func (g *WebfeedGenerator) repair(ctx context.Context, out PollOutcome, polled *
 		report.Step = string(res.Tried[n-1])
 	}
 	out.Repair = report
-	slog.Info("web source repair", "listing", recipe.ListingURL, "cause", cause, "reason", reason, "tried", res.Tried,
+	slog.InfoContext(ctx, "web source repair", "listing", recipe.ListingURL, "cause", cause, "reason", reason, "tried", res.Tried,
 		"accepted", res.Accepted, "step", res.Step, "rule", res.Rule, "false_alarm", res.FalseAlarm, "model", res.UsedModel, "usd", res.ModelUSD)
 	reproducedTheDoubtedList := cause == RepairCauseWeeklyCheck && res.FalseAlarm
 	if !res.Accepted || reproducedTheDoubtedList {

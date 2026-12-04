@@ -51,7 +51,7 @@ func listSubscriptions(ctx context.Context, repo Repo, sess *atsession.Session) 
 	}
 	out := make([]pdsSubscription, 0, len(records))
 	for _, r := range records {
-		sub, ok := toSubscription(r)
+		sub, ok := toSubscription(ctx, r)
 		if !ok {
 			slog.WarnContext(ctx, "sync: skipping subscription with unknown source variant", "uri", r.URI)
 			continue
@@ -104,9 +104,9 @@ func listSaves(ctx context.Context, repo Repo, sess *atsession.Session) ([]pdsSa
 	return out, nil
 }
 
-func toSubscription(r atprepo.ListedRecord) (pdsSubscription, bool) {
+func toSubscription(ctx context.Context, r atprepo.ListedRecord) (pdsSubscription, bool) {
 	if err := lexicon.ValidateRecordLenient(lexicon.Subscription, r.Value); err != nil {
-		slog.Warn("sync: skipping subscription that failed lexicon validation", "uri", r.URI, "err", err)
+		slog.WarnContext(ctx, "sync: skipping subscription that failed lexicon validation", "uri", r.URI, "err", err)
 		return pdsSubscription{}, false
 	}
 	source, ok := r.Value["source"].(map[string]any)
