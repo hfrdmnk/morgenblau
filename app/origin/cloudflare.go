@@ -14,10 +14,10 @@ func Guarded(env config.Environment) bool {
 	return env != config.Local && env != config.Testing
 }
 
-func Cloudflare(getenv func(string) string) func(http.Handler) http.Handler {
+func Cloudflare(secret string) func(http.Handler) http.Handler {
+	want := []byte(strings.TrimSpace(secret))
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			want := []byte(strings.TrimSpace(getenv("CLOUDFLARE_ORIGIN_SECRET")))
 			if isFlyHealthCheckOrACMEChallenge(r) || len(want) > 0 && subtle.ConstantTimeCompare([]byte(r.Header.Get(Header)), want) == 1 {
 				next.ServeHTTP(w, r)
 				return

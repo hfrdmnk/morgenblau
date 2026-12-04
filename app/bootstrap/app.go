@@ -37,7 +37,7 @@ func Options() laravel.Options {
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			if origin.Guarded(cfg.App.Env) {
-				m.Global.Prepend(web.WrapMiddleware(origin.Cloudflare(os.Getenv)))
+				m.Global.Prepend(web.WrapMiddleware(origin.Cloudflare(os.Getenv("CLOUDFLARE_ORIGIN_SECRET"))))
 			}
 			m.Web.Append(auth.Session[models.User]{})
 			m.Web.Append(readers.DefaultBodyLimit)
