@@ -1,12 +1,12 @@
 ---
 name: no-comments
-description: "Burns down the comments that app/comments-baseline.json and app/frontend/eslint-suppressions.json still allow in one scope of app/, such as a Go package or a frontend directory: deletes them, reshapes code so it says what they said, encodes rules as tests or lint rules, and keeps only notes about outside behavior with an upstream link. Commits locally and never pushes. Use when asked to burn down, clear or work through baselined comments in part of app/."
+description: "Burns down the comments that app/comments-baseline.json and app/eslint-suppressions.json still allow in one scope of app/, such as a Go package or a frontend directory: deletes them, reshapes code so it says what they said, encodes rules as tests or lint rules, and keeps only notes about outside behavior with an upstream link. Commits locally and never pushes. Use when asked to burn down, clear or work through baselined comments in part of app/."
 argument-hint: "<path under app/>..."
 ---
 
 # No comments
 
-The policy and its checks live in [app/AGENTS.md](../../../app/AGENTS.md#comments): `TestCommentsStayWithinBaseline` in `app/internal/comments` and `comments/no-comments` in `app/frontend/eslint/comments.js`. This skill takes one scope to zero counted comments without changing what the app does. It adapts Lauren Tan's `/no-comments` skill and Comment Sicko agent from pstack (https://github.com/cursor/plugins/tree/main/pstack).
+The policy and its checks live in [app/AGENTS.md](../../../app/AGENTS.md#code-rules): `TestCommentsStayWithinBaseline` in `app/comments` and `comments/no-comments` in `app/eslint/comments.js`. This skill takes one scope to zero counted comments without changing what the app does. It adapts Lauren Tan's `/no-comments` skill and Comment Sicko agent from pstack (https://github.com/cursor/plugins/tree/main/pstack).
 
 Scope: `$ARGUMENTS`, paths relative to `app/`. Touch files outside the scope only for a root-cause fix that a comment in the scope points to, and name each such file in your report.
 
@@ -28,16 +28,16 @@ A reason that fits none of these, such as a trade-off, goes in the commit messag
 
 ## 3. Keep behavior
 
-Delete, reshape and encode commits change no behavior: the existing tests pass unchanged except for names and failure messages you moved reasons into. A root-cause fix changes behavior on purpose, so it gets its own commit with its failing test, ahead of the deletions that depend on it. Never edit migrations, lexicons or generated sqlc code.
+Delete, reshape and encode commits change no behavior: the existing tests pass unchanged except for names and failure messages you moved reasons into. A root-cause fix changes behavior on purpose, so it gets its own commit with its failing test, ahead of the deletions that depend on it. Never edit migrations or lexicons.
 
 ## 4. Prune and check
 
-From `app/`, run `make comments-prune`, then the checks for what you touched:
+From `app/`, prune both baselines: in `comments-baseline.json`, lower each count `TestCommentsStayWithinBaseline` reports as still allowed to the file's real count and drop files that reach zero (no command writes it), then run `bun run lint --prune-suppressions`. Then run the checks for what you touched:
 
-- Go: `gofmt -l .` prints nothing, then `go vet ./...`, `go test ./...` and `golangci-lint run ./...` pass.
-- Frontend, from `app/frontend/`: `bun run test`, `bun run lint`, `bun fmt --check` and `bun check` pass.
+- Go: `gofmt -l .` prints nothing, then `go vet ./...` and `go test -p 2 ./...` against a local Postgres (see `app/AGENTS.md`) pass.
+- Frontend, from `app/`: `bun run test`, `bun run lint`, `bun fmt --check` and `bun check` pass.
 
-When a merge conflicts in either baseline file, take the other side's version and rerun `make comments-prune`; prune only lowers counts, so the result is right either way.
+When a merge conflicts in either baseline file, take the other side's version and prune again; pruning only lowers counts, so the result is right either way.
 
 ## 5. Report
 

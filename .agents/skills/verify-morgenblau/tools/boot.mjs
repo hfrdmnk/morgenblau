@@ -1,4 +1,4 @@
-// One verify run's throwaway PLC and PDS; bin/verify owns the ports, the data dir, the secrets and the process lifetime.
+// One verify run's throwaway PLC and PDS; verify:up (app/commands/verify_up.go) owns the ports, the data dir, the secrets and the process lifetime.
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import { TestNetworkNoAppView } from '@atproto/dev-env'

@@ -4,7 +4,7 @@ A personal daily newspaper powered by RSS and ATProto. [SPEC.md](SPEC.md) define
 
 | Folder | What | Stack | Hosting |
 | --- | --- | --- | --- |
-| [`app/`](app/README.md) | The product at `app.morgen.blue` | Go + React/Vite | Fly (`morgenblau`), from CI once it passes on `main` |
+| [`app/`](app/AGENTS.md) | The product at `app.morgen.blue` | Laravel for Go + Inertia/React | Laravel Cloud (`morgenblau`), on every push to `main` |
 | [`site/`](site/README.md) | Landing page at `morgen.blue` | Astro | Cloudflare Workers (`morgenblau-site`), from Workers Builds on pushes to `main` and hourly |
 | [`brand/`](brand/README.md) | Abstract Studio, the brand artwork generator | Vite/React | Vercel, with Root Directory `brand` |
 

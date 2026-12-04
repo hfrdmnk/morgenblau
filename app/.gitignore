@@ -1,0 +1,9 @@
+/app
+/node_modules
+/.vite
+/public/build
+/public/hot
+/bootstrap/ssr
+.env
+/public/sw.js
+/public/workbox-*.js

@@ -7,9 +7,9 @@ if ! git rev-parse --verify "${base}^{commit}" >/dev/null 2>&1; then
     exit 1
 fi
 
-changed="$(git diff --name-status --no-renames --diff-filter=a "$base" HEAD -- internal/database/migrations)"
+changed="$(git diff --name-status --no-renames --diff-filter=a "$base" HEAD -- database/migrations)"
 if [[ -n "$changed" ]]; then
     printf '%s\n' "$changed" >&2
-    printf 'Add a new migration instead: goose records applied versions, so production never reruns an edited, renamed or deleted one.\n' >&2
+    printf 'Add a new migration instead: the migrations table records applied migrations by name, so production never reruns an edited, renamed or deleted one.\n' >&2
     exit 1
 fi

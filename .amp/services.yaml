@@ -1,20 +1,25 @@
 services:
-  vite:
-    command: bun run dev --port "$PORT"
-    cwd: app/frontend
-    port: 5173
-    health: /
+  postgres:
+    command: exec "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)/postgres" -D "$HOME/.local/share/morgenblau/pg" -k /tmp -p 5432 -c listen_addresses=127.0.0.1
+    port: 5432
   app:
-    command: go run ./cmd/api
+    command: go run . migrate --force && go run . serve
     cwd: app
     port: 8000
     env:
       APP_ENV: local
+      SERVER_PORT: "8000"
       DEV_LOGIN_ENABLED: "true"
       NEWSLETTER_DOMAIN: newsletter.localhost
-      SMTP_LISTEN_ADDR: 127.0.0.1:2525
-    health: /api/health
+    health: /up
     portal:
       url: /login
       title: Morgenblau
-      description: Use Log me in to access the configured development account. Actions write to its real PDS.
+      description: Serves the last `bun run build` of the frontend. Use Log me in to access the configured development account. Actions write to its real PDS.
+  queue:
+    command: go run . queue:work
+    cwd: app
+    env:
+      APP_ENV: local
+      DEV_LOGIN_ENABLED: "true"
+      NEWSLETTER_DOMAIN: newsletter.localhost

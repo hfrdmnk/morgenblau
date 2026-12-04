@@ -6,7 +6,7 @@
     src: url('../assets/fonts/Dominik-Regular.woff2') format('woff2');
 }
 
-/* Tokens mirror app/frontend/src/index.css so the site and the app read as one product. */
+/* Tokens mirror app/resources/css/app.css so the site and the app read as one product. */
 :root {
     --sans: 'Geist Variable', system-ui, sans-serif;
     --serif: 'Newsreader Variable', Georgia, serif;

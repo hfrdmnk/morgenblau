@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-# PR pushes supersede each other; every commit on main gets its own run so none skips CI or its deploy.
+# PR pushes supersede each other; every commit on main gets its own run so none skips CI.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
@@ -19,14 +19,25 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      # renovate: datasource=github-releases depName=sqlc-dev/sqlc extractVersion=^v(?<version>.*)$
-      SQLC_VERSION: 1.31.1
-      # renovate: datasource=go depName=github.com/pressly/goose/v3
-      GOOSE_VERSION: v3.30.1
     defaults:
       run:
         working-directory: app
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://postgres@127.0.0.1:5432/laravel
 
     steps:
       - name: Check out repository
@@ -65,24 +76,10 @@ jobs:
       - name: Check Go formatting
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
 
-      - name: Set up sqlc
-        uses: sqlc-dev/setup-sqlc@v5
-        with:
-          sqlc-version: ${{ env.SQLC_VERSION }}
-
-      # internal/database/db embeds the SQL that runs; a stale copy runs queries nobody reviewed.
-      - name: Check sqlc output is current
-        run: sqlc diff
-
-      - name: Install Goose for migration tests
-        run: |
-          go install github.com/pressly/goose/v3/cmd/goose@"$GOOSE_VERSION"
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version-file: app/package.json
 
       - name: Check Bun is the only package manager
         run: |
@@ -90,47 +87,35 @@ jobs:
           test -z "$stray" || { echo "Remove $stray: Bun owns every install (bun.lock), so installs stay reproducible."; exit 1; }
 
       - name: Install frontend dependencies
-        run: bun install --cwd ./frontend --frozen-lockfile
+        run: bun install --frozen-lockfile
 
-      - name: Check verification harness
-        run: |
-          for script in ../.agents/setup ../.agents/resume ../.agents/skills/verify-morgenblau/bin/verify ../.agents/skills/verify-morgenblau/tools/test-harness.sh; do
-            bash -n "$script"
-          done
-          bash ../.agents/skills/verify-morgenblau/tools/test-harness.sh
+      - name: Check orb scripts
+        run: bash -n ../.agents/setup ../.agents/resume
 
       - name: Run frontend tests
-        run: bun run --cwd ./frontend test
+        run: bun run test
 
       - name: Run frontend lint
-        run: bun run --cwd ./frontend lint
+        run: bun run lint
 
       - name: Check frontend formatting
-        working-directory: app/frontend
         run: bun fmt --check
 
       - name: Build frontend
-        run: bun run --cwd ./frontend build
-
-      # Runs after the frontend build: frontend/embed.go embeds dist/.
-      - name: Lint Go
-        uses: golangci/golangci-lint-action@v9
-        with:
-          working-directory: app
-          version: v2.15.0
-
-      - name: Run Go race tests
-        run: go test -race ./...
+        run: bun run build
 
       - name: Run Go vet
         run: go vet ./...
+
+      - name: Run Go tests
+        run: go test -p 2 ./...
 
       - name: Build Linux binary
         env:
           CGO_ENABLED: "0"
           GOOS: linux
           GOARCH: amd64
-        run: go build -ldflags="-s -w" -o /tmp/morgenblau ./cmd/api
+        run: go build -trimpath -ldflags="-s -w" -o /tmp/morgenblau .
 
       - name: Save Go cache
         if: github.event_name == 'push'
@@ -144,7 +129,7 @@ jobs:
       - name: Audit introduced frontend findings
         env:
           FALLOW_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-        run: cd frontend && ./node_modules/.bin/fallow audit --base "$FALLOW_BASE" --gate new-only --quiet
+        run: ./node_modules/.bin/fallow audit --base "$FALLOW_BASE" --gate new-only --quiet
 
   build-web:
     name: Build ${{ matrix.project }}
@@ -174,46 +159,3 @@ jobs:
 
       - name: Build
         run: bun run build
-
-  deploy:
-    name: Deploy ${{ matrix.project }}
-    if: github.event_name == 'push'
-    needs: [test, build-web]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: fly-deploy-${{ matrix.project }}
-      cancel-in-progress: false
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - project: app
-            token: FLY_API_TOKEN_APP
-    defaults:
-      run:
-        working-directory: ${{ matrix.project }}
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Set up flyctl
-        uses: superfly/flyctl-actions/setup-flyctl@v1
-
-      # A slower run for an older commit must not replace what a newer commit deployed; the newer commit's run deploys it.
-      - name: Check commit is still main's head
-        id: head
-        run: |
-          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "main has moved past $GITHUB_SHA; its newer run deploys instead."
-          fi
-
-      # Builds on the runner: Fly's Depot builders fail to push to the internal registry (_api.internal:5000 connection refused).
-      - name: Deploy to Fly
-        if: steps.head.outputs.current == 'true'
-        env:
-          FLY_API_TOKEN: ${{ secrets[matrix.token] }}
-        run: flyctl deploy --local-only

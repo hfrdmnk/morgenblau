@@ -1,61 +1,59 @@
 # Laws
 
-These are repo-wide invariants for changes to Morgenblau. [SPEC.md](../SPEC.md) owns the product rules. The files linked below own the implementation detail. The full Go race suite in [CI](../.github/workflows/ci.yml) checks these laws on every change, including code outside a changed-file diff. Frontend tests, lint, and build run there too. Fallow's PR audit separately gates newly introduced findings.
+These are the app's invariants. [SPEC.md](../SPEC.md) owns the product rules; the files linked below own the implementation. `go test ./...` checks every law on every change, including code outside a changed-file diff. Paths are relative to `app/`.
 
 ## 1. The reader's PDS owns public reading records
 
-Feed subscriptions and URL saves commit to the reader's PDS before their SQLite indexes change. Each mutation request makes at most one PDS commit, either one record or several records in one `applyWrites` transaction, so a reported failure always means nothing committed. A failed SQLite mirror cannot turn a committed PDS write into a reported failure; reconciliation catches up on the next authenticated app entry. OPML import is the bulk exception: it commits per source and reports each source's outcome.
+Feed subscriptions and URL saves commit to the reader's PDS before the `subscriptions` and `saves` tables change. A mutation request makes at most one PDS commit, either one record or several in one `applyWrites`, so a reported failure means nothing committed. A failed mirror cannot turn a committed write into a reported failure; it dispatches `events.ReaderNeedsSync{Trigger: SyncRepair}` and reconciliation catches up. OPML import is the bulk exception: one commit per source, and every source's outcome is reported.
 
-The write paths live in [`internal/api/`](internal/api/) and [`internal/atprepo/`](internal/atprepo/). [`commitThenMirror`](internal/api/mirror.go) owns the commit-then-mirror order and the failed-mirror handoff; [`CommitGate`](internal/api/commit_gate.go) owns the one-commit budget that [`routes.go`](internal/server/routes.go) wires into every mutation route. See the ownership rules in [SPEC.md](../SPEC.md#data-ownership).
+[`pds/pds.go`](pds/pds.go) owns `Gate`, `OneCommitPerRequest`, `WithBudgetOf` and `CommitThenMirror`; the write paths live in [`actions/`](actions/) and register in `routes/`.
 
 **Enforced by:**
 
-- One commit per request: `CommitGate` refuses a request's second commit before it reaches the PDS, and refuses every commit on a route without `OneCommitPerRequest`. The `TestCommitGate_*` tests in [`commit_gate_test.go`](internal/api/commit_gate_test.go) pin that, and `TestPDSRoutesCommitAtMostOnceThenMirror` in [`pds_routes_test.go`](internal/server/pds_routes_test.go) drives every PDS route on the real mux against a counting PDS. `TestEveryPDSRouteIsDrivenByTheRouteChecks` fails when `routes.go` hands the PDS to a route the table does not drive.
-- Several records, one transaction: `TestSubscriptionsDelete_Standardfeed_RemovesDuplicatesAndSidecarInOneCommit` and `TestSubscriptionsDelete_Standardfeed_SidecarDeleteFailureLeavesEverything` in [`subscriptions_mutate_test.go`](internal/api/subscriptions_mutate_test.go), plus the atomic create tests in [`sidecar_write_test.go`](internal/api/sidecar_write_test.go). `POST /api/subscriptions` accepts one source per request (`TestSubscriptionsCreate_Validation`).
-- PDS first: `TestReadingIndexWritesRunOnlyAsCommitThenMirrorMirrors` in [`pds_first_test.go`](internal/api/pds_first_test.go) keeps every write to the reading index, derived from the SQL queries, inside a `commitThenMirror` mirror closure outside `internal/sync` and `internal/database`. `TestPDSRoutesLeaveSQLiteUntouchedWhenTheCommitFails` proves it per route.
-- Mirror failures stay committed: the `TestCommitThenMirror_*` tests in [`mirror_test.go`](internal/api/mirror_test.go) and `TestPDSRoutesReportACommittedWriteWhenTheMirrorFails`, which expects the route's success status and one repair dispatch per committed write.
-- Reconciliation on entry: `TestAuthenticatedEntryStartsReconciliation` drives `GET /api/profiles/me` through the real routes.
-- Bulk exception: the import row in the same route table gets a budget of one commit per source and must report each failed source.
+- One commit per budget: the `TestGate*`, `TestBulkBudget*`, `TestEachBudgetIsIndependent` and `TestReadsNeverSpendTheBudget` tests in [`pds/pds_test.go`](pds/pds_test.go).
+- Every PDS route is budgeted and driven: `TestEveryPDSRouteCarriesTheBudgetAndIsDrivenByTheRouteChecks` in [`tests/feature/sources/law1_test.go`](tests/feature/sources/law1_test.go) fails when a route whose handler reaches the PDS lacks `pds.OneCommitPerRequest` or `readers.HoldSession`, or is missing from the `pdsRoutes` table. `TestPDSRoutesCommitAtMostOnceThenMirror` drives every row through the real routes against a counting PDS; bulk rows (import) check the per-source budget and that each failure is reported.
+- PDS first: `TestReadingIndexWritesRunOnlyAsCommitThenMirrorMirrors` in [`pds/law_test.go`](pds/law_test.go) parses the app and fails on any SQL or query-builder write to `subscriptions` or `saves` outside a `pds.CommitThenMirror` mirror closure, following unexported helpers to their call sites. `syncengine/` and `database/` are exempt, and so is `cutover/`, whose one-time `cutover:import` restores app/'s mirror of records the PDS already holds rather than writing new ones. `TestPDSRoutesLeaveTheIndexUntouchedWhenTheCommitFails` proves it per route.
+- Several records, one transaction: `TestAnExistenceAndSidecarPairIsOneAtomicWrite` and `TestDeletingAStandardSubscriptionRemovesDuplicatesAndTheSidecarInOneCommit` in [`actions/sidecar_test.go`](actions/sidecar_test.go), and `TestRemovingAPublicationDeletesDuplicatesAndTheSidecarInOneCommit` in `tests/feature/sources/destroy_test.go`.
+- Mirror failures stay committed: `TestCommitThenMirror` in `pds/pds_test.go` and `TestPDSRoutesReportACommittedWriteWhenTheMirrorFails`, which expects a clean redirect and one repair dispatch.
+- Reconciliation on entry: `TestAnAuthenticatedFullPageLoadReconcilesTheReadersRecords` and `TestSigningInStartsAReaderSync` in [`tests/feature/sync/reconcile_test.go`](tests/feature/sync/reconcile_test.go).
 
 ## 2. A completed sync means the local reading index caught up
 
-`sync_user` reaches `done` only after subscriptions and saves have both reconciled and committed locally. A PDS listing taken before a local mirror write cannot erase that newer write. Sidecar cleanup can retry; individual feed fetch failures do not invalidate a successful record reconciliation.
+A reader sync reaches `done` in `sync_runs` only after subscriptions and saves have both reconciled and committed. A PDS listing taken before a mirror write cannot erase that newer write. Sidecar cleanup retries; a failed feed fetch does not fail a reconciled sync.
 
-The sync engine and reconciliation guards live in [`internal/sync/`](internal/sync/); job status lives in [`internal/jobs/`](internal/jobs/). See [SPEC.md](../SPEC.md#data-ownership) for the authority boundary.
+[`syncengine/`](syncengine/) owns reconciliation; [`actions/sync.go`](actions/sync.go) and `jobs/` own the runs.
 
 **Enforced by:**
 
-- Done needs every commit: `finishSync` in [`syncuser.go`](internal/sync/syncuser.go) marks a `sync_user` job done only with a commit proof from each reconcile pass, and only `reconcileCollection` mints one, after its transaction commits. `TestSyncUserReachesDoneOnlyThroughFinishSync` and `TestCommitProofIsMintedOnlyByReconcileCollection` in [`sync_completion_test.go`](internal/sync/sync_completion_test.go) keep both paths single.
-- A failed commit is a failed sync: `TestWithTx_CommitErrorPropagates` in [`conn_test.go`](internal/database/conn_test.go), `TestReconcileCollection_CommitProofOnlyAfterTheTransactionCommits` in [`reconcile_test.go`](internal/sync/reconcile_test.go), `TestSyncUser_FailsWhenTheSavesTransactionDoesNotCommit` in [`syncuser_integration_test.go`](internal/sync/syncuser_integration_test.go), and the per-pass `TestSyncUser_FailsWhen*MirrorDoesNotReconcile` in [`syncuser_test.go`](internal/sync/syncuser_test.go).
-- Stale listings: the guard in `reconcileCollection` has no off switch. `TestEveryReconcilePassCarriesTheListingGuard`, `TestSyncUser_StaleSubscriptionListingPreservesMirrorWritesInBothPasses`, and `TestReconcile_StaleSaveListingPreservesSameSecondMirrorInsert` in [`reconcile_guard_test.go`](internal/sync/reconcile_guard_test.go), plus `TestReconcileCollection_DoesNotResurrectRowDeletedDuringListing` in [`reconcile_test.go`](internal/sync/reconcile_test.go).
-- Retryable side work: `TestSyncUser_FetchFailureDoesNotFailReconciliation`, `TestSyncUser_TopUpFetchFailureDoesNotFailReconciliation`, and `TestSyncUser_SidecarCleanupFailureDoesNotFailReconciliation` in [`syncuser_test.go`](internal/sync/syncuser_test.go), and `TestStandardReconcile_SidecarCleanupFailureIsRetried` in [`reconcile_subscriptions_test.go`](internal/sync/reconcile_subscriptions_test.go).
+- Done needs every commit: `TestAReaderSyncReachesDoneOnlyThroughFinishSync` and `TestCommitProofIsMintedOnlyByReconcileCollection` in [`syncengine/laws_test.go`](syncengine/laws_test.go).
+- A failed commit is a failed sync: `TestReconcileCollectionCommitProofOnlyAfterTheTransactionCommits` in `syncengine/reconcile_test.go`, and `TestAReconcileTransactionThatDoesNotCommitFailsTheSync`, `TestASyncFailsWhenTheSaveMirrorDoesNotReconcile` and `TestASyncFailsWhenTheSubscriptionMirrorDoesNotReconcile` in [`tests/feature/sync/laws_test.go`](tests/feature/sync/laws_test.go).
+- Stale listings: `TestEveryReconcilePassCarriesTheListingGuard`, the `TestReconcileCollectionSpares*` and `TestReconcileCollectionDoesNotResurrectARowDeletedDuringTheListing` tests, `TestAStaleSubscriptionListingKeepsMirrorWritesInBothPasses` and `TestAStaleSaveListingKeepsASaveMirroredInTheSnapshotSecond`.
+- Retryable side work: `TestFeedFetchFailuresDoNotFailTheSync`, `TestASidecarCleanupFailureDoesNotFailTheSync` and `TestAFailedSidecarCleanupIsRetriedOnTheNextSync`.
 
 ## 3. Newsletter data stays private to its reader
 
-Newsletter addresses, messages, and saves are server-owned and scoped by DID in both service operations and relational constraints. They never enter the PDS or shared feed cache. A newsletter save stays private even when the message has a public web URL. Remote newsletter images remain blocked until the reader enables them for that message. Newsletter opens share `entry_opens` with feed opens: it holds no content, only the owner DID, kind, slug and time, so it is the one table newsletter queries may join outside `newsletter_`.
+Newsletter addresses, sources, messages, assets and saves are server-owned and scoped by `user_id` in both queries and foreign keys. They never enter the PDS or the shared feed tables. A newsletter save stays private even when the message has a public web URL. Remote images stay blocked until the reader allows them for that message. Newsletter opens share `entry_opens` with feed opens; it holds no content.
 
-The schema and owner-scoped queries live in [`internal/database/`](internal/database/); private behavior lives in [`internal/newsletter/`](internal/newsletter/) and the newsletter API. See [SPEC.md](../SPEC.md#private-newsletter-data).
+[`newsletters/`](newsletters/) owns the queries and behaviour; the schema lives in `database/migrations/`.
 
 **Enforced by:**
 
-- Relational owner scoping: `TestEveryNewsletterTableIsOwnerScopedBySchema` in [`newsletter_schema_test.go`](internal/database/newsletter_schema_test.go) and the cross-owner inserts in `TestNewsletterMigrationsFreshUpDown`.
-- DID filters in every query: `TestNewsletterQueriesAreScopedByOwnerDID` and `TestNewsletterTablesAreQueriedOnlyThroughSQLFiles` in [`newsletter_queries_test.go`](internal/database/newsletter_queries_test.go). An unscoped query needs an entry with its reason in `unscopedNewsletterQueries`.
-- Opens stay with their owner: `TestReadingIndexQueriesAreScopedByOwnerDID` binds every `entry_opens` reference to the caller DID, and `TestStopRetainsSavedIssueAndUnsaveDeletesIt` checks a deleted message takes its open with it.
-- Kept out of the PDS and shared tables: `TestNewsletterTablesStayInNewsletterQueries` for SQL, `TestNewsletterPackageCannotReachPDSOrFeedCache` and `TestOnlyAPIAndServerImportNewsletter` in [`boundary_test.go`](internal/newsletter/boundary_test.go), and `TestNewsletterDeclarationsNeverReachPDSOrSharedTableWrites` in [`newsletter_boundary_test.go`](internal/api/newsletter_boundary_test.go).
-- Private saves: `TestNewsletterSaveStaysPrivateWhenMessageHasPublicWebURL` in [`newsletter_integration_test.go`](internal/api/newsletter_integration_test.go) and `TestNewsletterSaveRouteWritesOnlyPrivateStorage` in [`newsletter_routes_test.go`](internal/server/newsletter_routes_test.go).
-- Remote images: `TestBlockedNewsletterBodyFetchesNothingRemote` in [`mime_test.go`](internal/newsletter/mime_test.go), `TestNewsletterSMTPToAuthenticatedEntryFlow`, `TestRemoteImagePermissionIsRememberedPerMessage`, and [`newsletter-images.test.tsx`](frontend/src/components/newsletter-images.test.tsx).
+- Relational owner scoping: `TestEveryNewsletterTableIsOwnerScopedBySchema` in [`newsletters/schema_test.go`](newsletters/schema_test.go), including cross-owner inserts the schema refuses.
+- Owner filters in every query and one owning package: `TestNewsletterQueriesAreScopedByOwner`, `TestNewsletterTablesAreReachedOnlyThroughTheNewslettersPackage`, `TestNewsletterPackageCannotReachPDSOrSharedFeedTables` and `TestOnlyHandlersAndWiringImportNewsletters` in [`newsletters/law_test.go`](newsletters/law_test.go).
+- Not found for anyone else: `TestAnotherReadersNewsletterIsNotFoundOnEveryVerb` and `TestInlineAssetsAreServedOnlyToTheirReaderAndNeverCached` in `tests/feature/newsletters/reader_test.go`, and `TestTheReaderShowsANewsletterIssueOnlyToItsOwner` in `tests/feature/reading/entries_test.go`.
+- Private saves: `TestNewsletterSaveStaysPrivateWhenTheMessageHasAPublicWebURL`.
+- Remote images: `TestBlockedNewsletterBodyFetchesNothingRemote` in `newsletters/mime_test.go`, `TestRemoteImagePermissionIsRememberedPerMessage` and `TestRemoteImagesLoadOnlyForTheMessageTheReaderAllows`.
 
 ## 4. YouTube transcripts stay in the reader
 
-Caption text fetched from YouTube is shown only in the in-app reader. It never enters the PDS, a digest or list response, a generated feed, OPML, a public page or an export.
+Caption text fetched from YouTube is shown only in the in-app reader. It never enters the PDS, a digest or list response, a generated feed, OPML, a public page or an export, and only a reader who follows the feed triggers a fetch.
 
-The fetch lives in [`internal/youtube/`](internal/youtube/); storage and the one route that serves transcripts live in [`entry_transcript.go`](internal/api/entry_transcript.go). See [SPEC.md](../SPEC.md#digest-and-reader).
+[`youtube/`](youtube/) fetches; `video_transcripts` stores; [`handlers/transcripts/`](handlers/transcripts/) is the one reader.
 
 **Enforced by:**
 
-- Own table, own queries: `TestVideoTranscriptsStayInTheirOwnQueries` in [`video_transcripts_test.go`](internal/database/video_transcripts_test.go) keeps `video_transcripts` in `queries/video_transcripts.sql`, which touches no other table.
-- One reader: `TestVideoTranscriptsReachOnlyTheReaderEndpoint` in the same file lets only `internal/api/entry_transcript.go` call the transcript queries, and rejects SQL for the table embedded in Go.
-- One holder: `TestOnlyAPIAndServerImportYouTube` in [`boundary_test.go`](internal/youtube/boundary_test.go).
-- Only followers fetch: `TestEntryTranscript_NothingIsFetchedForAReaderWhoDoesNotFollowTheFeed` in [`entry_transcript_test.go`](internal/api/entry_transcript_test.go).
+- One reader, own queries: `TestVideoTranscriptsReachOnlyTheReaderEndpoint` (which lets `cutover/archive.go` name the table only to drop app/'s copy and count its rows, never to read them) and `TestVideoTranscriptsStayInTheirOwnQueries` in [`handlers/transcripts/law_test.go`](handlers/transcripts/law_test.go).
+- One holder: `TestOnlyTheTranscriptHandlerAndServicesImportYouTube` in [`youtube/boundary_test.go`](youtube/boundary_test.go).
+- Only followers fetch: `TestNothingIsFetchedForAReaderWhoDoesNotFollowTheFeed` in [`tests/feature/reading/transcripts_test.go`](tests/feature/reading/transcripts_test.go).
 
-An intentional change to a law updates [SPEC.md](../SPEC.md), this file, and the checks that enforce it together. There is no changed-file exception for the law checks.
+An intentional change to a law updates [SPEC.md](../SPEC.md), this file, and the checks that enforce it together.

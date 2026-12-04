@@ -1,6 +1,6 @@
 ---
 name: write
-description: "Drafts Morgenblau's user-facing text in Dominik's voice: morgen.blue copy in site/, in-app copy in app/frontend, FAQ answers, meta descriptions, announcements, newsletter devlogs and blog posts about Morgenblau. In-app copy comes out ready to ship; marketing and long-form text is a first draft that Dominik rewrites. Use when asked to write, draft, rewrite, de-slop or polish any of these. \"/write tune\" is the only mode that changes the voice profile: it turns Dominik's notes, his rewrites of a draft or an earlier write session into rules and examples in voice.md."
+description: "Drafts Morgenblau's user-facing text in Dominik's voice: morgen.blue copy in site/, in-app copy in app/resources/js, FAQ answers, meta descriptions, announcements, newsletter devlogs and blog posts about Morgenblau. In-app copy comes out ready to ship; marketing and long-form text is a first draft that Dominik rewrites. Use when asked to write, draft, rewrite, de-slop or polish any of these. \"/write tune\" is the only mode that changes the voice profile: it turns Dominik's notes, his rewrites of a draft or an earlier write session into rules and examples in voice.md."
 argument-hint: "[what to write] | tune [notes, his version, or a thread]"
 ---
 
@@ -15,7 +15,7 @@ Morgenblau's text should sound like Dominik. Read these in full before the first
 
 ## Two kinds of text
 
-- **Product copy** is in-app text in `app/frontend/src`: labels, hints, dialogs, empty and error states, sign-in. Write it ready to ship, in place, under the rules in `app/frontend/AGENTS.md`. Its facts come from the code, so check every label, limit and behavior in `app/` before you write about it.
+- **Product copy** is in-app text in `app/resources/js`: labels, hints, dialogs, empty and error states, sign-in. Write it ready to ship, in place, under the rules in `app/resources/js/AGENTS.md`. Its facts come from the code, so check every label, limit and behavior in `app/` before you write about it.
 - **Marketing and long-form text** is morgen.blue in `site/`, its FAQ and meta description, announcements, newsletter devlogs, blog posts and social posts. Dominik writes the final version; this skill writes the first draft, good enough that he edits it instead of starting over. Show it in chat, and put it into `site/` or anywhere else only when he asks.
 
 ## Check every sentence

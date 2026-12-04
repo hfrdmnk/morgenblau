@@ -21,9 +21,9 @@ run_step() {
 }
 
 install_system_tools() {
-	if ! command -v sqlite3 >/dev/null; then
+	if ! compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
 		sudo apt-get update -qq
-		sudo apt-get install -y sqlite3
+		sudo apt-get install -y postgresql
 	fi
 	if ! command -v node >/dev/null || [[ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]]; then
 		printf 'Node 22+ is required for the verification PDS\n' >&2
@@ -34,6 +34,9 @@ install_system_tools() {
 install_go() {
 	local version arch archive install_dir
 	version="$(awk '$1 == "go" { print $2; exit }' go.mod)"
+	if [[ "$version" != *.*.* ]]; then
+		version="$(curl -fsSL 'https://go.dev/dl/?mode=json' | jq -r --arg minor "go$version." '[.[] | select(.version | startswith($minor))][0].version | ltrimstr("go")')"
+	fi
 	case "$(uname -m)" in
 		x86_64) arch=amd64 ;;
 		aarch64) arch=arm64 ;;
@@ -55,7 +58,7 @@ install_go() {
 
 install_bun() {
 	local version arch archive extracted
-	version="$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' frontend/package.json)"
+	version="$(sed -n 's/.*"packageManager": "bun@\([^"]*\)".*/\1/p' package.json)"
 	case "$(uname -m)" in
 		x86_64) arch=x64 ;;
 		aarch64) arch=aarch64 ;;
@@ -74,66 +77,14 @@ install_bun() {
 }
 
 install_dev_tools() {
-	local air_version=v1.67.4
-	local mprocs_version=v0.9.6
-	local flyctl_version=v0.5.7
-	local ci="$repo_root/.github/workflows/ci.yml"
-	local goose_version sqlc_version lint_version archive_dir
-	goose_version="$(sed -n 's/^[[:space:]]*GOOSE_VERSION: \(v[0-9.]*\)$/\1/p' "$ci")"
-	sqlc_version="v$(sed -n 's/^[[:space:]]*SQLC_VERSION: \([0-9.]*\)$/\1/p' "$ci")"
-	lint_version="$(sed -n 's/^[[:space:]]*version: \(v[0-9.]*\)$/\1/p' "$ci")"
-	local archive air_arch goose_arch sqlc_arch mprocs_arch flyctl_arch
+	local flyctl_version=v0.5.7 flyctl_arch archive
 	case "$(uname -m)" in
-		x86_64)
-			air_arch=amd64
-			goose_arch=x86_64
-			sqlc_arch=amd64
-			mprocs_arch=x86_64
-			flyctl_arch=x86_64
-			;;
-		aarch64)
-			air_arch=arm64
-			goose_arch=arm64
-			sqlc_arch=arm64
-			mprocs_arch=aarch64
-			flyctl_arch=arm64
-			;;
+		x86_64) flyctl_arch=x86_64 ;;
+		aarch64) flyctl_arch=arm64 ;;
 		*) printf 'unsupported architecture: %s\n' "$(uname -m)" >&2; return 1 ;;
 	esac
 
-	if ! command -v air >/dev/null || ! air -v 2>&1 | grep -Fq "${air_version#v}"; then
-		curl -fsSL "https://github.com/air-verse/air/releases/download/${air_version}/air_${air_version#v}_linux_${air_arch}" -o "$tmp_dir/air"
-		install -m 0755 "$tmp_dir/air" "$bin_dir/air"
-	fi
-
-	if ! command -v goose >/dev/null || ! goose --version 2>&1 | grep -Fq "${goose_version#v}"; then
-		curl -fsSL "https://github.com/pressly/goose/releases/download/${goose_version}/goose_linux_${goose_arch}" -o "$tmp_dir/goose"
-		install -m 0755 "$tmp_dir/goose" "$bin_dir/goose"
-	fi
-
-	if ! command -v sqlc >/dev/null || ! sqlc version 2>&1 | grep -Fq "${sqlc_version#v}"; then
-		archive="$tmp_dir/sqlc.tar.gz"
-		curl -fsSL "https://downloads.sqlc.dev/sqlc_${sqlc_version#v}_linux_${sqlc_arch}.tar.gz" -o "$archive"
-		tar -xzf "$archive" -C "$tmp_dir"
-		install -m 0755 "$tmp_dir/sqlc" "$bin_dir/sqlc"
-	fi
-
-	if ! command -v mprocs >/dev/null || ! mprocs --version 2>&1 | grep -Fq "${mprocs_version#v}"; then
-		archive="$tmp_dir/mprocs.tar.gz"
-		curl -fsSL "https://github.com/pvolok/dekit/releases/download/${mprocs_version}/mprocs-${mprocs_version#v}-linux-${mprocs_arch}-musl.tar.gz" -o "$archive"
-		tar -xzf "$archive" -C "$tmp_dir"
-		install -m 0755 "$tmp_dir/mprocs" "$bin_dir/mprocs"
-	fi
-
-	if ! command -v golangci-lint >/dev/null || ! golangci-lint version 2>&1 | grep -Fq "${lint_version#v}"; then
-		archive="$tmp_dir/golangci-lint.tar.gz"
-		archive_dir="golangci-lint-${lint_version#v}-linux-${air_arch}"
-		curl -fsSL "https://github.com/golangci/golangci-lint/releases/download/${lint_version}/${archive_dir}.tar.gz" -o "$archive"
-		tar -xzf "$archive" -C "$tmp_dir"
-		install -m 0755 "$tmp_dir/$archive_dir/golangci-lint" "$bin_dir/golangci-lint"
-	fi
-
-	# Deploys run from CI; flyctl is for inspecting production (app/DEPLOY.md) with the orb's FLY_API_TOKEN.
+	# flyctl is for the cutover from the old Fly app (docs/cutover.md) with the orb's FLY_API_TOKEN.
 	if ! command -v flyctl >/dev/null || ! flyctl version 2>&1 | grep -Fq "${flyctl_version}"; then
 		archive="$tmp_dir/flyctl.tar.gz"
 		curl -fsSL "https://github.com/superfly/flyctl/releases/download/${flyctl_version}/flyctl_${flyctl_version#v}_Linux_${flyctl_arch}.tar.gz" -o "$archive"
@@ -145,23 +96,20 @@ install_dev_tools() {
 
 install_dependencies() {
 	go mod download
-	bun install --cwd ./frontend --frozen-lockfile
+	bun install --frozen-lockfile
 	bun install --cwd "$repo_root/.agents/skills/verify-morgenblau/tools" --frozen-lockfile
-	bun run --cwd ./frontend build
-	if ! bash -c 'source "$1"; browser_ready' _ "$repo_root/.agents/skills/verify-morgenblau/bin/verify" >/dev/null 2>&1; then
-		"$repo_root/.agents/skills/verify-morgenblau/tools/node_modules/.bin/playwright-core" install chrome --with-deps
-	fi
-	"$repo_root/.agents/skills/verify-morgenblau/bin/verify" doctor
+	bun run build
+	[[ -x /opt/google/chrome/chrome ]] || "$repo_root/.agents/skills/verify-morgenblau/tools/node_modules/.bin/playwright-core" install chrome --with-deps
+}
+
+prepare_postgres() {
+	local data_dir="$tool_dir/pg"
+	[[ -f "$data_dir/PG_VERSION" ]] || "$(compgen -G '/usr/lib/postgresql/*/bin/initdb' | sort -V | tail -1)" -D "$data_dir" -U postgres --auth=trust >/dev/null
 }
 
 prepare_local_state() {
 	[[ -f .env ]] || cp -- .env.example .env
-	mkdir -p data
-	set -a
-	# shellcheck disable=SC1091
-	. ./.env
-	set +a
-	goose -dir internal/database/migrations sqlite3 "${DB_PATH:-./data/morgenblau.db}" up
+	grep -q '^APP_KEY=.\+' .env || go run . key:generate
 	git config core.hooksPath .githooks
 }
 
@@ -170,6 +118,7 @@ run_step 'installing Go' install_go
 run_step 'installing Bun' install_bun
 run_step 'installing development tools' install_dev_tools
 run_step 'installing project dependencies' install_dependencies
+run_step 'preparing Postgres' prepare_postgres
 run_step 'preparing local state' prepare_local_state
 
 printf '[setup] ready\n'
