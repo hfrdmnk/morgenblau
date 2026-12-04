@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 )
 
@@ -108,7 +110,7 @@ func PostShibaWebhook() http.Handler {
 				continue
 			}
 			if err != nil {
-				slog.ErrorContext(ctx, "newsletter webhook recipient lookup", "err", err)
+				laravel.Report(ctx, fmt.Errorf("newsletter webhook recipient lookup: %w", err))
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
@@ -120,7 +122,7 @@ func PostShibaWebhook() http.Handler {
 			return
 		}
 		if err := acceptReceipts(ctx, strings.TrimSpace(envelope.From), recipients, raw); err != nil {
-			slog.ErrorContext(ctx, "newsletter webhook receipt", "err", err)
+			laravel.Report(ctx, fmt.Errorf("newsletter webhook receipt: %w", err))
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}

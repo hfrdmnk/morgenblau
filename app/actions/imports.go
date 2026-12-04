@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
@@ -203,14 +204,17 @@ func importSubscription(ctx context.Context, reader *models.User, sess *atsessio
 	for attempt := 0; attempt < importAttempts; attempt++ {
 		baseline, err := subscriptionByFeedURL(ctx, reader.ID, incoming.FeedURL)
 		if err != nil {
+			laravel.Report(ctx, fmt.Errorf("import: read the local subscription index: %w", err))
 			return "", errors.New("Could not read the local subscription index. Please retry.")
 		}
 		head, err := repo.GetLatestCommit(ctx, sess)
 		if err != nil {
+			laravel.Report(ctx, fmt.Errorf("import: read the PDS repository head: %w", err))
 			return "", errors.New("Could not read your PDS repository head. Please retry.")
 		}
 		records, err := repo.ListRecords(ctx, sess, syntax.NSID(lexicon.Subscription))
 		if err != nil {
+			laravel.Report(ctx, fmt.Errorf("import: list existing PDS subscriptions: %w", err))
 			return "", errors.New("Could not read existing subscriptions from your PDS. Please retry.")
 		}
 		old, found, err := existingImportSubscription(records, append([]string{incoming.FeedURL}, feedAliases(ctx, incoming.FeedURL)...))

@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/event"
@@ -608,11 +610,11 @@ func updateSubscription(ctx context.Context, userID int64, rkey, atURI string, f
 func startFetch(ctx context.Context, userID, feedID int64) string {
 	run := models.SyncRun{UserID: &userID, FeedID: &feedID, Kind: models.SyncRunFetchFeed, StartedAt: date.Now(ctx).UTC()}
 	if err := model.Create(ctx, &run); err != nil {
-		slog.WarnContext(ctx, "fetch run not recorded; the next sync fetches the feed", "err", err)
+		laravel.Report(ctx, fmt.Errorf("fetch run not recorded; the next sync fetches the feed: %w", err))
 		return ""
 	}
 	if err := event.Dispatch(ctx, events.FeedNeedsFetch{UserID: userID, FeedID: feedID, RunID: run.ID}); err != nil {
-		slog.WarnContext(ctx, "fetch dispatch failed; the next sync fetches the feed", "err", err)
+		laravel.Report(ctx, fmt.Errorf("fetch dispatch failed; the next sync fetches the feed: %w", err))
 	}
 	return run.ID
 }

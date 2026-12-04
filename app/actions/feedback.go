@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/mail"
 	"go.laravel.com/rate"
@@ -78,7 +79,7 @@ func SendFeedback(ctx context.Context, user *models.User, fb Feedback) error {
 		Images: images,
 	})
 	if err != nil {
-		slog.ErrorContext(ctx, "feedback: send failed", "did", user.DID, "err", err)
+		laravel.Report(ctx, fmt.Errorf("feedback from %s: send failed: %w", user.DID, err))
 		return upstream("Couldn’t send your feedback. Try again in a moment.")
 	}
 	return nil

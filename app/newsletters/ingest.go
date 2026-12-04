@@ -5,10 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"log/slog"
+	"fmt"
 	"strings"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
@@ -37,10 +38,10 @@ func (j ProcessReceipt) Handle(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
-	slog.ErrorContext(ctx, "newsletter receipt processing failed", "receipt_id", j.ReceiptID, "err", err)
+	laravel.Report(ctx, fmt.Errorf("newsletter receipt %s processing failed: %w", j.ReceiptID, err))
 	delay, markErr := markReceiptFailed(ctx, j.UserID, j.ReceiptID)
 	if markErr != nil {
-		slog.ErrorContext(ctx, "newsletter receipt retry state update failed", "receipt_id", j.ReceiptID, "err", markErr)
+		laravel.Report(ctx, fmt.Errorf("newsletter receipt %s retry state update failed: %w", j.ReceiptID, markErr))
 		return err
 	}
 	return queue.Release(delay)
