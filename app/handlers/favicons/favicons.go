@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/models"
 	"app/services"
 )
 
@@ -32,7 +34,7 @@ func Show(r *web.Request) *web.Response {
 	if query.Feed == "" {
 		return web.Abortf(http.StatusBadRequest, "feed is required")
 	}
-	icon, err := db.Table("feeds").WhereEq("feed_url", query.Feed).Value[*string](r, "icon_url")
+	icon, err := model.Query[models.Feed]().WhereEq("feed_url", query.Feed).Value[*string](r, "icon_url")
 	if db.IsNotFound(err) || err == nil && (icon == nil || *icon == "") {
 		return web.Abort(http.StatusNotFound)
 	}

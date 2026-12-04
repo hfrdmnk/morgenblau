@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"go.laravel.com/date"
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -61,7 +61,7 @@ func Day(ctx context.Context, userID int64, requested, zone string) (Digest, err
 }
 
 func hasSources(ctx context.Context, userID int64) (bool, error) {
-	feeds, err := db.Table("subscriptions").WhereEq("user_id", userID).Exists(ctx)
+	feeds, err := model.Query[models.Subscription]().WhereEq("user_id", userID).Exists(ctx)
 	if err != nil || feeds {
 		return feeds, err
 	}
