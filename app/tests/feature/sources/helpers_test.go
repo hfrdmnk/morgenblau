@@ -2,10 +2,6 @@ package sources_test
 
 import (
 	"bytes"
-	"encoding/json"
-	"maps"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -28,19 +24,7 @@ const (
 
 func send(t *testing.T, reader *laraveltest.Client, method, path string, body any) *webtest.Response {
 	t.Helper()
-	var payload []byte
-	if body != nil {
-		var err error
-		if payload, err = json.Marshal(body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	request := httptest.NewRequest(method, "http://localhost"+path, bytes.NewReader(payload))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "text/html, application/xhtml+xml")
-	request.Header.Set("X-Inertia", "true")
-	request.Header.Set("Referer", "http://localhost/sources")
-	return reader.WithoutRedirects().Do(request)
+	return tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/sources"), method, path, body)
 }
 
 func seedFeed(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS, rkey, feedURL string, states ...func(*models.Subscription)) models.Subscription {
@@ -86,21 +70,7 @@ func seedPublication(t *testing.T, client *laraveltest.Client, user models.User,
 
 func follow(t *testing.T, reader *laraveltest.Client, method, path string, body any) *webtest.Response {
 	t.Helper()
-	payload, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	request := httptest.NewRequest(method, "http://localhost"+path, bytes.NewReader(payload))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "text/html, application/xhtml+xml")
-	request.Header.Set("X-Inertia", "true")
-	request.Header.Set("X-Inertia-Version", assetVersion(reader))
-	request.Header.Set("Referer", "http://localhost/sources")
-	return reader.Do(request)
-}
-
-func assetVersion(reader *laraveltest.Client) string {
-	return reader.WithoutRedirects().WithHeader("X-Inertia", "true").Get("/sources").Header.Get("X-Inertia-Version")
+	return tests.InertiaJSON(t, reader.From("http://localhost/sources").WithHeader("X-Inertia-Version", tests.AssetVersion(reader, "/sources")), method, path, body)
 }
 
 func signInWithScopes(t *testing.T, client *laraveltest.Client, pds *tests.PDS, user models.User, granted []string) *laraveltest.Client {
@@ -142,37 +112,6 @@ func failMirrors(t *testing.T, client *laraveltest.Client) {
 		if _, err := db.Exec(client.Context(), statement); err != nil {
 			t.Fatal(err)
 		}
-	}
-}
-
-func errorsOf(res *webtest.Response) map[string][]string {
-	if res.Request == nil || !res.Request.HasSession() {
-		return map[string][]string{}
-	}
-	return maps.Collect(res.Request.Session().Errors("default").All())
-}
-
-func assertError(t *testing.T, res *webtest.Response, key, message string) {
-	t.Helper()
-	assertRedirectedBack(t, res)
-	got := errorsOf(res)[key]
-	if len(got) == 0 || (message != "" && got[0] != message) {
-		t.Fatalf("errors = %v, want %s: %q", errorsOf(res), key, message)
-	}
-}
-
-func assertNoErrors(t *testing.T, res *webtest.Response) {
-	t.Helper()
-	assertRedirectedBack(t, res)
-	if errs := errorsOf(res); len(errs) > 0 {
-		t.Fatalf("errors = %v, want none", errs)
-	}
-}
-
-func assertRedirectedBack(t *testing.T, res *webtest.Response) {
-	t.Helper()
-	if res.Status != http.StatusSeeOther && res.Status != http.StatusFound {
-		t.Fatalf("status = %d, want a redirect back; body = %s", res.Status, res.Body)
 	}
 }
 

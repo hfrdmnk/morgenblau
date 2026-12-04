@@ -177,7 +177,7 @@ func newRouteEnv(t *testing.T, route pdsRoute) routeEnv {
 func (env routeEnv) serve(t *testing.T, route pdsRoute) *responseCheck {
 	t.Helper()
 	res := send(t, env.reader, route.method, route.path, route.body)
-	errs := errorsOf(res)
+	errs := tests.SessionErrors(res)
 	return &responseCheck{status: res.Status, body: res.Body, invalid: func(field string) bool {
 		if field == "" {
 			return len(errs) > 0

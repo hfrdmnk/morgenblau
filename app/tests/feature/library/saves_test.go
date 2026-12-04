@@ -81,7 +81,7 @@ func TestSavingWithoutAnItemURLIsInvalid(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodPost, "/saves", map[string]any{"itemUrl": "  "})
 
-	assertError(t, res, "itemUrl", "itemUrl is required")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "itemUrl", "itemUrl is required")
 	if commits := e.pds.Commits(); len(commits) != 0 {
 		t.Errorf("commits = %+v, want none", commits)
 	}
@@ -92,7 +92,7 @@ func TestSavingARecordTheLexiconRejectsFailsBeforeTheWrite(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodPost, "/saves", map[string]any{"itemUrl": "not-a-url"})
 
-	assertError(t, res, "invalid_record", "internal error")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "invalid_record", "internal error")
 	if commits := e.pds.Commits(); len(commits) != 0 {
 		t.Errorf("commits = %+v, want validation before the write", commits)
 	}
@@ -105,7 +105,7 @@ func TestSavingWhenThePDSFailsReportsItAndStoresNothing(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodPost, "/saves", map[string]any{"itemUrl": examplePost})
 
-	assertError(t, res, "upstream_error", "upstream PDS error")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "upstream_error", "upstream PDS error")
 	e.client.AssertDatabaseCount("saves", 0)
 }
 
@@ -143,7 +143,7 @@ func TestClearingASavesTagsDropsTheField(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodPatch, "/saves/3la", map[string]any{"tags": []string{}})
 
-	assertNoErrors(t, res)
+	tests.AssertRedirectedBackWithoutErrors(t, res.AssertRedirectBack())
 	if _, ok := e.pds.Records(lexicon.Save)["3la"]["tags"]; ok {
 		t.Errorf("record = %v, want no tags", e.pds.Records(lexicon.Save)["3la"])
 	}
@@ -158,7 +158,7 @@ func TestTaggingWithoutTagsIsInvalid(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodPatch, "/saves/3la", map[string]any{})
 
-	assertError(t, res, "tags", "tags is required")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "tags", "tags is required")
 	if commits := e.pds.Commits(); len(commits) != 0 {
 		t.Errorf("commits = %+v, want none", commits)
 	}
@@ -170,7 +170,7 @@ func TestTaggingAnotherReadersSaveIsNotFoundWithoutTouchingThePDS(t *testing.T) 
 
 	res := send(t, e.reader, http.MethodPatch, "/saves/3la", map[string]any{"tags": []string{"design"}})
 
-	assertError(t, res, "not_found", "not found")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "not_found", "not found")
 	if commits := e.pds.Commits(); len(commits) != 0 {
 		t.Errorf("commits = %+v, want none", commits)
 	}
@@ -183,7 +183,7 @@ func TestTaggingASaveChangedElsewhereConflictsWithoutOverwritingIt(t *testing.T)
 
 	res := send(t, e.reader, http.MethodPatch, "/saves/3la", map[string]any{"tags": []string{"design"}})
 
-	assertError(t, res, "conflict", "This save changed elsewhere. Try again.")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "conflict", "This save changed elsewhere. Try again.")
 	if _, ok := e.pds.Records(lexicon.Save)["3la"]["tags"]; ok {
 		t.Errorf("record = %v, want the other client's record left alone", e.pds.Records(lexicon.Save)["3la"])
 	}
@@ -198,7 +198,7 @@ func TestRemovingASaveDeletesTheRecordThenTheRow(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodDelete, "/saves/3la", nil)
 
-	assertNoErrors(t, res)
+	tests.AssertRedirectedBackWithoutErrors(t, res.AssertRedirectBack())
 	commits := e.pds.Commits()
 	if len(commits) != 1 || commits[0].Method != "com.atproto.repo.deleteRecord" || commits[0].Writes[0].Rkey != "3la" {
 		t.Fatalf("commits = %+v, want one delete of 3la", commits)
@@ -212,7 +212,7 @@ func TestRemovingAnotherReadersSaveIsNotFound(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodDelete, "/saves/3la", nil)
 
-	assertError(t, res, "not_found", "not found")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "not_found", "not found")
 	if commits := e.pds.Commits(); len(commits) != 0 {
 		t.Errorf("commits = %+v, want none", commits)
 	}
@@ -226,7 +226,7 @@ func TestRemovingASaveWhenThePDSFailsKeepsTheRow(t *testing.T) {
 
 	res := send(t, e.reader, http.MethodDelete, "/saves/3la", nil)
 
-	assertError(t, res, "upstream_error", "upstream PDS error")
+	tests.AssertRedirectedBackWithError(t, res.AssertRedirectBack(), "upstream_error", "upstream PDS error")
 	e.client.AssertDatabaseHas("saves", db.Values{"user_id": e.user.ID, "rkey": "3la"})
 }
 

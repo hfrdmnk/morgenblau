@@ -87,10 +87,9 @@ func sendFeedback(t *testing.T, reader *laraveltest.Client, form feedbackForm) *
 	for i, img := range form.images {
 		files = append(files, webtest.File{Field: fmt.Sprintf("images[%d]", i), Name: img.name, Content: img.data})
 	}
-	version := reader.WithoutRedirects().WithHeader("X-Inertia", "true").Get("/settings/general").Header.Get("X-Inertia-Version")
 	return reader.WithHeader("Accept", "text/html, application/xhtml+xml").
 		WithHeader("X-Inertia", "true").
-		WithHeader("X-Inertia-Version", version).
+		WithHeader("X-Inertia-Version", tests.AssetVersion(reader, "/settings/general")).
 		WithHeader("User-Agent", feedbackAgent).
 		From("http://localhost/settings/general").
 		Upload("http://localhost/feedback", fields, files...)

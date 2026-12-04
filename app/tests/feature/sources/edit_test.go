@@ -24,7 +24,7 @@ func TestEditingNothingCommitsNothing(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed)
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{}))
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -36,7 +36,7 @@ func TestEditingAnotherReadersSourceIsNotFound(t *testing.T) {
 	other := env.client.Create(factories.User)
 	seedFeed(t, env.client, other, env.pds, "3la", exampleFeed)
 
-	assertError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": "new"}), "not_found", "")
+	tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": "new"}), "not_found", "")
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -47,7 +47,7 @@ func TestABlankTitleClearsTheCustomTitle(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed, titled("Old Title"))
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": " \t "}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": " \t "}))
 
 	if _, ok := env.pds.Records(lexicon.Subscription)["3la"]["title"]; ok {
 		t.Errorf("record = %v, want the title cleared", env.pds.Records(lexicon.Subscription)["3la"])
@@ -59,7 +59,7 @@ func TestEditingTheTitleRewritesTheRecordWithItsSiteURL(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed, titled("Old Title"))
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": "New Title"}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": "New Title"}))
 
 	commits := env.pds.Commits()
 	if len(commits) != 1 || commits[0].Method != "com.atproto.repo.putRecord" {
@@ -79,7 +79,7 @@ func TestEditingPrimaryAndTags(t *testing.T) {
 		s.IsPrimary, s.Tags = true, db.NewJSON([]string{"News"})
 	})
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"primary": false, "tags": []string{"Tech", "Design"}}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"primary": false, "tags": []string{"Tech", "Design"}}))
 
 	record := env.pds.Records(lexicon.Subscription)["3la"]
 	if _, ok := record["primary"]; ok {
@@ -98,7 +98,7 @@ func TestMarkingPrimaryWritesItToTheRecord(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed)
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"primary": true}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"primary": true}))
 
 	if env.pds.Records(lexicon.Subscription)["3la"]["primary"] != true {
 		t.Errorf("record = %v", env.pds.Records(lexicon.Subscription)["3la"])
@@ -111,7 +111,7 @@ func TestTheSamePrimaryAndTagsCommitNothing(t *testing.T) {
 		s.IsPrimary, s.Tags = true, db.NewJSON([]string{"News", "Tech"})
 	})
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"primary": true, "tags": []string{"News", "Tech"}}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"primary": true, "tags": []string{"News", "Tech"}}))
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -123,7 +123,7 @@ func TestAPublicationsFeedURLCannotChange(t *testing.T) {
 	seedPublication(t, env.client, user, env.pds, nil)
 	before := len(env.pds.Commits())
 
-	assertError(t, send(t, env.reader, http.MethodPatch, "/sources/3std", map[string]any{"feedUrl": exampleFeed}), "feedUrl", "feed URL cannot be changed for a publication source")
+	tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPatch, "/sources/3std", map[string]any{"feedUrl": exampleFeed}), "feedUrl", "feed URL cannot be changed for a publication source")
 
 	if len(env.pds.Commits()) != before {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -138,7 +138,7 @@ func TestTheFirstPublicationEditCreatesASidecarWithoutTheStandardWriteScope(t *t
 	reader := signInWithScopes(t, client, pds, user, []string{"atproto"})
 	seedPublication(t, client, user, pds, nil, func(s *models.Subscription) { s.SidecarRkey = nil })
 
-	assertNoErrors(t, send(t, reader, http.MethodPatch, "/sources/3std", map[string]any{"title": "Custom"}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, reader, http.MethodPatch, "/sources/3std", map[string]any{"title": "Custom"}))
 
 	commits := pds.Commits()
 	if len(commits) != 1 || len(commits[0].Writes) != 1 || commits[0].Writes[0].Action != "create" || commits[0].Writes[0].Collection != lexicon.Subscription {
@@ -156,7 +156,7 @@ func TestALaterPublicationEditPutsTheExistingSidecar(t *testing.T) {
 	env, user := subscribe(t)
 	seedPublication(t, env.client, user, env.pds, nil)
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3std", map[string]any{"title": "Custom"}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3std", map[string]any{"title": "Custom"}))
 
 	commits := env.pds.Commits()
 	if len(commits) != 1 || commits[0].Method != "com.atproto.repo.putRecord" {
@@ -176,7 +176,7 @@ func TestRepointingAFeedKeepsItsMetadataAndStartsAFetchRun(t *testing.T) {
 		s.IsPrimary, s.Tags = true, db.NewJSON([]string{"Tech"})
 	})
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": playlist}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": playlist}))
 
 	source, _ := env.pds.Records(lexicon.Subscription)["3la"]["source"].(map[string]any)
 	if source["$type"] != lexicon.SourceRSS || source["feedUrl"] != playlist {
@@ -201,7 +201,7 @@ func TestTheShortsToggleKeepsTheChannelHandle(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeedAt(t, env.client, user, env.pds, "3la", channel, handle)
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": longForm}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": longForm}))
 
 	if source, _ := env.pds.Records(lexicon.Subscription)["3la"]["source"].(map[string]any); source["siteUrl"] != handle {
 		t.Errorf("source = %v, want siteUrl %s", source, handle)
@@ -221,7 +221,7 @@ func TestAnInvalidFeedURLIsRefused(t *testing.T) {
 			env, user := subscribe(t)
 			seedFeed(t, env.client, user, env.pds, "3la", exampleFeed)
 
-			assertError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": candidate}), "feedUrl", "invalid feed URL")
+			tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": candidate}), "feedUrl", "invalid feed URL")
 
 			if len(env.pds.Commits()) != 0 {
 				t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -236,7 +236,7 @@ func TestAnUnchangedFeedURLCommitsNothing(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed)
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": exampleFeed}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": exampleFeed}))
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -251,7 +251,7 @@ func TestRepointingOntoAFeedAlreadyFollowedIsRefused(t *testing.T) {
 	seedFeed(t, env.client, user, env.pds, "3la", channel)
 	seedFeed(t, env.client, user, env.pds, "3other", playlist)
 
-	assertError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": playlist}), "feedUrl", "already subscribed to that feed")
+	tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": playlist}), "feedUrl", "already subscribed to that feed")
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -268,9 +268,9 @@ func TestRepointingOntoASiteFollowedAsAPublicationIsRefused(t *testing.T) {
 
 	res := send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": "https://blog.example.com/feed.xml"})
 
-	assertError(t, res, "subscription", "")
-	if !strings.Contains(errorsOf(res)["subscription"][0], "not both") {
-		t.Errorf("errors = %v", errorsOf(res))
+	tests.AssertRedirectedBackWithError(t, res, "subscription", "")
+	if !strings.Contains(tests.SessionErrors(res)["subscription"][0], "not both") {
+		t.Errorf("errors = %v", tests.SessionErrors(res))
 	}
 	if len(env.pds.Commits()) != before {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -281,7 +281,7 @@ func TestAnOverlongTitleIsRefusedBeforeThePDS(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed)
 
-	assertError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": strings.Repeat("x", 200)}), "invalid_record", "")
+	tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"title": strings.Repeat("x", 200)}), "invalid_record", "")
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
