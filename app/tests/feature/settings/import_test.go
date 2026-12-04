@@ -91,11 +91,7 @@ func TestTheImportPageListsSourcesOnlyWhenAsked(t *testing.T) {
 	page := env.reader.Get("/settings/import").AssertOK().AssertInertia("Settings/Import").AssertProp("pendingFetches", 0)
 	page.AssertPropMissing("feeds")
 
-	reload := env.reader.WithHeader("X-Inertia", "true").
-		WithHeader("X-Inertia-Version", env.reader.WithoutRedirects().WithHeader("X-Inertia", "true").Get("/settings/import").Header.Get("X-Inertia-Version")).
-		WithHeader("X-Inertia-Partial-Component", "Settings/Import").
-		WithHeader("X-Inertia-Partial-Data", "feeds,pendingFetches").
-		Get("/settings/import").AssertOK()
+	reload := page.ReloadOnly("feeds", "pendingFetches").AssertOK()
 	feeds := reload.Prop[[]map[string]any]("feeds")
 	if len(feeds) != 1 || feeds[0]["feedUrl"] != exampleFeed || feeds[0]["fetchStatus"] != "waiting" {
 		t.Errorf("feeds = %v, want the reader's source with its fetch status", feeds)
