@@ -1,11 +1,10 @@
-package commands_test
+package verify_test
 
 import (
 	"encoding/json"
 	"testing"
 	"time"
 
-	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
 	"app/commands"
@@ -52,21 +51,29 @@ func TestInspectSnapshotsTheRunDatabase(t *testing.T) {
 	client.Create(factories.Save.For("user", &user), func(s *models.Save) {
 		s.Rkey, s.ItemURL = "3saveexample", "https://news.example.com/posts/1"
 	})
-	insert(t, client, "newsletter_addresses", db.Values{"user_id": user.ID, "local_part": "exampleletters", "created_at": now, "updated_at": now})
+	client.Create(factories.NewsletterAddress, func(a *models.NewsletterAddress) {
+		a.UserID, a.LocalPart = user.ID, "exampleletters"
+		a.CreatedAt, a.UpdatedAt = now, now
+	})
 	other := client.Create(factories.User, func(u *models.User) { u.DID = "did:plc:inspectotherexample" })
-	insert(t, client, "newsletter_addresses", db.Values{"user_id": other.ID, "local_part": "otherletters", "created_at": now, "updated_at": now})
-	insert(t, client, "newsletter_sources", db.Values{
-		"id": "01JEXAMPLESOURCE000000000A", "user_id": user.ID, "source_key": "manual:example", "identity_kind": "manual",
-		"title": "Example Letters", "created_at": now, "updated_at": now,
+	client.Create(factories.NewsletterAddress, func(a *models.NewsletterAddress) {
+		a.UserID, a.LocalPart = other.ID, "otherletters"
+		a.CreatedAt, a.UpdatedAt = now, now
 	})
-	insert(t, client, "newsletter_messages", db.Values{
-		"id": "01JEXAMPLEMESSAGE00000000A", "user_id": user.ID, "source_id": "01JEXAMPLESOURCE000000000A", "slug": "example-issue",
-		"dedupe_key": "example", "title": "Example Issue", "received_at": now, "has_blocked_remote_images": true,
-		"created_at": now, "updated_at": now,
+	client.Create(factories.NewsletterSource, func(s *models.NewsletterSource) {
+		s.ID, s.UserID, s.SourceKey, s.IdentityKind, s.Title = "01JEXAMPLESOURCE000000000A", user.ID, "manual:example", models.NewsletterIdentityManual, "Example Letters"
+		s.CreatedAt, s.UpdatedAt = now, now
 	})
-	insert(t, client, "sync_runs", db.Values{
-		"id": "01JEXAMPLERUN0000000000000", "user_id": user.ID, "kind": "sync_user", "trigger": "login", "status": "done",
-		"started_at": now, "created_at": now, "updated_at": now,
+	issue := "Example Issue"
+	client.Create(factories.NewsletterMessage, func(m *models.NewsletterMessage) {
+		m.ID, m.UserID, m.SourceID, m.Slug, m.DedupeKey = "01JEXAMPLEMESSAGE00000000A", user.ID, "01JEXAMPLESOURCE000000000A", "example-issue", "example"
+		m.Title, m.ReceivedAt, m.HasBlockedRemoteImages = &issue, now, true
+		m.CreatedAt, m.UpdatedAt = now, now
+	})
+	trigger := "login"
+	client.Create(factories.SyncRun, func(r *models.SyncRun) {
+		r.ID, r.UserID, r.Trigger, r.Status, r.StartedAt = "01JEXAMPLERUN0000000000000", &user.ID, &trigger, models.SyncRunDone, now
+		r.CreatedAt, r.UpdatedAt = now, now
 	})
 
 	snapshot, err := commands.SnapshotRun(ctx)
@@ -95,12 +102,5 @@ func TestInspectSnapshotsTheRunDatabase(t *testing.T) {
 		if encoded, _ := json.Marshal(got[key]); string(encoded) != value {
 			t.Errorf("%s = %s\nwant %s", key, encoded, value)
 		}
-	}
-}
-
-func insert(t *testing.T, client *laraveltest.Client, table string, values db.Values) {
-	t.Helper()
-	if err := db.Table(table).Insert(client.Context(), values); err != nil {
-		t.Fatal(err)
 	}
 }
