@@ -127,6 +127,11 @@ func LatestSync(ctx context.Context, userID int64) (*models.SyncRun, error) {
 
 func PruneSyncRuns(ctx context.Context) error {
 	cutoff := date.Now(ctx).Add(-SyncRunRetention)
+	newerFinishedReaderSync := db.Table("sync_runs as newer").
+		WhereColumn("newer.user_id", "=", "sync_runs.user_id").
+		WhereEq("newer.kind", models.SyncRunSyncUser).
+		WhereIn("newer.status", finishedRunStatuses).
+		WhereColumn("newer.started_at", ">", "sync_runs.started_at")
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		if err := failStaleRuns(ctx, db.Table("sync_runs")); err != nil {
 			return err
@@ -136,8 +141,7 @@ func PruneSyncRuns(ctx context.Context) error {
 			WhereLt("finished_at", cutoff).
 			WhereGroup(func(q *db.Query) *db.Query {
 				return q.WhereNe("kind", models.SyncRunSyncUser).
-					OrWhereRaw("exists (select 1 from sync_runs newer where newer.user_id = sync_runs.user_id and newer.kind = ? and newer.status in (?, ?) and newer.started_at > sync_runs.started_at)",
-						models.SyncRunSyncUser, models.SyncRunDone, models.SyncRunFailed)
+					OrWhereGroup(func(q *db.Query) *db.Query { return q.WhereExists(newerFinishedReaderSync) })
 			}).
 			Delete(ctx)
 		if err != nil {
