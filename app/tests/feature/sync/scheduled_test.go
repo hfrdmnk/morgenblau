@@ -1,14 +1,12 @@
 package sync_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 
 	"app/database/factories"
 	"app/models"
@@ -169,22 +167,10 @@ func TestTheSweepKeepsAFeedWhileOneOfItsEntriesIsSaved(t *testing.T) {
 
 func webSource(t *testing.T, client *laraveltest.Client, creator models.User, id string, offeredAt time.Time) {
 	t.Helper()
-	source := models.WebSource{
-		ID:              id,
-		ListingKey:      id + ".example.com/",
-		ListingURL:      "https://" + id + ".example.com/",
-		SiteURL:         "https://" + id + ".example.com/",
-		Recipe:          db.NewJSON(json.RawMessage(`{}`)),
-		Health:          models.WebSourceOK,
-		CreatedByUserID: creator.ID,
-		SetupAt:         offeredAt,
-		SetupHealth:     models.WebSourceOK,
-		SetupTriedAt:    offeredAt,
-		OfferedAt:       &offeredAt,
-	}
-	if err := model.Create(client.Context(), &source); err != nil {
-		t.Fatal(err)
-	}
+	client.Create(factories.WebSource, func(w *models.WebSource) {
+		w.ID, w.ListingKey, w.ListingURL, w.SiteURL = id, id+".example.com/", "https://"+id+".example.com/", "https://"+id+".example.com/"
+		w.CreatedByUserID, w.SetupAt, w.SetupTriedAt, w.OfferedAt = creator.ID, offeredAt, offeredAt, &offeredAt
+	})
 }
 
 func TestTheSweepDeletesWebSourcesNobodyFollowsOrWasOfferedDuringTheGrace(t *testing.T) {

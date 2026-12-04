@@ -136,10 +136,7 @@ func TestTheFirstPublicationEditCreatesASidecarWithoutTheStandardWriteScope(t *t
 	pds := tests.NewPDS(t)
 	pds.Install(client)
 	reader := signInWithScopes(t, client, pds, user, []string{"atproto"})
-	seedPublication(t, client, user, pds, nil)
-	if _, err := db.Exec(client.Context(), `UPDATE subscriptions SET sidecar_rkey = NULL`); err != nil {
-		t.Fatal(err)
-	}
+	seedPublication(t, client, user, pds, nil, func(s *models.Subscription) { s.SidecarRkey = nil })
 
 	assertNoErrors(t, send(t, reader, http.MethodPatch, "/sources/3std", map[string]any{"title": "Custom"}))
 
