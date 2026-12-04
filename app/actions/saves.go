@@ -15,6 +15,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"golang.org/x/net/html"
 
 	"app/atprepo"
@@ -85,15 +86,25 @@ func SaveURL(ctx context.Context, reader *models.User, sess *atsession.Session, 
 		}
 		return ref, nil
 	}, func(ref *atprepo.RecordRef) error {
-		_, err := db.Exec(ctx, `
-INSERT INTO saves (user_id, rkey, at_uri, item_url, feed_url, tags, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, '[]'::jsonb, ?, ?)
-ON CONFLICT (user_id, rkey) DO UPDATE SET
-    at_uri = excluded.at_uri,
-    item_url = excluded.item_url,
-    feed_url = excluded.feed_url,
-    updated_at = excluded.updated_at`,
-			reader.ID, atprepo.RkeyFromATURI(ref.URI), ref.URI, itemURL, nilIfEmpty(feedURL), now, now)
+		_, err := db.Table("saves").UpsertSet(ctx,
+			[]db.Values{{
+				"user_id":    reader.ID,
+				"rkey":       atprepo.RkeyFromATURI(ref.URI),
+				"at_uri":     ref.URI,
+				"item_url":   itemURL,
+				"feed_url":   nilIfEmpty(feedURL),
+				"tags":       db.NewJSON([]string{}),
+				"created_at": now,
+				"updated_at": now,
+			}},
+			[]string{"user_id", "rkey"},
+			db.Values{
+				"at_uri":     db.Excluded("at_uri"),
+				"item_url":   db.Excluded("item_url"),
+				"feed_url":   db.Excluded("feed_url"),
+				"updated_at": db.Excluded("updated_at"),
+			},
+		)
 		return err
 	})
 	if err != nil {
@@ -140,8 +151,11 @@ func TagSave(ctx context.Context, reader *models.User, sess *atsession.Session, 
 		}
 		return ref, nil
 	}, func(ref *atprepo.RecordRef) error {
-		_, err := db.Exec(ctx, `UPDATE saves SET at_uri = ?, tags = ?::jsonb, updated_at = ? WHERE user_id = ? AND rkey = ?`,
-			ref.URI, db.NewJSON(tagList), date.Now(ctx).UTC(), reader.ID, rkey)
+		_, err := model.Query[models.Save]().WhereEq("user_id", reader.ID).WhereEq("rkey", rkey).Update(ctx, db.Values{
+			"at_uri":     ref.URI,
+			"tags":       db.NewJSON(tagList),
+			"updated_at": date.Now(ctx).UTC(),
+		})
 		return err
 	})
 	if err != nil {
@@ -165,14 +179,14 @@ func RemoveSave(ctx context.Context, reader *models.User, sess *atsession.Sessio
 		}
 		return struct{}{}, nil
 	}, func(struct{}) error {
-		_, err := db.Exec(ctx, `DELETE FROM saves WHERE user_id = ? AND rkey = ?`, reader.ID, rkey)
+		_, err := model.Query[models.Save]().WhereEq("user_id", reader.ID).WhereEq("rkey", rkey).Delete(ctx)
 		return err
 	})
 	return err
 }
 
 func SaveTagLists(ctx context.Context, userID int64) ([][]string, error) {
-	lists, err := db.Select[db.JSON[[]string]](ctx, `SELECT tags FROM saves WHERE user_id = ? ORDER BY rkey`, userID)
+	lists, err := model.Query[models.Save]().WhereEq("user_id", userID).OrderBy("rkey").Pluck[db.JSON[[]string]](ctx, "tags")
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +217,7 @@ func listValues(lists []db.JSON[[]string]) [][]string {
 }
 
 func saveBy(ctx context.Context, userID int64, column, value string) (*models.Save, error) {
-	row, err := db.Table("saves").WhereEq("user_id", userID).WhereEq(column, value).First[models.Save](ctx)
+	row, err := model.Query[models.Save]().WhereEq("user_id", userID).WhereEq(column, value).First(ctx)
 	if db.IsNotFound(err) {
 		return nil, nil
 	}
