@@ -9,8 +9,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf8"
+
+	"go.laravel.com/task"
 )
 
 const judgePrompt = `You choose which lists on a web page form the stream of posts a reader subscribes to when they follow this page.
@@ -122,18 +123,21 @@ func aggregateVotes(votes []vote, heuristicOrder Order) (pick []int, order Order
 func runJudge(ctx context.Context, m Model, user string, n int, heuristicOrder Order) (JudgeRecord, error) {
 	votes := make([]vote, judgeVotes)
 	usages := make([]Usage, judgeVotes)
-	var wg sync.WaitGroup
+	g := task.NewGroup(ctx)
 	for i := range judgeVotes {
-		wg.Go(func() {
+		g.Go(func(ctx context.Context) error {
 			text, u, err := m.Complete(ctx, Prompt{System: judgePrompt, User: user, Effort: EffortHigh})
 			var v Verdict
 			if err == nil {
 				v, err = parseVerdict(text, n)
 			}
 			votes[i], usages[i] = vote{v: v, err: err}, u
+			return nil
 		})
 	}
-	wg.Wait()
+	if err := g.Wait(); err != nil {
+		return JudgeRecord{}, err
+	}
 	rec := JudgeRecord{Calls: judgeVotes}
 	for i, u := range usages {
 		rec.InputTokens += u.InputTokens
