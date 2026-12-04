@@ -421,7 +421,7 @@ func Unsubscribe(ctx context.Context, reader *models.User, sess *atsession.Sessi
 		return struct{}{}, nil
 	}, func(struct{}) error {
 		return db.Transaction(ctx, func(ctx context.Context) error {
-			_, err := db.Exec(ctx, `DELETE FROM subscriptions WHERE user_id = ? AND rkey = ?`, reader.ID, rkey)
+			_, err := model.Query[models.Subscription]().WhereEq("user_id", reader.ID).WhereEq("rkey", rkey).Delete(ctx)
 			return err
 		})
 	})
@@ -459,16 +459,19 @@ func sidecarMetadata(record map[string]any) (string, bool, []string) {
 	return title, primary, normalizeTags(rawTags)
 }
 
-const subscriptionColumns = `
-SELECT s.rkey, s.at_uri, s.feed_id, f.feed_url, s.kind, s.sidecar_rkey, s.title, s.is_primary, s.tags, s.created_at, f.site_url
-FROM subscriptions s JOIN feeds f ON f.id = s.feed_id`
+func subscriptionsWithFeed(userID int64) *db.Query {
+	return db.Table("subscriptions as s").
+		Join("feeds as f", "f.id", "=", "s.feed_id").
+		Select("s.rkey", "s.at_uri", "s.feed_id", "f.feed_url", "s.kind", "s.sidecar_rkey", "s.title", "s.is_primary", "s.tags", "s.created_at", "f.site_url").
+		WhereEq("s.user_id", userID)
+}
 
 func subscriptionByRkey(ctx context.Context, userID int64, rkey string) (*subscriptionRow, error) {
-	return optionalRow(db.SelectOne[subscriptionRow](ctx, subscriptionColumns+` WHERE s.user_id = ? AND s.rkey = ?`, userID, rkey))
+	return optionalRow(subscriptionsWithFeed(userID).WhereEq("s.rkey", rkey).First[subscriptionRow](ctx))
 }
 
 func subscriptionByFeedURL(ctx context.Context, userID int64, feedURL string) (*subscriptionRow, error) {
-	return optionalRow(db.SelectOne[subscriptionRow](ctx, subscriptionColumns+` WHERE s.user_id = ? AND f.feed_url = ?`, userID, feedURL))
+	return optionalRow(subscriptionsWithFeed(userID).WhereEq("f.feed_url", feedURL).First[subscriptionRow](ctx))
 }
 
 func findSubscription(ctx context.Context, userID int64, key string) (*subscriptionRow, error) {
@@ -507,10 +510,11 @@ type siteSubscription struct {
 }
 
 func subscriptionsWithSiteURL(ctx context.Context, userID int64) ([]siteSubscription, error) {
-	return db.Select[siteSubscription](ctx, `
-SELECT s.rkey, s.kind, f.feed_url, s.title, f.site_url, f.title AS catalog_title
-FROM subscriptions s JOIN feeds f ON f.id = s.feed_id
-WHERE s.user_id = ?`, userID)
+	return db.Table("subscriptions as s").
+		Join("feeds as f", "f.id", "=", "s.feed_id").
+		Select("s.rkey", "s.kind", "f.feed_url", "s.title", "f.site_url", "f.title as catalog_title").
+		WhereEq("s.user_id", userID).
+		Get[siteSubscription](ctx)
 }
 
 func rejectCrossKindSite(ctx context.Context, userID int64, kind, siteKey string) error {
@@ -530,7 +534,7 @@ func rejectCrossKindSite(ctx context.Context, userID int64, kind, siteKey string
 }
 
 func feedSiteURL(ctx context.Context, feedURL string) (string, error) {
-	site, err := db.SelectOne[*string](ctx, `SELECT site_url FROM feeds WHERE feed_url = ?`, feedURL)
+	site, err := db.Table("feeds").WhereEq("feed_url", feedURL).Value[*string](ctx, "site_url")
 	if db.IsNotFound(err) {
 		return "", nil
 	}
@@ -538,36 +542,66 @@ func feedSiteURL(ctx context.Context, feedURL string) (string, error) {
 }
 
 func upsertFeed(ctx context.Context, feedURL, kind, siteURL string, now time.Time) (int64, error) {
-	return db.SelectOne[int64](ctx, `
-INSERT INTO feeds (feed_url, kind, site_url, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (feed_url) DO UPDATE SET
-    site_url = COALESCE(NULLIF(excluded.site_url, ''), feeds.site_url),
-    updated_at = excluded.updated_at,
-    orphaned_at = NULL
-RETURNING id`, feedURL, kind, nilIfEmpty(siteURL), now, now)
+	_, err := db.Table("feeds").UpsertSet(ctx,
+		[]db.Values{{
+			"feed_url":   feedURL,
+			"kind":       kind,
+			"site_url":   nilIfEmpty(siteURL),
+			"created_at": now,
+			"updated_at": now,
+		}},
+		[]string{"feed_url"},
+		db.Values{
+			"site_url":    db.Raw("coalesce(nullif(?, ''), feeds.site_url)", db.Excluded("site_url")),
+			"updated_at":  db.Excluded("updated_at"),
+			"orphaned_at": nil,
+		},
+	)
+	if err != nil {
+		return 0, err
+	}
+	return db.Table("feeds").WhereEq("feed_url", feedURL).Value[int64](ctx, "id")
 }
 
 func upsertSubscription(ctx context.Context, sub models.Subscription) error {
-	_, err := db.Exec(ctx, `
-INSERT INTO subscriptions (user_id, feed_id, rkey, at_uri, kind, sidecar_rkey, title, is_primary, tags, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
-ON CONFLICT (user_id, rkey) DO UPDATE SET
-    feed_id = excluded.feed_id,
-    at_uri = excluded.at_uri,
-    sidecar_rkey = excluded.sidecar_rkey,
-    title = excluded.title,
-    is_primary = excluded.is_primary,
-    tags = excluded.tags,
-    updated_at = excluded.updated_at`,
-		sub.UserID, sub.FeedID, sub.Rkey, sub.AtURI, sub.Kind, sub.SidecarRkey, sub.Title, sub.IsPrimary, sub.Tags, sub.CreatedAt, sub.UpdatedAt)
+	_, err := db.Table("subscriptions").UpsertSet(ctx,
+		[]db.Values{{
+			"user_id":      sub.UserID,
+			"feed_id":      sub.FeedID,
+			"rkey":         sub.Rkey,
+			"at_uri":       sub.AtURI,
+			"kind":         sub.Kind,
+			"sidecar_rkey": sub.SidecarRkey,
+			"title":        sub.Title,
+			"is_primary":   sub.IsPrimary,
+			"tags":         sub.Tags,
+			"created_at":   sub.CreatedAt,
+			"updated_at":   sub.UpdatedAt,
+		}},
+		[]string{"user_id", "rkey"},
+		db.Values{
+			"feed_id":      db.Excluded("feed_id"),
+			"at_uri":       db.Excluded("at_uri"),
+			"sidecar_rkey": db.Excluded("sidecar_rkey"),
+			"title":        db.Excluded("title"),
+			"is_primary":   db.Excluded("is_primary"),
+			"tags":         db.Excluded("tags"),
+			"updated_at":   db.Excluded("updated_at"),
+		},
+	)
 	return err
 }
 
 func updateSubscription(ctx context.Context, userID int64, rkey, atURI string, feedID int64, sidecarRkey, title *string, primary bool, tagList []string, now time.Time) error {
-	_, err := db.Exec(ctx, `
-UPDATE subscriptions SET at_uri = ?, feed_id = ?, sidecar_rkey = ?, title = ?, is_primary = ?, tags = ?::jsonb, updated_at = ?
-WHERE user_id = ? AND rkey = ?`, atURI, feedID, sidecarRkey, title, primary, db.NewJSON(tagList), now, userID, rkey)
+	_, err := model.Query[models.Subscription]().WhereEq("user_id", userID).WhereEq("rkey", rkey).Update(ctx, db.Values{
+		"at_uri":       atURI,
+		"feed_id":      feedID,
+		"sidecar_rkey": sidecarRkey,
+		"title":        title,
+		"is_primary":   primary,
+		"tags":         db.NewJSON(tagList),
+		"updated_at":   now,
+	})
 	return err
 }
 
