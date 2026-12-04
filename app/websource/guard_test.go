@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+
+	"app/database/factories"
+	"app/models"
 )
 
 func sourceSetupSeq(t *testing.T, env *testEnv, id string) (recipe string, polls int) {
@@ -309,7 +312,7 @@ func TestModelStepsStopAtTheDailyBudget(t *testing.T) {
 		t.Error("the model stayed off a day after the budget was spent")
 	}
 	env.advance(8 * 24 * time.Hour)
-	env.exec(`INSERT INTO web_model_spend (spent_at, kind, usd) VALUES (?, 'setup', 1)`, env.now())
+	env.client.Create(factories.WebModelSpend, func(s *models.WebModelSpend) { s.SpentAt, s.USD = env.now(), 1 })
 	pollDue(t, env)
 	if last := env.gen.polls[len(env.gen.polls)-1].prev; last.AllowModelRepair || last.CheckDue {
 		t.Errorf("poll state = %+v, want repair and check kept off the model over budget", last)

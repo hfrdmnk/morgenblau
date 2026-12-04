@@ -10,6 +10,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"app/database/factories"
 	"app/models"
 )
 
@@ -122,7 +123,7 @@ func TestAnAnchorOfASharedSourceThatFailsLeavesItAsItWas(t *testing.T) {
 			env := newTestEnv(t)
 			first := unsureSource(t, env, otherReader, testDID)
 			if tc.overspent {
-				env.exec(`INSERT INTO web_model_spend (spent_at, kind, usd) VALUES (?, 'setup', 1)`, env.now())
+				env.client.Create(factories.WebModelSpend, func(s *models.WebModelSpend) { s.SpentAt, s.USD = env.now(), 1 })
 			}
 			before := sourceState(t, env, first.Source.ID)
 			spentBefore := spendRows(t, env)
