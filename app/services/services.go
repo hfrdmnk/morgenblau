@@ -79,6 +79,7 @@ type Services struct {
 	Publications   Publications
 	Newsletters    newsletters.Config
 	Captions       Captions
+	Claude         claude.Config
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -106,7 +107,8 @@ func New(env *config.Env, app *laravel.App) Services {
 		}
 	}
 
-	web := webSources(getenv, safeClient, app.Config().Server.Port)
+	claudeConfig := claude.Config{APIKey: getenv("ANTHROPIC_API_KEY")}
+	web := webSources(getenv, safeClient, app.Config().Server.Port, claudeConfig)
 	feeds := fetcher.New(append(localNetwork.FeedFetchOptions(), fetcher.WithLocalFeeds(func(u *url.URL) bool { return web.IsFeedURL(u.String()) }, web.FeedHandler()))...)
 	publications := standardfeed.NewClient(directory, safeClient)
 
@@ -128,8 +130,9 @@ func New(env *config.Env, app *laravel.App) Services {
 		FeedFinder:     feedfinder.New(safeClient).WithStandardResolver(publications),
 		FeedFetcher:    feeds,
 		Publications:   publications,
-		Newsletters:    newsletterConfig(env),
+		Newsletters:    newsletterConfig(env, app.Config().App.Env),
 		Captions:       youtube.New(safeClient, localNetwork.YouTubeOrigin()),
+		Claude:         claudeConfig,
 	}
 }
 
@@ -137,12 +140,12 @@ func (s *Services) NewsletterConfig() newsletters.Config {
 	return s.Newsletters
 }
 
-func newsletterConfig(env *config.Env) newsletters.Config {
+func newsletterConfig(env *config.Env, appEnv config.Environment) newsletters.Config {
 	cfg := newsletters.Config{
 		WebhookSecret:   env.String("POSTSHIBA_WEBHOOK_SECRET", ""),
 		MaxMessageBytes: env.Value("NEWSLETTER_MAX_MESSAGE_BYTES", newsletters.DefaultMaxMessageBytes, positiveBytes),
 	}
-	if cfg.WebhookSecret == "" && env.String("APP_ENV", "") == "local" {
+	if cfg.WebhookSecret == "" && appEnv == config.Local {
 		cfg.WebhookSecret = newsletters.LocalWebhookSecret
 	}
 	cfg.Domain = env.String("NEWSLETTER_DOMAIN", "")
@@ -208,7 +211,7 @@ func allowlist(env *config.Env) access.Allowlist {
 	return env.Value("ALPHA_ALLOWED_DIDS", access.Allowlist{}, didList(access.ParseAllowlist))
 }
 
-func webSources(getenv func(string) string, client *http.Client, port int) *websource.Service {
+func webSources(getenv func(string) string, client *http.Client, port int, claudeConfig claude.Config) *websource.Service {
 	cfg := websource.Config{GenerationsPerHour: websource.GenerationsPerReaderHour}
 	base, err := websource.PublicBaseURL(getenv, port)
 	if err == nil {
@@ -221,7 +224,7 @@ func webSources(getenv func(string) string, client *http.Client, port int) *webs
 	var gen websource.Generator
 	if err == nil {
 		var model bool
-		gen, model, err = websource.NewGenerator(client, claude.Config{APIKey: getenv("ANTHROPIC_API_KEY")})
+		gen, model, err = websource.NewGenerator(client, claudeConfig)
 		slog.Info("feed generation", "model", model)
 	}
 	if err != nil {
