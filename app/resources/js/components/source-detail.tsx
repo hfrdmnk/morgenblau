@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { BackLink } from '@/components/back-link';
-import { ItemList, ListError, ListItem } from '@/components/item-list';
+import { ItemList, ListItem } from '@/components/item-list';
 import { PostList } from '@/components/ui/post-list';
 import { SourceIcon } from '@/components/ui/source-icon';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -11,11 +11,9 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { GutterMark, PrimaryMark } from '@/components/ui/source-mark';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useSources, type SourceEntry } from '@/hooks/use-sources';
+import type { SourceEntry } from '@/hooks/use-sources';
 import { entryHref, PATHS } from '@/lib/paths';
 import { formatDate } from '@/lib/source-display';
-
-type Loadable<T> = ReturnType<typeof useSources<T>>;
 
 export function SourceDetailPage({ children }: { children: ReactNode }) {
     return (
@@ -113,7 +111,7 @@ export function SourceEntries({
 }: {
     title: string;
     from: string;
-    state: Loadable<SourceEntry[]>;
+    entries?: SourceEntry[];
     empty: string;
 }) {
     return (
@@ -126,21 +124,16 @@ export function SourceEntries({
 function EntriesBody({
     label,
     from,
-    state,
+    entries,
     empty,
 }: {
     label: string;
     from: string;
-    state: Loadable<SourceEntry[]>;
+    entries?: SourceEntry[];
     empty: string;
 }) {
     return (
-        <Skeleton
-            data={state.status === 'loaded' ? state.data : null}
-            error={state.status === 'error' ? <ListError label={label} retry={state.retry} /> : undefined}
-            label={`Loading ${label}`}
-            sample={SAMPLE_ENTRIES}
-        >
+        <Skeleton data={entries} label={`Loading ${label}`} sample={SAMPLE_ENTRIES}>
             {(entries) =>
                 entries.length ? (
                     <PostList>
@@ -177,22 +170,13 @@ const SAMPLE_ENTRIES: SourceEntry[] = [
     publishedAt: '2026-01-01T00:00:00Z',
 }));
 
-export function SourceUnavailable({
-    state,
-    label,
-}: {
-    state: Extract<Loadable<unknown>, { status: 'error' }>;
-    label: string;
-}) {
-    if (state.notFound) {
-        return (
-            <Frame gap="m" role="alert">
-                <Text as="h1" size="3xl" tracking="tight" weight="medium">
-                    Source unavailable
-                </Text>
-                <Text tone="muted">It may have been removed from your sources.</Text>
-            </Frame>
-        );
-    }
-    return <ListError label={label} retry={state.retry} />;
+export function SourceUnavailable() {
+    return (
+        <Frame gap="m" role="alert">
+            <Text as="h1" size="3xl" tracking="tight" weight="medium">
+                Source unavailable
+            </Text>
+            <Text tone="muted">It may have been removed from your sources.</Text>
+        </Frame>
+    );
 }
