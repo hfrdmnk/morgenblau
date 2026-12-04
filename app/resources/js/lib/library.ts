@@ -52,14 +52,15 @@ export function saveKey(save: LibrarySave): string {
 export const LIBRARY_PROPS = ['saves'];
 
 export function deleteSave(save: LibrarySave): Promise<unknown> {
-    if (save.kind === 'newsletter') return submit('delete', newsletterSavePath(save.id));
+    if (save.kind === 'newsletter') return submit('delete', newsletterSavePath(save.id), { only: LIBRARY_PROPS });
     return submit('delete', savePath(save.rkey), { only: LIBRARY_PROPS });
 }
 
 export async function saveAgain(save: LibrarySave): Promise<void> {
     if (save.kind === 'newsletter') {
-        const id = await saveNewsletter(save.messageId);
-        if (id && save.tags?.length) await submit('patch', newsletterSavePath(id), { data: { tags: save.tags } });
+        const id = await saveNewsletter(save.messageId, LIBRARY_PROPS);
+        if (id && save.tags?.length)
+            await submit('patch', newsletterSavePath(id), { data: { tags: save.tags }, only: LIBRARY_PROPS });
         return;
     }
     const rkey = await saveURL(save.itemUrl, save.feedUrl, LIBRARY_PROPS);
@@ -80,8 +81,8 @@ export function newsletterSavePath(id: string): string {
     return `/newsletter-saves/${encodeURIComponent(id)}`;
 }
 
-export async function saveNewsletter(messageId: string): Promise<string | null> {
-    const page = await submit('post', '/newsletter-saves', { data: { messageId } });
+export async function saveNewsletter(messageId: string, only?: string[]): Promise<string | null> {
+    const page = await submit('post', '/newsletter-saves', { data: { messageId }, only });
     return page.flash.newsletterSaveId ?? null;
 }
 
