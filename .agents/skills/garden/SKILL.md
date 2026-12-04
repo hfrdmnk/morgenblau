@@ -131,7 +131,7 @@ Every law heading carries an "Enforced by:" list. A "Check by hand" line is allo
 
 ### 2.5 Docs and skills vs code
 
-Scope: every AGENTS.md (`CLAUDE.md` points at the root one), `SPEC.md`, `LAWS.md`, and every `SKILL.md` under `.agents/skills/` with the files it links. For the verify skill's `features/`, check only that references resolve; its content is the verify skill's job. Resolve every reference:
+Scope: every AGENTS.md, `SPEC.md`, `LAWS.md`, and every `SKILL.md` under `.agents/skills/` with the files it links. For the verify skill's `features/`, check only that references resolve; its content is the verify skill's job. Resolve every reference:
 
 - repo paths exist (`test -e`): markdown links relative to the doc, backticked paths relative to the doc's directory or else the repo root; `#anchors` and prose section references ("SPEC.md, Newsletters") match a heading in the target
 - `bun run <script>` is in `package.json`, or is a Bun built-in

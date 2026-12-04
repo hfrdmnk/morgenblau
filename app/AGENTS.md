@@ -50,13 +50,13 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 
 # Morgenblau on Laravel for Go
 
-Morgenblau's product. It was ported from a Go + sqlc + SQLite + React SPA app (in git history before the switch to Laravel for Go; `git log -- app/internal` finds it). The root `SPEC.md` owns product rules; `LAWS.md` here owns the app's invariants and how each is enforced.
+Morgenblau's product. The root `SPEC.md` owns product rules; `LAWS.md` here owns the app's invariants and how each is enforced.
 
 ## Compatibility
 
 - The `verify-morgenblau` feature files in `.agents/skills/verify-morgenblau/features/` describe what users see.
-- Byte-compatible surfaces (an external client reads them): `/user/{did}/following.{json,opml}`, `/oauth-client-metadata.json`, `/oauth-jwks.json`, `/feed/{id}` and `/web/{id}`, OPML export, `POST /webhooks/postshiba`. Their bodies match the old app's byte for byte; the framework's `X-Content-Type-Options`, `X-Frame-Options` and `X-Request-Id` headers on them stay. Plain non-Inertia routes, not JSON APIs: the image, favicon, avatar and newsletter-asset proxies.
-- Dropped on purpose: the built-in SMTP receiver and its ACME certificates (newsletters arrive only through the PostShiba webhook; outbound feedback mail goes through the `smtp` mailer in `mails/smtp.go`, since Laravel for Go ships no SMTP mailer), Litestream, Fly, `SESSION_COOKIE_KEY`, `SESSION_STORE_KEYS` (Laravel's session and `APP_KEY` replace them).
+- External surfaces (other clients read them): `/user/{did}/following.{json,opml}`, `/oauth-client-metadata.json`, `/oauth-jwks.json`, `/feed/{id}` and `/web/{id}`, OPML export, `POST /webhooks/postshiba`. Keep their bodies stable; the framework's `X-Content-Type-Options`, `X-Frame-Options` and `X-Request-Id` headers on them stay. Plain non-Inertia routes, not JSON APIs: the image, favicon, avatar and newsletter-asset proxies.
+- Mail: newsletters arrive only through the PostShiba webhook; Morgenblau runs no SMTP receiver. Outbound feedback mail goes through the `smtp` mailer in `mails/smtp.go`, since Laravel for Go ships no SMTP mailer.
 
 ## Layout
 
@@ -71,7 +71,7 @@ Morgenblau's product. It was ported from a Go + sqlc + SQLite + React SPA app (i
 ## Database
 
 - Postgres everywhere: dev, tests (`laraveltest.RefreshDatabase`) and production on Laravel Cloud. Models and the query builder; `db.Select`/`db.Exec` with bound `?` parameters only where the builder cannot express a query.
-- Timestamps are `timestamp` columns read as `time.Time`; an undated feed entry has `published_at` NULL (was `''`). Tags are JSONB arrays. Encrypted material uses `crypt.Encrypted[T]` fields on `text` columns.
+- Timestamps are `timestamp` columns read as `time.Time`; an undated feed entry has `published_at` NULL. Tags are JSONB arrays. Encrypted material uses `crypt.Encrypted[T]` fields on `text` columns.
 - Migrations are forward-only: Laravel Cloud runs `./app migrate --force` on every deploy, so never edit, rename or delete one on `main`; add a new one. `scripts/check-migrations.sh` enforces it in CI.
 
 ## Code rules
@@ -89,7 +89,7 @@ Morgenblau's product. It was ported from a Go + sqlc + SQLite + React SPA app (i
 
 ### How a page gets its data
 
-Pages follow these rules. `api()` remains only for JSON lookups and downloads that are not page props, such as the add-source preview and OPML export:
+Pages follow these rules. `api()` is only for JSON lookups and downloads that are not page props, such as the add-source preview and OPML export:
 
 - Props: the handler renders `inertia.Render("<Area>/<Page>", inertia.Props{...})` (or `inertia.RenderPage` with a struct) and the page types its props to match, route parameters included (`Entries/Show` takes `slug`). Slow props go through `inertia.Defer`, and the page keeps its `Skeleton` while the prop is `undefined`. Shared props are typed in `resources/js/types/inertia.d.ts`; `useAppProfile()` reads `auth.user`.
 - Forms: Inertia `<Form action method>`, or `useForm` when the code needs the values, posting to a web route whose handler validates with `r.Validate` (`web.Invalid` for later checks) and redirects back. Buttons and command-menu steps that change data call `router.post`/`patch`/`delete` with `preserveScroll: true` and `only` naming the props that change. A redirect to another site is `inertia.Location`.
@@ -98,7 +98,7 @@ Pages follow these rules. `api()` remains only for JSON lookups and downloads th
 
 ## Scale to zero
 
-Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for every scheduled task. Every task in `commands/schedule.go` runs on `commands.WakeCron` with `OnOneRunner`; never schedule anything more often. Work that used to run in a background goroutine or a per-minute poll (feed refresh, generated-feed polls, the newsletter processor, sweeps, GC) runs either on that tick or as a queued job dispatched by the request that creates the work.
+Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for every scheduled task. Every task in `commands/schedule.go` runs on `commands.WakeCron` with `OnOneRunner`; never schedule anything more often. No background goroutines or per-minute polls: recurring work (feed refresh, generated-feed polls, the newsletter processor, sweeps, GC) runs either on that tick or as a queued job dispatched by the request that creates the work.
 
 ## PDS writes (law 1)
 
@@ -106,6 +106,6 @@ Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for
 
 ## Cross-area events
 
-Areas talk through `events/`: `ReaderSignedIn` and `ReaderEntered` (account), `ReaderNeedsSync` (any area that needs a reconciliation). The sync area registers their listeners in `listeners.All`. Dispatching an event nobody listens to yet is a no-op, so an area can depend on another through an event before that area lands.
+Areas talk through `events/`: `ReaderSignedIn` and `ReaderEntered` (account), `ReaderNeedsSync` (any area that needs a reconciliation). The sync area registers their listeners in `listeners.All`.
 
-`FeedNeedsFetch` asks sync to fetch one feed for a reader (adding a source). Its dispatcher first creates a pending `models.SyncRun` of kind `fetch_feed` and passes its ID, so the page can poll that run at once. `sync_runs` replaces app/'s in-memory job tracker: the sync area writes its status, and any page reads it.
+`FeedNeedsFetch` asks sync to fetch one feed for a reader (adding a source). Its dispatcher first creates a pending `models.SyncRun` of kind `fetch_feed` and passes its ID, so the page can poll that run at once. `sync_runs` tracks sync jobs: the sync area writes its status, and any page reads it.

@@ -1,6 +1,6 @@
 # Morgenblau Spec
 
-> Product scope, data ownership, and architectural guardrails for the initial deployable version.
+> Product scope, data ownership, and architectural guardrails for v1.
 > Brand feeling and art direction live in [BRAND.md](./BRAND.md). Schemas and implementation details live in the files referenced below.
 
 ---
@@ -9,9 +9,9 @@
 
 ## A Personal Daily Newspaper
 
-Morgenblau collects sources the reader chooses into finite daily digests. The initial release should replace NetNewsWire for everyday reading, without unread counts or pressure to catch up. It remains a deployed application for multiple users, each with their own sources and Library.
+Morgenblau collects sources the reader chooses into finite daily digests. V1 should replace NetNewsWire for everyday reading, without unread counts or pressure to catch up. It is a hosted application for multiple users, each with their own sources and Library.
 
-ATProto provides identity and ownership of supported reading records. Social features are outside this release.
+ATProto provides identity and ownership of supported reading records. Social features are outside v1.
 
 </vision>
 
@@ -21,13 +21,11 @@ ATProto provides identity and ownership of supported reading records. Social fea
 
 ## Release Boundary
 
-V1 includes daily digests, an in-app reader, RSS/Atom and native Standardfeed subscriptions, inbound email newsletters, OPML import/export, and Library saves with tags. Blog posts, YouTube videos, newsletters, and existing microblog handling are supported. Source tags, save commentary, and custom Views remain in scope.
+V1 includes daily digests, an in-app reader, RSS/Atom and native Standardfeed subscriptions, inbound email newsletters, OPML import/export, and Library saves with tags. Blog posts, YouTube videos, newsletters, and microblog posts are supported. Source tags, save commentary, and custom Views are also part of v1.
 
-The app is responsive and installable as a PWA. Without a network it still opens and shows what the reader last loaded on that device (see Device copies under Data Ownership). Offline mutation sync is outside v1.
+The app is responsive and installable as a PWA. Pages render on the server, so opening one needs a network; a page already open keeps what it loaded (see Device copies under Data Ownership). Offline mutation sync is outside v1.
 
-Sharing, discovery recommendations, following users, public reader profiles, network Library sections, and article social context are excluded. The one public reader surface is the opt-in following list under Sources and Refresh. Jetstream and network-wide ingestion are unnecessary for this scope. Resolving a pasted URL into a subscribable source remains part of adding sources.
-
-**Current simplification pass:** remove excluded features and their supporting code, simplify the specification and local schema, and preserve the retained reading flows. This pass does not complete missing v1 features such as email ingestion, OPML, Library tag editing, or PWA installation.
+Sharing, discovery recommendations, following users, public reader profiles, network Library sections, and article social context are excluded. The one public reader surface is the opt-in following list under Sources and Refresh. Jetstream and network-wide ingestion are unnecessary for this scope. Resolving a pasted URL into a subscribable source is part of adding sources.
 
 </v1-scope>
 
@@ -83,7 +81,7 @@ A source with several entries on one day shows its latest entry in its place, wi
 
 **From the past week.** Today's digest ends with a link to `/catchup`, a separate page with at most ten posts from the seven local days before today, newsletters included, so an infrequent source is not lost in a busy week. Each source shows its best post, and a source that publishes less often ranks higher; a primary source is boosted and a post the reader opened is damped. Only opens from before today count, so the list stays the same all day and changes only when the day does. The ranking and its constants live in `app/actions/catchup.go`.
 
-The in-app reader remains the default for articles, with an option to open the original URL. YouTube playback and inline microblog rendering remain supported. Default content-type filters and custom Views are retained product scope.
+The in-app reader is the default for articles, with an option to open the original URL. YouTube playback and inline microblog rendering are supported. Default content-type filters and custom Views are part of v1.
 
 **YouTube transcripts.** A YouTube video shows its own caption track under the player, so the reader can read along, jump by timestamp and see the playing passage marked. The track follows the video: its default caption language, a manual track over an auto-generated one (labelled "Auto-generated"), no machine translation, nothing for videos over four hours. It is fetched the first time anyone opens the video, never at ingest or on save, and stored for every later reader. Transcripts are best-effort: a video without captions or a refused fetch shows the video as before, with no error. `app/youtube/` owns the fetch; `app/handlers/transcripts/` owns storage and the route.
 
@@ -102,7 +100,7 @@ Content classification belongs to ingestion. The fetch pipelines in `app/synceng
 
 ## Sources and Refresh
 
-Readers add feeds by URL, including website feed discovery, YouTube channel resolution, and native Standardfeed publications. The source resolver lives in `app/feedfinder/`. Source titles, tags, and primary status remain editable. A reader follows a site through its RSS feed or its Standardfeed publication, never both: the picker disables the other kind, and the server rejects a new add or feed URL change that would create the pair (`rejectCrossKindSite` in `app/actions/subscriptions.go`). Pairs that already exist stay.
+Readers add feeds by URL, including website feed discovery, YouTube channel resolution, and native Standardfeed publications. The source resolver lives in `app/feedfinder/`. Source titles, tags, and primary status are editable. A reader follows a site through its RSS feed or its Standardfeed publication, never both: the picker disables the other kind, and the server rejects a new add or feed URL change that would create the pair (`rejectCrossKindSite` in `app/actions/subscriptions.go`). Pairs that already exist stay.
 
 Feed content refreshes on login, manual refresh, source addition, and a background sweep. User-triggered work runs asynchronously; adding a source fetches that source. The background sweep refreshes the shared catalog without reconciling user PDS records. Scheduling, duplicate-work guards, and upstream backoff belong to `app/syncengine/` and `app/fetcher/`; generated feeds keep their own poll schedule, repair budget and backoff in `app/websource/`.
 
@@ -112,12 +110,12 @@ OPML import/export covers RSS/Atom subscriptions, including YouTube feeds. It ex
 
 **Public following list.** A reader can opt in to publishing their feed subscriptions at `/user/<did>/following.opml` and `/user/<did>/following.json`, for blogrolls and SocialSpec's `following.opml`. It is off by default; the choice is a server-owned setting, not a PDS record, so no lexicon changes. The list is served from the local mirror, so a DID that never signed in to Morgenblau, or has not opted in, gets the same 404: the endpoint reveals neither membership nor the setting, and never fetches a PDS on a visitor's behalf. It holds only PDS-authoritative feed subscriptions, RSS/Atom and Standardfeed; newsletters never appear. OPML lists a Standardfeed source as a `type="link"` outline to its site URL, since a publication has no feed URL. Filters (`tag`, `excludeTag`, `kind`, `excludeKind`, `primary`, and `folders` for OPML) narrow the list and never add to it. Responses allow any origin and are briefly cacheable. The handler in `app/handlers/followinglists/` owns the filters and both encodings.
 
-**Generated feeds.** A site without a feed can still be followed. `app/feedfinder/` first looks for a feed the site hides (anchors, icons, `meta rss-feed`, common paths); from a homepage it also looks on the writing section the homepage links (`/blog`, `/writing`); only when none exists does the reader get the offer to generate one. A generated feed is a server-owned web source with an opaque ID, created only by signed-in readers and shared per site, served as RSS at `/feed/<id>`; the reader's PDS record is an ordinary `#rssFeed` subscription to that URL, so no lexicon changes. `/web/<id>` is a permanent alias: PDS records made before the move still name it, so it is served, polled and recognized as the same generated feed. Never put a target URL in the feed path: that shape is an open proxy. `app/webfeed/` owns extraction, the recipe, the poll, the detector and the repair ladder; `app/websource/` owns storage, the feed endpoint, scheduling and spend limits. A feed reader outside Morgenblau that fetches either URL follows the source as a subscription does: it keeps it polled and out of the sweep.
+**Generated feeds.** A site without a feed can still be followed. `app/feedfinder/` first looks for a feed the site hides (anchors, icons, `meta rss-feed`, common paths); from a homepage it also looks on the writing section the homepage links (`/blog`, `/writing`); only when none exists does the reader get the offer to generate one. A generated feed is a server-owned web source with an opaque ID, created only by signed-in readers and shared per site, served as RSS at `/feed/<id>`; the reader's PDS record is an ordinary `#rssFeed` subscription to that URL, so no lexicon changes. Older PDS records name `/web/<id>`, so it is a permanent alias: served, polled and recognized as the same generated feed. Never put a target URL in the feed path: that shape is an open proxy. `app/webfeed/` owns extraction, the recipe, the poll, the detector and the repair ladder; `app/websource/` owns storage, the feed endpoint, scheduling and spend limits. A feed reader outside Morgenblau that fetches either URL follows the source as a subscription does: it keeps it polled and out of the sweep.
 
 - Link-only: a generated feed serves title, link, date and a short excerpt. Full text still comes from in-reader extraction, so Morgenblau stays a reader rather than a republisher.
 - The first poll is history: undated posts found at setup never fill today's newspaper; a post the site itself dates today appears like any feed's. Later undated posts get the time Morgenblau first saw them.
 - A routine poll never calls a model. Claude Haiku 5.5 (`app/claude/`) runs in four places only: the setup judge when the heuristic is unsure, induction when setup finds fewer than three posts (it writes CSS selectors that later polls apply without a model), at most one model repair per site per day, and a weekly check per source. The weekly check can raise an alarm, never close one; its alarm stands until a repair finds a different list, a later check stops doubting, or the reader points at a post. Model spend has a daily budget (`WEB_MODEL_DAILY_USD`).
-- The section page wins: when a pasted homepage teases posts that live under a section it links, or lists too few, setup builds from that section page if it serves a healthy list holding the homepage's posts. Pasting the homepage or the section finds the same feed. A source that moves keeps its `/web/<id>`, so readers only gain history and no PDS record changes (`storeSetup`, `checkSection` in `app/websource/`).
+- The section page wins: when a pasted homepage teases posts that live under a section it links, or lists too few, setup builds from that section page if it serves a healthy list holding the homepage's posts. Pasting the homepage or the section finds the same feed. A source that moves keeps its ID, so readers only gain history and no PDS record changes (`storeSetup`, `checkSection` in `app/websource/`).
 - A listing that builds its post list in the browser gets no generated feed and the reader is told so; Morgenblau does not render pages.
 - Health lives in Sources: a generated feed that needs attention says so there and stays quiet in the newspaper. A site that blocks us reads "This site blocks feed readers".
 - An honest fetcher: `safehttp.UserAgent` identifies Morgenblau without a generic client token, requests carry the page's own language, and listing pages honor robots.txt at setup and on every poll. Sites that block our fetch get their feed or sitemap, or nothing; Morgenblau never renders them in a browser to get around that.
@@ -152,7 +150,7 @@ Stopping a Newsletter moves it to **Stopped newsletters**, where it can be re-en
 
 **Unsubscribe and delete** is offered once a direct delivery from the source has carried an https `List-Unsubscribe` URL with `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058); a forwarded message's links belong to whoever forwarded it and are never kept. The server sends the one-click POST without following redirects, and deletes the source and its unsaved messages only after a 2xx answer; any other outcome changes nothing and tells the reader. When one-click fails or is not offered, the reader can unsubscribe by hand and then **Delete** the source, which removes it the same way without contacting the sender. Saved messages stay in the Library. A deleted source frees its identity, so later mail from the same sender, whether a late issue or a deliberate re-subscribe, starts a new source.
 
-Newsletter data is scoped to its owner and must never enter the shared feed-content cache. The reader's own device copies may hold their newsletter messages, under the device-copy rule in Data Ownership. The existing public lexicons remain unchanged for this release.
+Newsletter data is scoped to its owner and must never enter the shared feed-content cache. The reader's own device copies may hold their newsletter data, under the device-copy rule in Data Ownership. Newsletters add nothing to the public lexicons.
 
 Owner matching is enforced by both the private service and relational constraints. A newsletter save uses the private path even when its message has a public web-version URL.
 
@@ -168,7 +166,7 @@ The Library contains the user's own saved entries, with optional commentary and 
 
 Saves have no read or archived state. The Library shows two views of the same saves: Recent, the newest few (`RECENT_SIZE` in `app/resources/js/lib/library.ts`), so the reading queue never grows into a backlog; and Everything, every save sorted by title, site or time, and searchable by title, site and tag (`searchSaves` in the same file). Neither view shows counts of what is unread.
 
-Existing URL-based saves remain `blue.morgen.feed.save` records. They are product-private: those PDS records are technically public, but Morgenblau does not display another person's saves or derive popularity signals from them. Newsletter saves follow the private newsletter storage rule above, including when the message has a public web-version URL.
+URL-based saves are `blue.morgen.feed.save` records. They are product-private: those PDS records are technically public, but Morgenblau does not display another person's saves or derive popularity signals from them. Newsletter saves follow the private newsletter storage rule above, including when the message has a public web-version URL.
 
 </library>
 
@@ -186,9 +184,9 @@ Operator usage pages live under `/admin`. The `readers.Admin` route middleware i
 
 Explicitly opted-in local development may sign into a dedicated development account with server-held ATProto credentials, without an OAuth callback. This grants real PDS access, including writes, and must be unavailable outside local mode. `app/atsession/` owns the development gate, in-memory password-session lifecycle, and shared session representation. Password authority must not be represented as an OAuth scope grant. Development sessions do not survive server restart; the shortcut can establish a new session independently.
 
-OAuth session material is encrypted at rest. The browser receives only a sealed session reference in an HttpOnly cookie, secure in deployment. Session creation, encryption, refresh coordination, and scope requirements are owned by `app/oauth/` and `app/readers/`.
+OAuth session material is encrypted at rest. The browser receives only the framework's session cookie, HttpOnly and secure over HTTPS. Session creation, encryption, refresh coordination, and scope requirements are owned by `app/oauth/` and `app/readers/`.
 
-Keep the existing Morgenblau permission-set lexicon unchanged. Standardfeed subscription writes still need their own grant; Standardfeed recommendation writes are outside v1. A missing required grant prompts reauthentication rather than silently falling back to another authority.
+Keep the Morgenblau permission-set lexicon unchanged. Standardfeed subscription writes still need their own grant; Standardfeed recommendation writes are outside v1. A missing required grant prompts reauthentication rather than silently falling back to another authority.
 
 </authentication>
 
@@ -198,9 +196,9 @@ Keep the existing Morgenblau permission-set lexicon unchanged. Standardfeed subs
 
 ## Data Ownership
 
-**PDS-authoritative records:** existing feed subscriptions and URL-based saves belong to the user's PDS. Their Postgres rows are derived indexes, partitioned by user. Reconciliation lists the relevant PDS collections and applies changes locally. A concurrent local mirror write must survive a listing snapshot that predates it; see `reconcileCollection` in `app/syncengine/reconcile.go`.
+**PDS-authoritative records:** feed subscriptions and URL-based saves belong to the user's PDS. Their Postgres rows are derived indexes, partitioned by user. Reconciliation lists the relevant PDS collections and applies changes locally. A concurrent local mirror write must survive a listing snapshot that predates it; see `reconcileCollection` in `app/syncengine/reconcile.go`.
 
-Mutations validate against the existing lexicon, write to the PDS, then mirror locally. Each mutation request makes at most one PDS commit, either one record or several records in one `applyWrites` transaction, so a reported failure means nothing committed. A failed mirror must not report a committed PDS write as a failed mutation; `CommitThenMirror` in `app/pds/pds.go` schedules reconciliation instead. OPML import is the bulk exception: it commits per source and reports each source's outcome.
+Mutations validate against the lexicon, write to the PDS, then mirror locally. Each mutation request makes at most one PDS commit, either one record or several records in one `applyWrites` transaction, so a reported failure means nothing committed. A failed mirror must not report a committed PDS write as a failed mutation; `CommitThenMirror` in `app/pds/pds.go` schedules reconciliation instead. OPML import is the bulk exception: it commits per source and reports each source's outcome.
 
 An authenticated app entry starts a coalesced reconciliation, including for an existing session. It does not force the current page to refresh; navigation reads the committed local state. A `sync_user` job is done only after subscription and save reconciliation have both committed. Feed fetch and sidecar cleanup failures can retry separately.
 
@@ -214,9 +212,9 @@ The shared cache reveals that at least one user has requested a feed, but the AP
 
 **Reading metadata:** the reader app records the first time a reader keeps a post or newsletter open for ten seconds, in `entry_opens`. It is server-owned per-reader metadata for ranking, never written to the PDS, scoped by DID, holding only the kind, the entry slug and the time. An open goes when its entry or message is deleted.
 
-**Device copies:** the app keeps the latest answer to each read the reader opened, newsletters included, on that device, and shows it when the network is unreachable. A copy is a cache of a server answer, never an authority: no write reads from it, and every mutation still needs the network. Copies and the images they show are bounded, oldest dropped first. They belong to one signed-in reader: a `401` and the sign-in page, which logout and every sign-in pass through, clear them all. The service worker stores only those images; `api()` in `app/resources/js/lib/api.ts` owns the copies, the image cache's name and the wipe.
+**Device copies:** pages are server-rendered and never cached, so opening one needs the network. JSON lookups that opt in keep their latest answer on the device, newsletter data included, and the service worker keeps the images the reader has seen; both are shown when the network is unreachable. A copy is a cache of a server answer, never an authority: no write reads from it, and every mutation still needs the network. Copies and images are bounded, oldest dropped first. They belong to one signed-in reader: a `401` and the sign-in page, which logout and every sign-in pass through, clear them all. `api()` in `app/resources/js/lib/api.ts` owns the copies, the image cache's name and the wipe; `app/vite.config.ts` owns the service worker.
 
-Removing social features stops their runtime reads, writes, and reconciliation. Existing external share, follow, and recommendation records remain untouched. Subscription-sidecar cleanup required by retained Standardfeed behavior remains in place.
+Morgenblau does not read, write or reconcile share, follow or recommendation records, and leaves existing ones untouched.
 
 </sync-architecture>
 
@@ -226,9 +224,9 @@ Removing social features stops their runtime reads, writes, and reconciliation. 
 
 ## Schema Compatibility
 
-The JSON files under `app/lexicons/` are the schema authority. Keep the existing schemas, NSIDs, and permission set unchanged in this simplification. Historical share/follow schemas remain available even though their product features are removed.
+The JSON files under `app/lexicons/` are the schema authority; [app/lexicons/AGENTS.md](app/lexicons/AGENTS.md) owns how they change. The share and follow schemas stay in `app/lexicons/` although Morgenblau has no sharing or following features.
 
-Runtime collection constants and validation live in `app/lexicon/`. Active subscription and save behavior must remain compatible with existing external records. The simplification must not republish lexicons or migrate, delete, or rewrite external records to fit the reduced feature set.
+Runtime collection constants and validation live in `app/lexicon/`. Subscription and save behavior must stay compatible with existing external records. Morgenblau never migrates, deletes, or rewrites external records to fit its feature set.
 
 </lexicons>
 
@@ -239,8 +237,8 @@ Runtime collection constants and validation live in `app/lexicon/`. Active subsc
 ## Guardrails
 
 - Never introduce unread counts, inbox-zero mechanics, infinite scrolling, or pressure to catch up.
-- Preserve user isolation, encrypted session storage, PDS-first writes, and safe outbound fetching when removing features.
-- Retain Laravel for Go, Postgres, models and the query builder, and Inertia + React. The composition root is `app/bootstrap/app.go`; the database schema lives in `app/database/migrations/` and the models in `app/models/`.
-- Local database compatibility is unnecessary because the application has not been deployed. A fresh local schema is allowed; external data and lexicon compatibility must be preserved.
+- Preserve user isolation, encrypted session storage, PDS-first writes, and safe outbound fetching.
+- The stack is Laravel for Go, Postgres, models and the query builder, and Inertia + React. The composition root is `app/bootstrap/app.go`; the database schema lives in `app/database/migrations/` and the models in `app/models/`.
+- Production runs on Laravel Cloud with live reader data. Migrations are forward-only (see [app/AGENTS.md](app/AGENTS.md#database)), and external data and lexicon compatibility must be preserved.
 
 </guardrails>
