@@ -25,13 +25,13 @@ Consult the installed framework docs (locate via `.agents/skills/writing-laravel
 ```go
 // models/post.go (below the Post struct)
 func UpdatePost(post *Post) auth.Ability[User] {
-	return func(user *User) error {
+	return func(_ context.Context, user *User) error {
 		return auth.Allow(user.ID == post.UserID)
 	}
 }
 
 func DeletePost(post *Post) auth.Ability[User] {
-	return func(user *User) error {
+	return func(_ context.Context, user *User) error {
 		return auth.Allow(user.ID == post.UserID)
 	}
 }

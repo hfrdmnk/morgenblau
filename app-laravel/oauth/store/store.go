@@ -35,7 +35,7 @@ var (
 )
 
 func (Store) LockSession(ctx context.Context, did syntax.DID, sessionID string) (func(), error) {
-	lock := cache.Lock(ctx, "atproto-session:"+did.String()+":"+sessionID, sessionLockTTL)
+	lock := cache.Lock("atproto-session:"+did.String()+":"+sessionID, sessionLockTTL)
 	if err := lock.Block(ctx, sessionLockWait); err != nil {
 		return nil, fmt.Errorf("lock session: %w", err)
 	}
