@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -55,12 +56,13 @@ func CurrentProfile(ctx context.Context) Profile {
 	} else {
 		rememberHandle(ctx, user, found.Handle)
 	}
+	isAdmin, _ := auth.Allows(ctx, user, ViewAdmin())
 	return Profile{
 		DID:               found.DID,
 		Handle:            found.Handle,
 		DisplayName:       found.DisplayName,
 		Avatar:            profiles.AvatarPath(found),
-		IsAdmin:           svc.Admins.Includes(did),
+		IsAdmin:           isAdmin,
 		FeedbackEnabled:   svc.FeedbackTo != "",
 		NewsletterAddress: newsletterAddress(ctx, user.ID),
 	}

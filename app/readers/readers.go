@@ -122,17 +122,25 @@ func (Guest) Handle(r *web.Request, next web.Next) *web.Response {
 type Admin struct{}
 
 func (Admin) Handle(r *web.Request, next web.Next) *web.Response {
-	sess := atsession.From(r)
-	switch {
-	case sess == nil:
+	if atsession.From(r) == nil {
 		return refuseGuest(r)
-	case !services.From(r).Admins.Includes(sess.Data.AccountDID):
+	}
+	if err := auth.Authorize(r, ViewAdmin()); err != nil {
 		if isAPI(r) {
 			return web.JSON(errorBody{Code: "not_found", Message: "not found"}).WithStatus(http.StatusNotFound)
 		}
-		return web.Abort(http.StatusNotFound)
+		return web.Fail(err)
 	}
 	return next(r.WithContext(context.WithValue(r.Context(), adminKey{}, true)))
+}
+
+func ViewAdmin() auth.Ability[models.User] {
+	return func(ctx context.Context, user *models.User) error {
+		if !services.From(ctx).Admins.Includes(syntax.DID(user.DID)) {
+			return auth.DenyAsNotFound()
+		}
+		return nil
+	}
 }
 
 type adminKey struct{}
