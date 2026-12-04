@@ -52,3 +52,7 @@ var Save = factory.New(func(fake *factory.Faker) models.Save {
 		ItemURL: "https://example.com/saved/" + rkey,
 	}
 }).For("user", User)
+
+var EntryOpen = factory.New(func(fake *factory.Faker) models.EntryOpen {
+	return models.EntryOpen{OpenedAt: fake.Now()}
+})
