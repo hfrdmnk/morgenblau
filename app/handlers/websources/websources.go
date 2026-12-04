@@ -3,6 +3,7 @@ package websources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -124,7 +126,7 @@ func generationFailure(ctx context.Context, listingURL string, err error) failur
 	case errors.Is(err, websource.ErrUnavailable):
 		return coded(http.StatusServiceUnavailable, "unavailable", "Feed generation isn't available yet")
 	}
-	slog.ErrorContext(ctx, "web sources: create failed", "url", listingURL, "err", err)
+	laravel.Report(ctx, fmt.Errorf("web sources: create %s: %w", listingURL, err))
 	return coded(http.StatusInternalServerError, "internal_error", "internal error")
 }
 

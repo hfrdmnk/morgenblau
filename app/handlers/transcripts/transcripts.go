@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -83,7 +85,7 @@ func fetch(ctx context.Context, postID int64, videoID string) (models.VideoTrans
 		row.Status, row.Transcript = models.TranscriptReady, new(string(raw))
 	}
 	if _, err := model.Upsert[models.VideoTranscript](ctx, []models.VideoTranscript{row}, []string{"feed_entry_id"}); err != nil {
-		slog.WarnContext(ctx, "transcript store failed", "video", videoID, "err", err)
+		laravel.Report(ctx, fmt.Errorf("store transcript for video %s: %w", videoID, err))
 	}
 	return row, nil
 }

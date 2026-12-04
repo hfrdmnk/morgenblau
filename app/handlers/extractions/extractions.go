@@ -1,6 +1,7 @@
 package extractions
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -27,7 +28,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("article", "Morgenblau couldn’t load the full article. Try again or open the original.")
 	}
 	if err := actions.StoreExtractedBody(r, post.ID, article); err != nil {
-		slog.WarnContext(r, "store extracted article failed", "err", err)
+		r.Report(fmt.Errorf("store extracted article for post %d: %w", post.ID, err))
 	}
 	return web.Back()
 }

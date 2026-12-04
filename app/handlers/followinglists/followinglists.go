@@ -2,13 +2,14 @@ package followinglists
 
 import (
 	"encoding/json"
-	"log/slog"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	laravel "go.laravel.com"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -45,7 +46,7 @@ func Show(format string) http.HandlerFunc {
 		}
 		sources, published, err := actions.PublishedSources(r.Context(), did.String())
 		if err != nil {
-			slog.WarnContext(r.Context(), "public following: list failed", "err", err)
+			laravel.Report(r.Context(), fmt.Errorf("public following: list sources of %s: %w", did, err))
 			writeJSON(w, http.StatusInternalServerError, envelope{"internal_error", "internal error"})
 			return
 		}
@@ -71,6 +72,7 @@ func Show(format string) http.HandlerFunc {
 		}
 		document, err := opml.Encode("Following on Morgenblau", actions.PublicOutlines(kept), folders)
 		if err != nil {
+			laravel.Report(r.Context(), fmt.Errorf("public following: encode OPML for %s: %w", did, err))
 			writeJSON(w, http.StatusInternalServerError, envelope{"internal_error", "Could not create the OPML file"})
 			return
 		}
