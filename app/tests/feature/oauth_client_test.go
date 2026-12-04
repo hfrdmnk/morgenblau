@@ -108,8 +108,15 @@ func assertEncoderOutput(t *testing.T, body string) {
 	}
 }
 
-func TestWithoutAnyOAuthSettingsTheAppSignsInAsALoopbackClient(t *testing.T) {
-	client := tests.New(t)
+func TestWithOnlyAScopeAndKeyTheAppSignsInAsALoopbackClient(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"BLUESKY_OAUTH_PRIVATE_KEY": oauthKey(t),
+		"BLUESKY_OAUTH_SCOPE":       "atproto",
+		"BLUESKY_OAUTH_CLIENT_NAME": "",
+		"BLUESKY_OAUTH_CLIENT_URI":  "",
+		"BLUESKY_CLIENT_ID":         "",
+		"BLUESKY_REDIRECT":          "",
+	}))
 
 	client.Get("/login").AssertOK().AssertInertia("Auth/Login")
 	client.WithoutRedirects().Post("/oauth/login", map[string][]string{"handle": {"reader.example"}}).
