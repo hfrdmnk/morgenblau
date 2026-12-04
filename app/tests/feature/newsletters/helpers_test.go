@@ -1,6 +1,7 @@
 package newsletters_test
 
 import (
+	"context"
 	"net/url"
 	"strconv"
 	"strings"
@@ -45,6 +46,57 @@ func newReader(t *testing.T, client *laraveltest.Client) (models.User, string) {
 		t.Fatal(err)
 	}
 	return user, address
+}
+
+func useLocalParts(client *laraveltest.Client, parts ...string) {
+	next := 0
+	services.From(client.Context()).Newsletters.NewLocalPart = func() (string, error) {
+		part := parts[min(next, len(parts)-1)]
+		next++
+		return part, nil
+	}
+}
+
+func count(t *testing.T, ctx context.Context, table string) int {
+	t.Helper()
+	n, err := db.Table(table).Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func seedSource(t *testing.T, ctx context.Context, userID int64, title, status string) string {
+	t.Helper()
+	exists, err := db.Table("newsletter_addresses").WhereEq("user_id", userID).Exists(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		if _, err := factories.NewsletterAddress.Create(ctx, func(a *models.NewsletterAddress) { a.UserID = userID }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	source, err := factories.NewsletterSource.State(factories.FromSender(title+"@example.com")).Create(ctx, func(s *models.NewsletterSource) {
+		s.UserID, s.Title, s.SenderAddress, s.Status = userID, title, "sender@example.com", status
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return source.ID
+}
+
+func seedMessage(t *testing.T, ctx context.Context, userID int64, sourceID, title string, receivedAt time.Time) string {
+	t.Helper()
+	blocked, remote, text := "<p>blocked</p>", "<p>remote</p>", "body"
+	message, err := factories.NewsletterMessage.Create(ctx, func(m *models.NewsletterMessage) {
+		m.UserID, m.SourceID, m.Title, m.SenderAddress, m.ReceivedAt = userID, sourceID, &title, "sender@example.com", receivedAt
+		m.BodyHTMLBlocked, m.BodyHTMLRemote, m.BodyText, m.HasBlockedRemoteImages = &blocked, &remote, &text, true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return message.ID
 }
 
 func refuseInserts(t *testing.T, client *laraveltest.Client, table string) {

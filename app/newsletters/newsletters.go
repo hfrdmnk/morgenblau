@@ -38,6 +38,7 @@ type Config struct {
 	MaxMessageBytes    int64
 	OwnerStorageBytes  int64
 	GlobalStorageBytes int64
+	NewLocalPart       func() (string, error)
 }
 
 func (c Config) Enabled() bool {
@@ -46,6 +47,13 @@ func (c Config) Enabled() bool {
 
 func (c Config) domain() string {
 	return strings.ToLower(strings.TrimSpace(c.Domain))
+}
+
+func (c Config) newLocalPart() (string, error) {
+	if c.NewLocalPart == nil {
+		return randomLocalPart()
+	}
+	return c.NewLocalPart()
 }
 
 func (c Config) maxMessageBytes() int64 {

@@ -10,8 +10,6 @@ import (
 	"go.laravel.com/db"
 )
 
-var newLocalPart = randomLocalPart
-
 func Address(ctx context.Context, userID int64) (string, error) {
 	cfg := configOf(ctx)
 	if !cfg.Enabled() {
@@ -28,7 +26,8 @@ func Address(ctx context.Context, userID int64) (string, error) {
 }
 
 func ProvisionAddress(ctx context.Context, userID int64) (string, error) {
-	if !configOf(ctx).Enabled() {
+	cfg := configOf(ctx)
+	if !cfg.Enabled() {
 		return "", ErrUnavailable
 	}
 	for {
@@ -36,7 +35,7 @@ func ProvisionAddress(ctx context.Context, userID int64) (string, error) {
 		if !errors.Is(err, ErrNotFound) {
 			return address, err
 		}
-		localPart, err := newLocalPart()
+		localPart, err := cfg.newLocalPart()
 		if err != nil {
 			return "", fmt.Errorf("generate newsletter address: %w", err)
 		}
