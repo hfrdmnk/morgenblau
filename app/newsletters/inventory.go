@@ -56,7 +56,7 @@ func Inspect(ctx context.Context, userID int64) (Inventory, error) {
 		return inventory, err
 	}
 	if inventory.Messages, err = owned("newsletter_messages", userID).
-		Select("id", "source_id", "title", "has_blocked_remote_images", "remote_images_allowed").SelectRaw("slug as entry_slug").
+		Select("id", "source_id", "title", "has_blocked_remote_images", "remote_images_allowed", "slug as entry_slug").
 		OrderBy("received_at").OrderBy("id").Get[InventoryMessage](ctx); err != nil {
 		return inventory, err
 	}
