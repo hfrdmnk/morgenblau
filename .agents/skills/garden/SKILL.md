@@ -1,6 +1,6 @@
 ---
 name: garden
-description: "Explicit invocation only: run when the user asks for garden or /garden, or a scheduled gardening run fires; never load it on your own because a task looks like cleanup. Static gardening sweep of the repo: the Go checks (gofmt, vet, golangci-lint, race suite, go mod tidy, sqlc freshness), the frontend test, lint and build scripts, fallow's whole-tree dead-code, health and dupes views, the tests LAWS.md names, and stale references, unchecked rules, drift and size in AGENTS.md files, SPEC.md, LAWS.md and the repo skills. Ships mechanical fixes as one PR on garden/<date> and files judgment calls as GitHub issues labelled gardening. \"/garden dry-run\" sweeps without writing anything."
+description: "Explicit invocation only: run when the user asks for garden or /garden, or a scheduled gardening run fires; never load it on your own because a task looks like cleanup. Static gardening sweep of the repo: the Go checks (gofmt, vet, race suite, go mod tidy), the frontend test, lint, format, typecheck and build checks, fallow's whole-tree dead-code, health and dupes views, the tests LAWS.md names, and stale references, unchecked rules, drift and size in AGENTS.md files, SPEC.md, LAWS.md and the repo skills. Ships mechanical fixes as one PR on garden/<date> and files judgment calls as GitHub issues labelled gardening. \"/garden dry-run\" sweeps without writing anything."
 argument-hint: "[dry-run]"
 disable-model-invocation: true
 ---
@@ -26,17 +26,17 @@ With `dry-run`, run step 1 without creating the branch and every sweep command i
 ## Classification
 
 - **Mechanical**: a tool produced or confirmed the fix, it preserves behaviour, and the checks in step 4 stay green. It goes into the PR.
-- **Judgment**: everything else, including every change to rule or law wording, deleting prose, regenerating stale sqlc output, adding or dropping a dependency and refactoring complexity. It becomes an issue.
+- **Judgment**: everything else, including every change to rule or law wording, deleting prose, adding or dropping a dependency and refactoring complexity. It becomes an issue.
 
 When in doubt, it is judgment. A mechanical fix that turns any check red is reverted and filed as judgment.
 
 ## Guardrails
 
 - No behaviour changes.
-- Never add or reword rules or prose in any AGENTS.md, SPEC.md or skill. The only doc edit allowed is correcting a stale reference (path, make target, bun script, Go symbol, route) whose replacement is unambiguous. Everything else goes to an issue.
+- Never add or reword rules or prose in any AGENTS.md, SPEC.md or skill. The only doc edit allowed is correcting a stale reference (path, bun script, Go symbol, route) whose replacement is unambiguous. Everything else goes to an issue.
 - Never suppress a check: no `fallow-ignore` comments or config ignores, no `eslint-disable`, no `//nolint`, no `t.Skip`, no new entries in an invariant test's allowlist (such as `unscopedNewsletterQueries`), no lowered fallow thresholds.
-- Never touch `internal/database/migrations/` (goose owns them), `internal/database/db/` (sqlc-generated), `lexicons/`, `LAWS.md` (law changes need the maintainer) or `.agents/skills/verify-morgenblau/features/` (the verify skill maintains its own feature map).
-- Never run `make migrate-*`, `make dev` or anything that touches `./data/` or a PDS.
+- Never touch `database/migrations/` (forward-only once on `main`), `lexicons/`, `LAWS.md` (law changes need the maintainer) or `.agents/skills/verify-morgenblau/features/` (the verify skill maintains its own feature map).
+- Never run `laravel migrate*`, `bun run dev` or anything that touches a PDS.
 - Never change the state or labels of an existing issue.
 
 Every repository-scoped `gh` call targets `--repo hfrdmnk/morgenblau` and runs as a collaborator. In Amp orbs, use the authenticated `gh` directly; a stored token lookup may fail even when repository access works. Elsewhere, prefix it with `GH_TOKEN="$(gh auth token -u hfrdmnk)"` where that account is logged in. Before publishing, confirm the identity with `gh api user --jq .login` and write access with `gh api repos/hfrdmnk/morgenblau --jq .permissions.push`; unavailable access is `blocked`, not a reason to request or print a token. The shell may be zsh, so check exit codes with `$?` right after each command, never `PIPESTATUS`.
@@ -50,7 +50,7 @@ git fetch origin
 git switch main && git merge --ff-only origin/main
 git status --porcelain          # must print nothing
 gh pr list --repo hfrdmnk/morgenblau --state open --json headRefName,url --jq '.[] | select(.headRefName | startswith("garden/"))'
-bun install --cwd ./frontend --frozen-lockfile
+bun install --frozen-lockfile
 ```
 
 Outcome `blocked` when the tree is dirty, `main` cannot fast-forward, a `garden/*` PR is still open (name its URL: a second PR would overlap it), or the install fails. Without `gh`, skip the open-PR check and say so in the report.
@@ -68,53 +68,51 @@ Record every finding as you go: kind, `file:line`, evidence, mechanical or judgm
 
 ### 2.1 Go
 
-The Go packages embed `frontend/dist`; when it is missing, run 2.2's `build` first.
+The tests need a local Postgres at `DATABASE_URL` and `-p 2`, as `app/AGENTS.md` and CI run them; without a reachable Postgres, the race suite is `blocked`.
 
 ```bash
 gofmt -l .
 go vet ./...
-go test -race ./... > "$G/go-test-race.txt" 2>&1
+go test -race -p 2 ./... > "$G/go-test-race.txt" 2>&1
 go mod tidy -diff
-sqlc diff
-golangci-lint run ./... > "$G/golangci-lint.txt" 2>&1
 ```
 
 - `gofmt -l` output is mechanical: `gofmt -w` the listed files.
 - `go mod tidy -diff` output is mechanical when it touches only `go.sum` or `// indirect` markers: apply `go mod tidy`. An added or dropped direct `require` is judgment.
-- `sqlc diff` prints a diff and exits 1 when `internal/database/db/` is stale. That is judgment: the committed Go embeds the SQL that runs, so regenerating changes behaviour. A diff limited to the `// sqlc vX` header means the local CLI differs from the one that generated the code; report it, file nothing.
-- A red `go vet`, golangci-lint or race suite is judgment. The race suite runs every law check, so name the failing tests in the issue. CI pins the golangci-lint version in `.github/workflows/ci.yml`; a finding that only a different local version reports goes in the report, not an issue.
+- A red `go vet` or race suite is judgment. The race suite runs every law check, so name the failing tests in the issue.
 
 ### 2.2 Frontend
 
-`frontend/package.json` owns the scripts; run the ones CI runs:
+`package.json` owns the scripts; run the checks CI runs:
 
 ```bash
-bun run --cwd ./frontend test
-bun run --cwd ./frontend lint
-bun run --cwd ./frontend build
+bun run test
+bun run lint
+bun fmt --check
+bun check
+bun run build
 ```
 
-A red script on `main` is judgment. `build` writes only the gitignored `frontend/dist/`.
+A red check on `main` is judgment. `build` writes only gitignored files under `public/` (`build/`, `sw.js`, `workbox-*.js`).
 
 ### 2.3 fallow
 
-The pre-commit hook and CI run `fallow audit`, which gates only findings a changeset introduces. The whole-tree sweep uses the per-analysis commands from `frontend/` with `frontend/.fallowrc.jsonc`:
+The pre-commit hook and CI run `fallow audit`, which gates only findings a changeset introduces. The whole-tree sweep uses the per-analysis commands with `.fallowrc.jsonc`:
 
 ```bash
-cd frontend
-./node_modules/.bin/fallow dead-code --format json --quiet > "../$G/fallow-dead-code.json"   # exits 1 when it finds anything
-./node_modules/.bin/fallow health --format json --quiet > "../$G/fallow-health.json"
-./node_modules/.bin/fallow dupes --format json --quiet > "../$G/fallow-dupes.json"
+./node_modules/.bin/fallow dead-code --format json --quiet > "$G/fallow-dead-code.json"   # exits 1 when it finds anything
+./node_modules/.bin/fallow health --format json --quiet > "$G/fallow-health.json"
+./node_modules/.bin/fallow dupes --format json --quiet > "$G/fallow-dupes.json"
 ```
 
 Dead code (`.summary` holds the counts per kind):
 
 - **Unused exports, types and enum members** are mechanical once `fallow dead-code --trace <file>:<export>` shows no reference. Preview with `fallow fix --dry-run --no-create-config`. When the preview edits only source files, apply it with `fallow fix --yes --no-create-config`; when it also touches `package.json` or config, make the source edits by hand instead.
-- **Unused files** are mechanical when `git grep -n <basename without extension>` finds no reference outside the file itself (`index.html`, `vite.config.ts` and dynamic imports included). Remove them with `git rm`.
+- **Unused files** are mechanical when `git grep -n <basename without extension>` finds no reference outside the file itself (`resources/views/`, `vite.config.ts` and dynamic imports included). Remove them with `git rm`.
 - **Stale suppressions** are mechanical: delete only the suppression comment fallow names, then rerun dead-code to confirm nothing new surfaced.
 - Unused class members, dependencies, unresolved or unlisted imports, cycles and boundary violations are judgment.
 
-Before filing a dead-code finding, look for its uses (`git grep -nw <name> -- frontend/src`). A finding the code disproves is a fallow false positive: name it in the report and file nothing.
+Before filing a dead-code finding, look for its uses (`git grep -nw <name> -- resources/js`). A finding the code disproves is a fallow false positive: name it in the report and file nothing.
 
 Health (`.findings`) and dupes (`.clone_groups`) are judgment: one issue per function over a threshold, keyed `fallow-health:<path>:<function>`, and one per file that holds a clone group's first instance, keyed `fallow-dupes:<path>`, with the numbers and fragments as evidence.
 
@@ -136,17 +134,16 @@ Every law heading carries an "Enforced by:" list. A "Check by hand" line is allo
 Scope: every AGENTS.md (`CLAUDE.md` points at the root one), `SPEC.md`, `LAWS.md`, and every `SKILL.md` under `.agents/skills/` with the files it links. For the verify skill's `features/`, check only that references resolve; its content is the verify skill's job. Resolve every reference:
 
 - repo paths exist (`test -e`): markdown links relative to the doc, backticked paths relative to the doc's directory or else the repo root; `#anchors` and prose section references ("SPEC.md, Newsletters") match a heading in the target
-- `make <target>` is a target in `Makefile`
-- `bun run <script>` is in `frontend/package.json`, or is a Bun built-in
+- `bun run <script>` is in `package.json`, or is a Bun built-in
 - Go symbols cited by name have a definition (`git grep -nwE 'func (\([^)]*\) )?<Name>|type <Name>' -- '*.go'`)
-- routes written as `METHOD /path` are registered in `internal/server/routes.go`
-- `bin/verify` subcommands and flags exist in `.agents/skills/verify-morgenblau/bin/verify`
+- routes written as `METHOD /path` are registered in `routes/`
+- `laravel verify:*` commands and flags exist in `commands/verify*.go`
 
-A stale reference is mechanical when exactly one replacement exists: a rename in `git log --follow --diff-filter=R --name-status -- <old path>`, or a single match for the renamed symbol, target or script. Otherwise it is judgment. A stale reference in `LAWS.md` or `features/` is always judgment.
+A stale reference is mechanical when exactly one replacement exists: a rename in `git log --follow --diff-filter=R --name-status -- <old path>`, or a single match for the renamed symbol or script. Otherwise it is judgment. A stale reference in `LAWS.md` or `features/` is always judgment.
 
 ### 2.6 Prose without a check
 
-Judgment only; never edit. For each rule in the AGENTS.md files, look for the check that enforces it: Go tests (the source-scan and invariant tests next to the code they guard), `.golangci.yml`, `frontend/eslint.config.js`, `frontend/.fallowrc.jsonc`, `.github/workflows/ci.yml`, `.githooks/pre-commit` and constraints in the migrations. File an issue when:
+Judgment only; never edit. For each rule in the AGENTS.md files, look for the check that enforces it: Go tests (the source-scan and invariant tests next to the code they guard), `eslint.config.js`, `.fallowrc.jsonc`, `.github/workflows/ci.yml`, `.githooks/pre-commit` and constraints in the migrations. File an issue when:
 
 - a test or lint rule could express a rule that has none
 - a checked rule still carries prose beyond a pointer, or prose restates what the code already owns
@@ -208,12 +205,13 @@ With every mechanical fix in place:
 ```bash
 gofmt -l .
 go vet ./...
-go test -race ./...                       # these two when a Go file, go.mod or go.sum changed
-golangci-lint run ./...
-bun run --cwd ./frontend test             # these three when anything under frontend/ changed
-bun run --cwd ./frontend lint
-bun run --cwd ./frontend build
-cd frontend && ./node_modules/.bin/fallow dead-code --quiet   # when fallow-driven fixes landed
+go test -race -p 2 ./...                  # when a Go file, go.mod or go.sum changed
+bun run test                              # these five when a frontend file changed
+bun run lint
+bun fmt --check
+bun check
+bun run build
+./node_modules/.bin/fallow dead-code --quiet   # when fallow-driven fixes landed
 git diff --check
 ```
 
@@ -257,8 +255,8 @@ Outcome: clean | changed | blocked
 Reason: <one line>
 PR: <url | none>
 Issues: new <#nums> | updated <#nums> | none
-Go: gofmt <n files> vet <ok|red> lint <ok|red> race <ok|red> tidy <ok|drift> sqlc <ok|stale>
-Frontend: test <ok|red> lint <ok|red> build <ok|red>
+Go: gofmt <n files> vet <ok|red> race <ok|red> tidy <ok|drift>
+Frontend: test <ok|red> lint <ok|red> fmt <ok|red> check <ok|red> build <ok|red>
 Fallow: dead-code <n> health <n> dupes <n> false positives <n>
 Laws: <n> tests named, <n> missing
 ```

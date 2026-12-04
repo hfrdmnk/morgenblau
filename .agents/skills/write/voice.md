@@ -8,7 +8,7 @@ Rules marked (Billow) come from Dominik's notes on copy for Billow, his other pr
 
 Each rule carries its why, so it can be applied to cases it doesn't name. `unslop.md` holds the general tells; `BRAND.md` › Language and the `SPEC.md` glossary own the vocabulary and the tone limits. The rules here are the ones Dominik called out.
 
-- Match formality to the channel. From most to least formal: product copy (in-app text in `app/frontend`); marketing copy (morgen.blue, its FAQ and meta description, announcements); personal writing (the "Why I'm creating" section of morgen.blue, newsletter devlogs, blog posts, Bluesky posts). `unslop.md` › Sounding like someone applies by level:
+- Match formality to the channel. From most to least formal: product copy (in-app text in `app/resources/js`); marketing copy (morgen.blue, its FAQ and meta description, announcements); personal writing (the "Why I'm creating" section of morgen.blue, newsletter devlogs, blog posts, Bluesky posts). `unslop.md` › Sounding like someone applies by level:
     - Product copy: varied rhythm only. No reactions or asides, because the reader is in the middle of a task. (Billow)
     - Marketing copy: a reaction, an aside, a light nudge and varied rhythm are welcome.
     - Personal writing: follows `samples.md` closely.
@@ -36,7 +36,7 @@ Each rule carries its why, so it can be applied to cases it doesn't name. `unslo
 - UI labels appear verbatim, as the app writes them, so readers recognize what they see on screen.
 - No em dashes. Use a period, or a comma when the second part is short, and keep the sentence whole. An en dash only for ranges, as in "9–17". Why: his rule everywhere, em dashes read as AI writing.
 - No filler openers, flattery or superlatives. Claims stay modest and describe what the reader can do.
-- Rendered copy uses curly apostrophes and quotes, also in source files such as `site/src/pages/index.astro` and the strings in `app/frontend/src`, as the existing copy does. US spelling: "favorite", "organize".
+- Rendered copy uses curly apostrophes and quotes, also in source files such as `site/src/pages/index.astro` and the strings in `app/resources/js`, as the existing copy does. US spelling: "favorite", "organize".
 
 ## Examples
 

@@ -1,43 +1,42 @@
 # Sync jobs
 
-Background work that keeps the local reading index in step with the PDS and the feeds. Signing in starts a sync that reconciles subscriptions and saves from the PDS and fetches their feeds. A reader can refresh the digest by hand. A global refresher re-fetches every followed feed on an interval, and an hourly sweep deletes feeds and web sources nobody has followed for 30 days. Newsletter receipts are processed by their own loop (see [newsletters](./newsletters.md)).
+Background work that keeps the local reading index in step with the PDS and the feeds. Signing in starts a sync that reconciles subscriptions and saves from the PDS and fetches their feeds. A reader can refresh the digest by hand. A scheduled task re-fetches every followed feed that is due, and another deletes feeds and web sources nobody has followed for 30 days. Newsletter receipts are processed by their own jobs (see [newsletters](./newsletters.md)).
 
 Help article: none
 
 ## Sub-features
 
-- `login-sync` signing in dispatches a sync; `GET /api/jobs/active` returns it as one object until done, then `null`.
-- `manual-refresh` `POST /api/digest/refresh` returns `{jobId}`; `GET /api/jobs/{id}` reports its state, and `404` for an unknown id or another reader's job.
-- `latest` `GET /api/jobs/latest` returns the active sync, else the last unresolved failure, else the most recent sync even when done (`LatestSyncForUser` in `internal/jobs/jobs.go`).
-- `digest-flag` `GET /api/digest` reports `hasActiveJob` true while a sync runs.
-- `global-refresh` with `FETCH_INTERVAL_MINUTES` above 0 the server re-fetches all feeds on that interval. It is not a job: `/api/jobs/active` stays `null`.
+- `login-sync` signing in dispatches `ReaderSignedIn`, whose listener creates a `sync_user` sync run with trigger `login` and queues the sync (`events/`, `listeners/`, `syncengine/`). `sync_runs` holds every run's `kind`, `trigger` and `status` (`pending`, `running`, `done`, `failed`); `inspect` lists them and `verify:wait` waits for them.
+- `manual-refresh` `POST /digest/refresh` (`handlers/digestrefreshes`) starts a `sync_user` run with trigger `manual` and flashes the toast `Refreshing your sources`.
+- `fetch-runs` adding a source creates a pending `fetch_feed` run before it dispatches `FeedNeedsFetch`, so the page can poll it at once; `/sources` and `/settings/import` read the count of unfinished ones as `pendingFetches` (`PendingFetches` in `actions/sources.go`).
+- `digest-flag` `GET /`'s deferred `digest` reports `hasActiveJob` true while a sync runs (`actions.ActiveRun`).
+- `scheduled-refresh` `refresh-due-feeds` (`syncengine.RefreshDueFeeds`) and `sweep-unfollowed-feeds` run on `WakeCron` (`commands/schedule.go`). They are not sync runs.
 
 ## How to reach it
 
-- Sign in (`$V login $S` or the `Log me in` button).
-- API: `POST /api/digest/refresh`, `GET /api/jobs/active`, `GET /api/jobs/latest`, `GET /api/jobs/{id}`.
-- Scheduled: start the instance with `$V up $S --fetch-minutes 1`.
+- Sign in (`$V verify:login $S` or the `Log me in` button).
+- HTTP: `POST /digest/refresh`, `GET /` (`hasActiveJob`), `GET /sources` (`pendingFetches`).
+- State: `$V verify:inspect $S` (`sync_runs`, `jobs`, `failed_jobs`) and `$V verify:wait $S`.
 
 ## Drive and prove
 
 Preconditions:
 
-- Doctor exit `0`. `$V inspect $S --out inspect-before` before login.
+- Doctor exit `0`. `$V verify:inspect $S --out inspect-before` before login.
 
-- **Login sync.** `$V login $S` waits for the jobs to finish. `$V inspect $S --out inspect-after-login`: `user_subscriptions` and `user_saves` now mirror the run account's PDS records (none on a fresh run) (compare their counts with `GET /api/subscriptions` and `GET /api/saves`).
-- **Latest after login.** `GET /api/jobs/latest --out latest-after-login`: the login `sync_user` job, status `done`.
-- **Manual refresh.** `$V api $S POST /api/digest/refresh --out refresh`: `{jobId}`. Right after, `GET /api/jobs/active --out active-running` is that job (`running`) and `GET /api/digest` has `hasActiveJob` true. With no feeds the job finishes in milliseconds, so add several fixture feeds first and retry until a snapshot catches it; an uncaught `running` is a missed capture, not a fail. `GET /api/jobs/<jobId> --out job` until its status is `done` or `failed`; `GET /api/jobs/latest --out latest` agrees.
-- **Global refresh.** On a `--fetch-minutes 1` instance, sign in and add a feed first (`$V api $S POST /api/subscriptions --data '{"feedUrl":"'$F'/feeds/valid.xml"}'`, the fixture feed from [subscriptions](./subscriptions.md)) so `feeds` has a row, wait for its fetch job, then save `sqlite3 -readonly $E/run/morgenblau.db "select max(last_fetched_at) from feeds"` to `fetched-1.txt`, wait past a minute, save `fetched-2.txt`: it advanced while `/api/jobs/active` stayed `null`. `server.log` shows `global feed fetch enabled interval=1m0s`.
-- **Negative.** `GET /api/jobs/unknownid`: `404`. `POST /api/digest/refresh --anon`: `401`.
+- **Login sync.** `$V verify:login $S` waits for the work to finish. `$V verify:inspect $S --out inspect-after-login`: `subscriptions` and `saves` now mirror the run account's PDS records (none on a fresh run) (compare them with `GET /sources/feeds` and `GET /saves`), and `sync_runs` lists a `sync_user` run with trigger `login` and status `done`.
+- **Manual refresh.** Add several fixture feeds first (`POST /sources`, the fixture feeds from [subscriptions](./subscriptions.md)) and `$V verify:wait $S`. `GET /`, then `POST /digest/refresh --out refresh`: `flash.toast` `Refreshing your sources`. Right after, `$V verify:inspect $S --out active-running` lists a `sync_user` run with trigger `manual` as `pending` or `running`, and `GET / --out digest-running` has `props.digest.hasActiveJob` true. An uncaught `running` is a missed capture, not a fail. `$V verify:wait $S > $E/wait.json`: `active_sync_runs` 0, and `inspect` shows that run `done` or `failed`.
+- **Scheduled refresh.** Runs start no scheduler and no lever runs a scheduled task, so a drive cannot reach it. `tests/feature/sync/scheduled_test.go` proves it; name that test in the report.
+- **Negative.** `POST /digest/refresh --anon` redirects to `/login` and adds no sync run.
 
 ## Evidence
 
-- `inspect-before.json`, `inspect-after-login.json`
-- `latest-after-login.json`, `refresh.json`, `active-running.json`, `job.json`, `latest.json`, `fetched-1.txt`, `fetched-2.txt`
-- `server.log` (kept by `down`)
+- `inspect-before.json`, `inspect-after-login.json`, `active-running.json`
+- `refresh.json`, `digest-running.json`, `wait.json`
+- `worker.log` (kept by `down`)
 
 ## Gotchas
 
 - A fresh run's account has no subscriptions, so the login sync reconciles empty tables and proves no feed fetch. Add a feed (see [subscriptions](./subscriptions.md)) before the manual refresh when the fetch matters.
-- Fixture feed fetches stay on the run's fixture server; other feeds reach the public internet. Individual feed failures do not fail the sync (LAWS.md, law 2); read the job state, not the fetch log.
-- The global refresher only walks feeds in the run's own DB, so turning it on touches nothing outside the run.
+- Fixture feed fetches stay on the run's fixture server; other feeds reach the public internet. Individual feed failures do not fail the sync (LAWS.md, law 2); read the run's status, not the fetch log.
+- `verify:wait` ignores a `pending` or `running` run untouched for ten minutes, and `failed_jobs` in its output counts jobs that gave up: check it after a wait that returned early.

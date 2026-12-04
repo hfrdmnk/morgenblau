@@ -1,4 +1,4 @@
-// One verify run's fixture feed server and its decoy; bin/verify owns the ports and the process lifetime.
+// One verify run's fixture feed server and its decoy; verify:up (app/commands/verify_up.go) owns the ports and the process lifetime.
 // The server's FEED_FIXTURE_ORIGIN admits only FIXTURE_PORT, so anything served from DECOY_PORT must stay unreachable from the app.
 import fs from 'node:fs'
 import http from 'node:http'

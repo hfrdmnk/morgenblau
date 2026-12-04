@@ -6,7 +6,7 @@ A calm content platform powered by RSS and ATProto — daily digests instead of 
 
 This is a monorepo. Each project builds and deploys on its own; nothing is shared between them yet.
 
-- [`app/`](app/AGENTS.md): the product, a Go backend and React frontend. Deploys to Fly.
+- [`app/`](app/AGENTS.md): the product, a Laravel for Go app with an Inertia + React frontend. Deploys to Laravel Cloud.
 - `site/`: the Astro landing page for `morgen.blue`. Deploys to Cloudflare Workers.
 - `brand/`: Abstract Studio, the Vite/React tool that generates brand artwork. Deploys to Vercel.
 
@@ -18,7 +18,7 @@ Bun owns every JavaScript install; each project keeps its own `bun.lock`. `bun f
 
 ## Comments
 
-Comment the why, never the what. A comment earns its place only when it records something the code cannot express: a non-obvious constraint, an ordering requirement, a protocol quirk, a deliberate trade-off. Never restate the next line, narrate a change, or justify a diff. If code needs explaining, rewrite the code first. One line by default. Applies to all languages in this repo, except `app/`, where checks ban comments outright: see [app/AGENTS.md](app/AGENTS.md#comments).
+Comment the why, never the what. A comment earns its place only when it records something the code cannot express: a non-obvious constraint, an ordering requirement, a protocol quirk, a deliberate trade-off. Never restate the next line, narrate a change, or justify a diff. If code needs explaining, rewrite the code first. One line by default. Applies to all languages in this repo, except `app/`, where checks ban comments outright: see [app/AGENTS.md](app/AGENTS.md#code-rules).
 
 ## Docs
 

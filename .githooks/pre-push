@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pushes to GitHub's main deploy straight to Fly, so migration and lexicon changes need a deliberate yes
+# Pushes to GitHub's main deploy straight to Laravel Cloud, so migration and lexicon changes need a deliberate yes
 # before they leave the machine. Confirm on the terminal, or rerun with ALLOW_SCHEMA_PUSH=1 once reviewed.
 case "$2" in
 *github.com*morgenblau*) ;;
@@ -16,7 +16,7 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
     base="$(git merge-base "refs/remotes/$1/main" "$local_sha" 2>/dev/null)" || base="$empty_tree"
   fi
   found="$(git diff --name-status --no-renames "$base" "$local_sha" -- \
-    ':(top)app/internal/database/migrations/' ':(top,glob)app/lexicons/**/*.json')"
+    ':(top)app/database/migrations/' ':(top,glob)app/lexicons/**/*.json')"
   [ -n "$found" ] && changes="$changes$(printf '%s\n' "$found" | sed "s|^|  ${remote_ref#refs/heads/}  |")
 "
 done

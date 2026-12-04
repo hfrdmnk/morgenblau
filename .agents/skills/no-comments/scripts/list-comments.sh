@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[ $# -gt 0 ] || { echo "usage: $0 <path under app/>... such as internal/sync or frontend/src/hooks" >&2; exit 2; }
+[ $# -gt 0 ] || { echo "usage: $0 <path under app/>... such as syncengine or resources/js/hooks" >&2; exit 2; }
 cd "$(git rev-parse --show-toplevel)/app"
 
 go_prefixes=()
@@ -8,7 +8,7 @@ frontend_paths=()
 for path in "$@"; do
     path="${path#app/}"
     case "$path" in
-        frontend | frontend/*) frontend_paths+=("${path#frontend}") ;;
+        resources | resources/*) frontend_paths+=("$path") ;;
         *) go_prefixes+=("$path") ;;
     esac
 done
@@ -25,21 +25,15 @@ if [ ${#go_prefixes[@]} -gt 0 ]; then
     trap 'cp "$backup" comments-baseline.json; rm -f "$backup"' EXIT
     jq --args 'with_entries(select(.key as $k | $ARGS.positional | any(. as $p | $k | startswith($p)) | not))' \
         "${go_prefixes[@]}" <"$backup" >comments-baseline.json
-    { go test ./internal/comments -run TestCommentsStayWithinBaseline -count=1 || true; } |
+    { go test ./comments -run TestCommentsStayWithinBaseline -count=1 || true; } |
         sed -n 's/^[[:space:]]*\([^[:space:]]*\.go:[0-9]*\)$/\1/p' | show
 fi
 
 if [ ${#frontend_paths[@]} -gt 0 ]; then
     empty="$(mktemp)"
     echo '{}' >"$empty"
-    (
-        cd frontend
-        targets=()
-        for path in "${frontend_paths[@]}"; do targets+=("${path#/}"); done
-        [ "${targets[*]}" = "" ] && targets=(.)
-        { ./node_modules/.bin/eslint "${targets[@]}" --suppressions-location "$empty" --format json || true; } |
-            jq -r --arg root "$PWD/" '.[] | (.filePath | ltrimstr($root)) as $f | .messages[] | select(.ruleId == "comments/no-comments") | "\($f):\(.line)"' |
-            show | sed 's|^|frontend/|'
-    )
+    { ./node_modules/.bin/eslint "${frontend_paths[@]}" --suppressions-location "$empty" --format json || true; } |
+        jq -r --arg root "$PWD/" '.[] | (.filePath | ltrimstr($root)) as $f | .messages[] | select(.ruleId == "comments/no-comments") | "\($f):\(.line)"' |
+        show
     rm -f "$empty"
 fi

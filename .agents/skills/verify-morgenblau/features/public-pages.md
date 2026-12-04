@@ -1,20 +1,20 @@
 # Public pages
 
-Pages and endpoints any visitor or infrastructure can reach without a session: the about page, the health check, and the OAuth client documents an authorization server fetches.
+Pages and endpoints any visitor or infrastructure can reach without a session: the about page, the health checks, and the OAuth client documents an authorization server fetches.
 
 Help article: none
 
 ## Sub-features
 
-- `about` `/about` is a server-rendered page describing Morgenblau.
-- `health` `/api/health` answers `200` with `{"status":"up"}`, or `503` with `{"status":"down"}` and no error detail when the database ping fails (`healthHandler` in `internal/server/routes.go`; not drivable on a live instance, covered by `TestHealthReturnsUnavailableWhenDatabaseIsClosed`).
+- `about` `/about` is a server-rendered page describing Morgenblau (`handlers/about`, `resources/views/about.html`).
+- `health` `/up` is the framework's health check (`Routes.Health` in `bootstrap/app.go`): `200` before any middleware runs, and what `verify:up` waits for. `/api/health` checks the database: `200` with `{"status":"up"}`, or `503` with `{"status":"down"}` and no error detail when the ping fails (`handlers/health`; not drivable on a live instance, covered by `TestHealthReportsTheDatabase` in `tests/feature/oauth_client_test.go`).
 - `web-feed` `GET /feed/<id>`, and its legacy alias `GET /web/<id>`, serve a generated feed as RSS without a session, so other feed readers can follow it too; an unknown id is `404` ([generated-feeds](./generated-feeds.md)).
-- `oauth-metadata` `/oauth-client-metadata.json` and `/oauth-jwks.json` serve the OAuth client documents.
-- `dev-routes-local-only` `/__dev/*` exists only when `APP_ENV=local`; `/__dev/login` also needs `DEV_LOGIN_ENABLED=true` and a valid account (`LoadDevConfig` in `internal/session/dev.go`), which `up` creates on the run's PDS.
+- `oauth-metadata` `/oauth-client-metadata.json` and `/oauth-jwks.json` serve the OAuth client documents (`handlers/oauthclient`).
+- `dev-routes-local-only` `/__dev/*` is served only when `APP_ENV=local`; `/__dev/login` also needs `DEV_LOGIN_ENABLED=true` and a valid account (`DevLoginEnabled` in `handlers/sessions`, `LoadDevConfig` in `atsession/dev.go`), which `up` creates on the run's PDS.
 
 ## How to reach it
 
-- Browser or HTTP: `/about`, `/api/health`, `/feed/<id>`, `/web/<id>`, `/oauth-client-metadata.json`, `/oauth-jwks.json`.
+- Browser or HTTP: `/about`, `/up`, `/api/health`, `/feed/<id>`, `/web/<id>`, `/oauth-client-metadata.json`, `/oauth-jwks.json` (`routes/bare.go`, `routes/public.go`).
 
 ## Drive and prove
 
@@ -22,20 +22,20 @@ Preconditions:
 
 - Instance up. No login.
 
-- **About.** `$V api $S GET /about --anon --out about`: `200`, HTML with `<h1>Morgenblau</h1>`. `$V browser $S open /about` and `screenshot --filename=about.png`.
-- **Health.** `$V api $S GET /api/health --anon --out health`: `200`, `{"status":"up"}`.
-- **OAuth documents.** `$V api $S GET /oauth-client-metadata.json --anon --out client-metadata` and `GET /oauth-jwks.json --out jwks`: `200` JSON each. The JWKS must hold only public key members (no `d`): `jq '[.keys[] | has("d")] | any' $E/jwks.json` is `false`. On an instance the client is in loopback mode and `keys` is usually empty, which makes that check vacuous; record the key count.
-- **Generated feed.** With a `web_sources` row arranged as in [generated-feeds](./generated-feeds.md), `$V api $S GET /feed/<id> --anon --out web-feed-anon`: `200`, `<rss version="2.0">` with one `<item>` per stored post; `GET /web/<id> --anon` serves the same body. `GET /feed/unknown --anon` and `GET /web/unknown --anon`: `404`.
-- **Dev login availability.** `$V api $S GET /__dev/login --anon --out dev-login`: `{"enabled":true}` on a doctor-exit-0 run, `404` otherwise. The old `GET /dev/login --anon` is an ordinary gated path: a `302` to `/login`, never the dev login.
-- **Negative.** `$V api $S GET /api/unknown --anon`: `401` (the API is gated before routing); `GET /login` while anonymous is `200`.
+- **About.** `$V verify:visit $S GET /about --anon --out about`: `200`, HTML with `<h1>Morgenblau</h1>`. `$V verify:browser $S -- open /about` and `screenshot --filename=about.png`.
+- **Health.** `GET /up --anon --out up`: `200`. `GET /api/health --anon --out health`: `200`, `{"status":"up"}`.
+- **OAuth documents.** `GET /oauth-client-metadata.json --anon --out client-metadata` and `GET /oauth-jwks.json --anon --out jwks`: `200` JSON each. The JWKS must hold only public key members (no `d`): `jq '[.keys[] | has("d")] | any' $E/jwks.json` is `false`. On an instance the client is in loopback mode and `keys` is usually empty, which makes that check vacuous; record the key count.
+- **Generated feed.** With a `web_sources` row arranged as in [generated-feeds](./generated-feeds.md), `GET /feed/<id> --anon --out web-feed-anon`: `200`, `<rss version="2.0">` with one `<item>` per stored post; `GET /web/<id> --anon` serves the same body. `GET /feed/unknown --anon` and `GET /web/unknown --anon`: `404`.
+- **Dev login availability.** `GET /__dev/login --anon --out dev-login`: `{"enabled":true}` on a doctor-exit-0 run, `404` otherwise. `GET /dev/login --anon` matches no route: `404`, never the dev login.
+- **Negative.** `GET /api/unknown --anon`: `404` JSON, the API group's own fallback. `GET /login` while anonymous is `200` with `component` `Auth/Login`.
 
 ## Evidence
 
 - `about.json` + `.status`, `about.png`
 - `web-feed-anon.json`
-- `health.json`, `client-metadata.json`, `jwks.json`, `dev-login.json`
+- `up.status`, `health.json`, `client-metadata.json`, `jwks.json`, `dev-login.json`
 
 ## Gotchas
 
-- `$V api` names its output `.json` even for HTML bodies such as `/about`.
-- `/__dev/*` is served only under `APP_ENV=local`; every instance runs local, so the production 404 is proven by `TestDevRoutesAreNotServedOutsideLocalEnvironment` and `TestDevLoginRouteRequiresLocalOptIn` in `internal/server/routes_test.go`, not a drive. The `__dev` prefix is a naming convention; `RegisterRoutes` is the gate.
+- `verify:visit --out` names its output `.json` even for HTML bodies such as `/about`.
+- `/__dev/*` is served only under `APP_ENV=local`; every instance runs local, so the production 404 is proven by `TestDevLoginIsServedOnlyWhenTheLocalEnvironmentOptsIn` in `tests/feature/dev_login_test.go` and `tests/feature/styleguide_test.go`, not a drive. The `__dev` prefix is a naming convention; `DevLoginEnabled` and the `APP_ENV` check in `routes/public.go` are the gates.
