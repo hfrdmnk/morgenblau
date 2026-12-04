@@ -61,10 +61,7 @@ func Store(r *web.Request) *web.Response {
 		query := url.Values{"error": {"handle"}, "handle": {handle}}
 		return web.Redirect("/login?" + query.Encode()).WithStatus(http.StatusSeeOther)
 	}
-	if r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(authorize)
-	}
-	return web.Redirect(authorize)
+	return inertia.Location(authorize)
 }
 
 func Destroy(r *web.Request) *web.Response {
