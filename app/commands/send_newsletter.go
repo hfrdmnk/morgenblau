@@ -21,13 +21,13 @@ import (
 	"strings"
 	"time"
 
-	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
 	"go.laravel.com/date"
 
 	"app/newsletters"
 	"app/safehttp"
+	"app/services"
 )
 
 type SendNewsletter struct {
@@ -55,7 +55,7 @@ func (s *SendNewsletter) Run(ctx context.Context, c *console.Console) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	secret := laravel.ServicesOf[interface{ NewsletterConfig() newsletters.Config }](ctx).NewsletterConfig().WebhookSecret
+	secret := services.From(ctx).Newsletters.WebhookSecret
 	if secret == "" {
 		return errors.New("POSTSHIBA_WEBHOOK_SECRET is not set, so the webhook would refuse the delivery")
 	}
