@@ -20,6 +20,11 @@ function NameField({
                     aria-invalid={invalid}
                     autoComplete="off"
                     className="min-w-0 truncate bg-transparent text-base font-medium outline-none field-sizing-content"
+                    data-1p-ignore
+                    data-bwignore
+                    data-form-type="other"
+                    data-lpignore="true"
+                    data-protonpass-ignore
                     data-slot="name-field"
                     disabled={disabled}
                     spellCheck={false}
