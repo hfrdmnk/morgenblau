@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
-	lru "github.com/hashicorp/golang-lru/v2"
 	"go.laravel.com/web"
 	_ "golang.org/x/image/webp"
 
@@ -29,11 +28,8 @@ const (
 	thumbnailSize = 3 * displaySize
 	fetchTimeout  = 10 * time.Second
 	maxBytes      = 4 * 1024 * 1024
-	cacheCapacity = 2048
 	maxSide       = 4096
 )
-
-var thumbnailsByCID, _ = lru.New[string, []byte](cacheCapacity)
 
 func Show(r *web.Request) *web.Response {
 	did, err := syntax.ParseDID(r.PathValue("did"))
@@ -41,18 +37,19 @@ func Show(r *web.Request) *web.Response {
 	if err != nil || cid == "" {
 		return web.Abort(http.StatusNotFound)
 	}
-	thumb, ok := thumbnailsByCID.Get(cid)
+	svc := services.From(r)
+	thumb, ok := svc.AvatarThumbs.Get(cid)
 	if !ok {
-		profile, err := services.From(r).Profiles.Get(r, did)
+		profile, err := svc.Profiles.Get(r, did)
 		if err != nil || profiles.AvatarCID(profile) != cid {
 			return web.Abort(http.StatusNotFound)
 		}
-		thumb, err = fetchThumbnail(r, services.From(r).SafeClient, *profile.Avatar)
+		thumb, err = fetchThumbnail(r, svc.SafeClient, *profile.Avatar)
 		if err != nil {
 			slog.WarnContext(r, "avatar: thumbnail failed", "did", did, "err", err)
 			return web.Abort(http.StatusBadGateway)
 		}
-		thumbnailsByCID.Add(cid, thumb)
+		svc.AvatarThumbs.Add(cid, thumb)
 	}
 	return web.Text(string(thumb)).
 		WithHeader("Content-Type", "image/jpeg").

@@ -14,6 +14,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	lru "github.com/hashicorp/golang-lru/v2"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
@@ -80,7 +81,16 @@ type Services struct {
 	Newsletters    newsletters.Config
 	Captions       Captions
 	Claude         claude.Config
+	EntryPreviews  *lru.Cache[string, []byte]
+	PreviewDecodes chan struct{}
+	AvatarThumbs   *lru.Cache[string, []byte]
 }
+
+const (
+	entryPreviewCapacity = 256
+	maxPreviewDecodes    = 2
+	avatarThumbCapacity  = 2048
+)
 
 func New(env *config.Env, app *laravel.App) Services {
 	getenv := func(name string) string { return env.String(name, "") }
@@ -133,7 +143,15 @@ func New(env *config.Env, app *laravel.App) Services {
 		Newsletters:    newsletterConfig(env, app.Config().App.Env),
 		Captions:       youtube.New(safeClient, localNetwork.YouTubeOrigin()),
 		Claude:         claudeConfig,
+		EntryPreviews:  imageCache(entryPreviewCapacity),
+		PreviewDecodes: make(chan struct{}, maxPreviewDecodes),
+		AvatarThumbs:   imageCache(avatarThumbCapacity),
 	}
+}
+
+func imageCache(capacity int) *lru.Cache[string, []byte] {
+	cache, _ := lru.New[string, []byte](capacity)
+	return cache
 }
 
 func (s *Services) NewsletterConfig() newsletters.Config {
