@@ -8,7 +8,6 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/auth"
-	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -34,12 +33,8 @@ func Create(r *web.Request) *web.Response {
 	return inertia.Render("Auth/Login", inertia.Props{
 		"error":           code,
 		"handle":          page.Handle,
-		"devLoginEnabled": DevLoginEnabled(r),
+		"devLoginEnabled": readers.DevLoginEnabled(r),
 	})
-}
-
-func DevLoginEnabled(r *web.Request) bool {
-	return config.From(r).App.Env == "local" && services.From(r).Sessions.DevEnabled()
 }
 
 type login struct {

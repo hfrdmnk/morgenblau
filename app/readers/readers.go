@@ -10,6 +10,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/event"
 	"go.laravel.com/web"
 
@@ -40,6 +41,10 @@ func SignIn(r *web.Request, did syntax.DID, sessionID string) error {
 func SessionID(r *web.Request) string {
 	sessionID, _ := r.Session().Value[string](SessionKey)
 	return sessionID
+}
+
+func DevLoginEnabled(r *web.Request) bool {
+	return config.From(r).App.Env == "local" && services.From(r).Sessions.DevEnabled()
 }
 
 type Resume struct{}

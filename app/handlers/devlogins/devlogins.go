@@ -6,20 +6,19 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"app/handlers/sessions"
 	"app/readers"
 	"app/services"
 )
 
 func Show(r *web.Request) *web.Response {
-	if !sessions.DevLoginEnabled(r) {
+	if !readers.DevLoginEnabled(r) {
 		return web.Abort(http.StatusNotFound)
 	}
 	return web.JSON(map[string]bool{"enabled": true}).WithHeader("Cache-Control", "no-store")
 }
 
 func Store(r *web.Request) *web.Response {
-	if !sessions.DevLoginEnabled(r) {
+	if !readers.DevLoginEnabled(r) {
 		return web.Abort(http.StatusNotFound)
 	}
 	svc := services.From(r)
