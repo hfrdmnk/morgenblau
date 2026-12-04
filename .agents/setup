@@ -76,24 +76,6 @@ install_bun() {
 	ln -sfn bun "$bin_dir/bunx"
 }
 
-install_dev_tools() {
-	local flyctl_version=v0.5.7 flyctl_arch archive
-	case "$(uname -m)" in
-		x86_64) flyctl_arch=x86_64 ;;
-		aarch64) flyctl_arch=arm64 ;;
-		*) printf 'unsupported architecture: %s\n' "$(uname -m)" >&2; return 1 ;;
-	esac
-
-	# flyctl is for the cutover from the old Fly app (docs/cutover.md) with the orb's FLY_API_TOKEN.
-	if ! command -v flyctl >/dev/null || ! flyctl version 2>&1 | grep -Fq "${flyctl_version}"; then
-		archive="$tmp_dir/flyctl.tar.gz"
-		curl -fsSL "https://github.com/superfly/flyctl/releases/download/${flyctl_version}/flyctl_${flyctl_version#v}_Linux_${flyctl_arch}.tar.gz" -o "$archive"
-		tar -xzf "$archive" -C "$tmp_dir"
-		install -m 0755 "$tmp_dir/flyctl" "$bin_dir/flyctl"
-		ln -sfn "$bin_dir/flyctl" "$bin_dir/fly"
-	fi
-}
-
 install_dependencies() {
 	go mod download
 	bun install --frozen-lockfile
@@ -116,7 +98,6 @@ prepare_local_state() {
 run_step 'installing system tools' install_system_tools
 run_step 'installing Go' install_go
 run_step 'installing Bun' install_bun
-run_step 'installing development tools' install_dev_tools
 run_step 'installing project dependencies' install_dependencies
 run_step 'preparing Postgres' prepare_postgres
 run_step 'preparing local state' prepare_local_state
