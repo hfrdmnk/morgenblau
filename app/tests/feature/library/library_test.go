@@ -83,6 +83,24 @@ func TestASaveWhoseURLTwoFeedsCarryShowsOnceWithTheNewestEntry(t *testing.T) {
 	}
 }
 
+func TestASaveWhoseURLTwoFeedsCarryPrefersTheEntryFromAFeedTheReaderFollows(t *testing.T) {
+	e := signIn(t)
+	seedSave(t, e, "3la", "https://blog.example.com/shared")
+	followed := feedAt(e, "https://a.example.com/feed.xml")
+	e.client.Create(factories.Subscription.For("user", e.user).For("feed", followed), func(s *models.Subscription) { s.Rkey = "sub-a" })
+	entry(e, followed, "shared-followed", "https://blog.example.com/shared", "Followed Copy", at("2026-05-01T00:00:00Z"))
+	entry(e, feedAt(e, "https://b.example.com/feed.xml"), "shared-other", "https://blog.example.com/shared", "Other Copy", at("2026-05-09T00:00:00Z"))
+
+	saves := library(t, e)
+
+	if len(saves) != 1 || saves[0]["entrySlug"] != "shared-followed" {
+		t.Fatalf("saves = %v, want the entry from the followed feed", saves)
+	}
+	if source, _ := saves[0]["source"].(map[string]any); source["rkey"] != "sub-a" {
+		t.Errorf("source = %v, want the reader's subscription", source)
+	}
+}
+
 func TestASaveCarriesItsSourceAndReadingTime(t *testing.T) {
 	e := signIn(t)
 	feed := feedAt(e, exampleFeed, func(f *models.Feed) {

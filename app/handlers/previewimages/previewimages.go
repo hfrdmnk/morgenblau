@@ -32,7 +32,7 @@ const (
 )
 
 func Show(r *web.Request) *web.Response {
-	post, err := actions.FindFollowedPost(r, models.CurrentUser(r).ID, r.PathValue("slug"))
+	post, err := actions.FindReadablePost(r, models.CurrentUser(r).ID, r.PathValue("slug"))
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -262,14 +262,19 @@ type urlSaveRow struct {
 }
 
 func URLSaves(ctx context.Context, userID int64) ([]LibrarySave, error) {
-	newest := db.Table("feed_entries as c").
+	followed := db.Table("subscriptions as o").
+		SelectRaw("count(*)").
+		WhereColumn("o.user_id", "=", "s.user_id").
+		WhereColumn("o.feed_id", "=", "c.feed_id")
+	match := db.Table("feed_entries as c").
 		Select("c.id").
 		WhereColumn("c.url", "=", "s.item_url").
+		OrderBySubDesc(followed).
 		OrderByRaw("c.published_at desc nulls last").
 		OrderByDesc("c.id").
 		Limit(1)
 	rows, err := db.Table("saves as s").
-		LeftJoinOn("feed_entries as e", func(q *db.Query) *db.Query { return q.WhereEq("e.id", newest) }).
+		LeftJoinOn("feed_entries as e", func(q *db.Query) *db.Query { return q.WhereEq("e.id", match) }).
 		LeftJoin("feeds as f", "f.id", "=", "e.feed_id").
 		LeftJoinOn("subscriptions as sub", func(q *db.Query) *db.Query {
 			return q.WhereColumn("sub.user_id", "=", "s.user_id").WhereColumn("sub.feed_id", "=", "e.feed_id")

@@ -181,10 +181,11 @@ func TestNothingIsFetchedForAReaderWhoDoesNotFollowTheFeed(t *testing.T) {
 	fetcher := &captions{result: sampleTranscript}
 	client, _, _ := video(t, testNow, fetcher)
 	other := follow(client, client.Create(factories.User), "elsewhere", nil)
-	post(client, other, "unfollowed-video", testNow, func(e *models.FeedEntry) {
+	unfollowed := post(client, other, "unfollowed-video", testNow, func(e *models.FeedEntry) {
 		e.URL, e.ContentType = "https://www.youtube.com/watch?v="+videoID, "video"
 	})
-	reader, _, _ := tests.SignIn(t, client)
+	reader, user, _ := tests.SignIn(t, client)
+	client.Create(factories.Save.For("user", user), func(s *models.Save) { s.ItemURL = unfollowed.URL })
 
 	for _, slug := range []string{"video", "unfollowed-video"} {
 		if res, got := transcriptOf(t, reader, slug); res.Status != http.StatusOK || got["status"] != "none" {

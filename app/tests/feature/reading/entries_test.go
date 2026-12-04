@@ -80,6 +80,24 @@ func TestAPostFromAFeedTheReaderDoesNotFollowIsUnavailable(t *testing.T) {
 	}
 }
 
+func TestTheReaderOpensASavedPostFromAFeedTheReaderDoesNotFollow(t *testing.T) {
+	client, reader, user := signedIn(t)
+	entry := post(client, follow(client, client.Create(factories.User), "stranger", nil), "kept", testNow)
+	client.Create(factories.Save.For("user", user), func(s *models.Save) { s.Rkey, s.ItemURL = "3kept", entry.URL })
+
+	got := entryOf(t, reader, "kept")
+
+	if got == nil || got["entrySlug"] != "kept" || got["url"] != entry.URL {
+		t.Fatalf("entry = %v, want the saved post", got)
+	}
+	if source := got["source"].(map[string]any); source["rkey"] != "" || source["feedUrl"] != "https://stranger.example.com/feed.xml" {
+		t.Errorf("source = %v, want the feed without a subscription", source)
+	}
+	if state := got["savedState"].(map[string]any); state["rkey"] != "3kept" {
+		t.Errorf("savedState = %v", state)
+	}
+}
+
 func TestTheReaderShowsANewsletterIssueOnlyToItsOwner(t *testing.T) {
 	client, reader, user := signedIn(t)
 	letters := newsletter(t, client, user, "Example Letters", models.NewsletterActive)

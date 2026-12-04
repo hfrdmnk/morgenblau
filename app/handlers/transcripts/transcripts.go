@@ -39,8 +39,8 @@ const unavailable = "unavailable"
 var flight singleflight.Group
 
 func Find(ctx context.Context, userID int64, slug string) (Transcript, error) {
-	post, err := actions.FindFollowedPost(ctx, userID, slug)
-	if post == nil {
+	post, err := actions.FindReadablePost(ctx, userID, slug)
+	if post == nil || !post.Followed {
 		return Transcript{Status: models.TranscriptNone}, err
 	}
 	videoID := youtube.VideoID(post.URL)

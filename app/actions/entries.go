@@ -46,7 +46,7 @@ type SavedState struct {
 	SavedAt string   `json:"savedAt"`
 }
 
-type FollowedPost struct {
+type ReadablePost struct {
 	ID            int64
 	URL           string
 	PublishedAt   *time.Time
@@ -54,6 +54,7 @@ type FollowedPost struct {
 	ExtractedBody *string
 	ImageURL      string
 	MediaImages   []string
+	Followed      bool
 }
 
 type postRow struct {
@@ -151,20 +152,20 @@ func ListedPosts(entries []Entry) []Listed {
 	return out
 }
 
-func FindFollowedPost(ctx context.Context, userID int64, slug string) (*FollowedPost, error) {
-	row, err := followedRow(ctx, userID, slug)
+func FindReadablePost(ctx context.Context, userID int64, slug string) (*ReadablePost, error) {
+	row, err := readableRow(ctx, userID, slug)
 	if row == nil {
 		return nil, err
 	}
-	return &FollowedPost{
+	return &ReadablePost{
 		ID: row.ID, URL: row.URL, PublishedAt: row.PublishedAt,
 		ContentHTML: row.ContentHTML, ExtractedBody: row.ExtractedBody, ImageURL: row.imageURL(),
-		MediaImages: row.mediaImages(),
+		MediaImages: row.mediaImages(), Followed: row.Rkey != "",
 	}, nil
 }
 
 func ReaderEntry(ctx context.Context, userID int64, slug string) (*Entry, error) {
-	row, err := followedRow(ctx, userID, slug)
+	row, err := readableRow(ctx, userID, slug)
 	if row == nil {
 		return nil, err
 	}
@@ -183,7 +184,7 @@ func ReaderEntry(ctx context.Context, userID int64, slug string) (*Entry, error)
 }
 
 func MarkPostOpened(ctx context.Context, userID int64, slug string) (bool, error) {
-	post, err := FindFollowedPost(ctx, userID, slug)
+	post, err := FindReadablePost(ctx, userID, slug)
 	if post == nil {
 		return false, err
 	}
@@ -204,8 +205,14 @@ func StoreExtractedBody(ctx context.Context, postID int64, body string) error {
 	return err
 }
 
-func followedRow(ctx context.Context, userID int64, slug string) (*postRow, error) {
-	row, err := followedPosts(userID).WhereEq("e.slug", slug).First[postRow](ctx)
+func readableRow(ctx context.Context, userID int64, slug string) (*postRow, error) {
+	saved := db.Table("saves as v").WhereEq("v.user_id", userID).WhereColumn("v.item_url", "=", "e.url")
+	row, err := posts(userID).
+		WhereEq("e.slug", slug).
+		WhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereNotNull("s.id").OrWhereGroup(func(q *db.Query) *db.Query { return q.WhereExists(saved) })
+		}).
+		First[postRow](ctx)
 	if db.IsNotFound(err) {
 		return nil, nil
 	}
@@ -216,15 +223,21 @@ func followedRow(ctx context.Context, userID int64, slug string) (*postRow, erro
 }
 
 func followedPosts(userID int64) *db.Query {
+	return posts(userID).WhereNotNull("s.id")
+}
+
+func posts(userID int64) *db.Query {
 	return db.Table("feed_entries as e").
 		Join("feeds as f", "f.id", "=", "e.feed_id").
-		Join("subscriptions as s", "s.feed_id", "=", "e.feed_id").
-		WhereEq("s.user_id", userID).
+		LeftJoinOn("subscriptions as s", func(q *db.Query) *db.Query {
+			return q.WhereColumn("s.feed_id", "=", "e.feed_id").WhereEq("s.user_id", userID)
+		}).
 		Select(
 			"e.id", "e.feed_id", "e.slug", "e.url", "e.title", "e.content_html", "e.content_type", "e.published_at", "e.metadata", "e.extracted_body",
-			"s.rkey", "s.is_primary", "s.title as subscription_title",
+			"s.title as subscription_title",
 			"f.feed_url", "f.title as catalog_title", "f.site_url", "f.icon_url",
-		)
+		).
+		SelectRaw("coalesce(s.rkey, '') as rkey, coalesce(s.is_primary, false) as is_primary")
 }
 
 func savedState(ctx context.Context, userID int64, itemURL string) (*SavedState, error) {
