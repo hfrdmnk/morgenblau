@@ -255,25 +255,38 @@ func (e feedEntry) upsert(ctx context.Context) error {
 	if len(e.metadata) > 0 {
 		metadata = db.NewJSON(e.metadata)
 	}
-	_, err := db.Exec(ctx, `insert into feed_entries (feed_id, guid, slug, url, title, content_html, content_type, published_at, fetched_at, metadata)
-values (?, ?, ?, ?, ?, ?, ?, coalesce(
+	publishedAt := db.Raw(`coalesce(
 	(select published_at from feed_entries where feed_id = ? and guid = ? and published_at >= cast(? as timestamp) and published_at < cast(? as timestamp)),
 	least(cast(? as timestamp), (select published_at from feed_entries where feed_id = ? and guid = ?)),
 	case when ? or exists (select 1 from feed_entries where feed_id = ? and guid = ?) then null else cast(? as timestamp) end
-), ?, ?)
-on conflict (feed_id, guid) do update set
-	url = excluded.url,
-	title = excluded.title,
-	content_html = excluded.content_html,
-	content_type = excluded.content_type,
-	published_at = excluded.published_at,
-	fetched_at = excluded.fetched_at,
-	metadata = excluded.metadata`,
-		e.feedID, e.guid, e.slug, e.url, e.title, e.contentHTML, e.contentType,
+)`,
 		e.feedID, e.guid, e.dateFrom, e.dateUntil,
 		e.publishedAt, e.feedID, e.guid,
 		e.keepUndated, e.feedID, e.guid, e.fetchedAt,
-		e.fetchedAt, metadata,
+	)
+	_, err := db.Table("feed_entries").UpsertSet(ctx,
+		[]db.Values{{
+			"feed_id":      e.feedID,
+			"guid":         e.guid,
+			"slug":         e.slug,
+			"url":          e.url,
+			"title":        e.title,
+			"content_html": e.contentHTML,
+			"content_type": e.contentType,
+			"published_at": publishedAt,
+			"fetched_at":   e.fetchedAt,
+			"metadata":     metadata,
+		}},
+		[]string{"feed_id", "guid"},
+		db.Values{
+			"url":          db.Excluded("url"),
+			"title":        db.Excluded("title"),
+			"content_html": db.Excluded("content_html"),
+			"content_type": db.Excluded("content_type"),
+			"published_at": db.Excluded("published_at"),
+			"fetched_at":   db.Excluded("fetched_at"),
+			"metadata":     db.Excluded("metadata"),
+		},
 	)
 	return err
 }
