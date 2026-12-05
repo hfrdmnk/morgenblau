@@ -2,7 +2,8 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -60,7 +61,7 @@ func (v *VerifyVisit) Run(ctx context.Context, c *console.Console) error {
 	}
 	var data []byte
 	if v.data != "" {
-		if !json.Valid([]byte(v.data)) {
+		if !jsontext.Value(v.data).IsValid() {
 			return errors.New("--data must be JSON")
 		}
 		data = []byte(v.data)

@@ -1,6 +1,6 @@
 package webfeed
 
-import "encoding/json"
+import "encoding/json/v2"
 
 type Mode string
 

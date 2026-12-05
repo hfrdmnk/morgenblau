@@ -2,7 +2,8 @@ package tests
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"net/http"
@@ -286,7 +287,7 @@ func (p *PDS) createSession(w http.ResponseWriter, r *http.Request) {
 		Identifier string `json:"identifier"`
 		Password   string `json:"password"`
 	}
-	if json.NewDecoder(r.Body).Decode(&body) != nil || p.dev.did == "" || body.Identifier != p.dev.handle || body.Password != p.dev.password {
+	if json.UnmarshalRead(r.Body, &body) != nil || p.dev.did == "" || body.Identifier != p.dev.handle || body.Password != p.dev.password {
 		fail(w, http.StatusUnauthorized, "AuthenticationRequired")
 		return
 	}
@@ -332,7 +333,7 @@ type writeBody struct {
 
 func (p *PDS) commit(w http.ResponseWriter, r *http.Request, method string) {
 	var body writeBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := json.UnmarshalRead(r.Body, &body); err != nil {
 		fail(w, http.StatusBadRequest, "InvalidRequest")
 		return
 	}
@@ -470,11 +471,11 @@ func (pdsDirectory) Purge(context.Context, syntax.AtIdentifier) error { return n
 
 func reply(w http.ResponseWriter, body any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), body)
 }
 
 func fail(w http.ResponseWriter, status int, name string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": name, "message": name})
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"error": name, "message": name})
 }

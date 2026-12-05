@@ -2,7 +2,7 @@ package actions
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -168,10 +168,10 @@ func sameRecordValue(got, want map[string]any) bool {
 		}
 		got = normalized
 	}
-	gotJSON, err := json.Marshal(got)
+	gotJSON, err := json.Marshal(got, json.Deterministic(true))
 	if err != nil {
 		return false
 	}
-	wantJSON, err := json.Marshal(want)
+	wantJSON, err := json.Marshal(want, json.Deterministic(true))
 	return err == nil && string(gotJSON) == string(wantJSON)
 }

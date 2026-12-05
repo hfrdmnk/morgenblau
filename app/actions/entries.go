@@ -2,7 +2,7 @@ package actions
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/url"
 	"slices"
 	"strings"
@@ -266,7 +266,7 @@ func (row postRow) metadataText() *string {
 	if row.Metadata == nil || row.Metadata.V == nil {
 		return nil
 	}
-	raw, err := json.Marshal(row.Metadata.V)
+	raw, err := json.Marshal(row.Metadata.V, json.Deterministic(true))
 	if err != nil {
 		return nil
 	}

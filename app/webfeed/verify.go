@@ -2,7 +2,8 @@ package webfeed
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"regexp"
 	"strings"
 	"sync"
@@ -65,7 +66,7 @@ func (s *session) article(ctx context.Context, rawURL string) *articleInfo {
 	}
 	doc.Find(`script[type="application/ld+json"]`).EachWithBreak(func(_ int, sel *goquery.Selection) bool {
 		var v any
-		if json.Unmarshal([]byte(sel.Text()), &v) != nil {
+		if json.Unmarshal([]byte(sel.Text()), &v, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)) != nil {
 			return true
 		}
 		if reArticleType.MatchString(sel.Text()) {

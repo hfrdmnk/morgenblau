@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"time"
@@ -185,7 +185,7 @@ func storeMessage(ctx context.Context, userID int64, sourceID string, receivedAt
 	now := date.Now(ctx)
 	var attachments any
 	if mail.AttachmentSummary != "" {
-		attachments = db.NewJSON(json.RawMessage(mail.AttachmentSummary))
+		attachments = db.NewJSON(jsontext.Value(mail.AttachmentSummary))
 	}
 	inserted, err := insertOwned(ctx, "newsletter_messages", userID, db.Values{
 		"id": id, "source_id": sourceID, "slug": strings.ToLower(id), "dedupe_key": deliveryDedupeKey(mail),

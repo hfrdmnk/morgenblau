@@ -3,7 +3,8 @@ package commands
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -155,5 +156,5 @@ func writePrivate(path string, content []byte) error {
 }
 
 func marshalIndent(value any) ([]byte, error) {
-	return json.MarshalIndent(value, "", "  ")
+	return json.Marshal(value, jsontext.WithIndent("  "), json.Deterministic(true))
 }

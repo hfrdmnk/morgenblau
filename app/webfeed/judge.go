@@ -2,7 +2,7 @@ package webfeed
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"math"
@@ -34,11 +34,11 @@ type Verdict struct {
 
 func parseVerdict(text string, n int) (Verdict, error) {
 	var raw struct {
-		Pick   []json.RawMessage `json:"pick"`
-		Order  string            `json:"order"`
-		Mixed  bool              `json:"mixed"`
-		None   bool              `json:"none"`
-		Reason string            `json:"reason"`
+		Pick   []jsontext.Value `json:"pick"`
+		Order  string           `json:"order"`
+		Mixed  bool             `json:"mixed"`
+		None   bool             `json:"none"`
+		Reason string           `json:"reason"`
 	}
 	if err := decodeReply(text, &raw); err != nil {
 		return Verdict{}, fmt.Errorf("judge: %w", err)

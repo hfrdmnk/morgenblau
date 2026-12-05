@@ -2,7 +2,8 @@ package websource
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -78,7 +79,7 @@ func (g *WebfeedGenerator) confirmAnchored(listingURL string, res *webfeed.Resul
 	}
 }
 
-func (g *WebfeedGenerator) Poll(ctx context.Context, raw json.RawMessage, prev PollState) (PollOutcome, error) {
+func (g *WebfeedGenerator) Poll(ctx context.Context, raw jsontext.Value, prev PollState) (PollOutcome, error) {
 	var recipe webfeed.Recipe
 	if err := json.Unmarshal(raw, &recipe); err != nil {
 		return PollOutcome{}, fmt.Errorf("web source recipe: %w", err)

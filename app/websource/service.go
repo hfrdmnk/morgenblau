@@ -4,7 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base32"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -362,8 +363,8 @@ func (s *Service) storeSetup(ctx context.Context, userID int64, setup setupRow) 
 			}
 			if _, err := db.Table("web_sources").WhereEq("id", id).Update(ctx, db.Values{
 				"listing_url": setup.listingURL, "site_url": setup.siteURL, "title": setup.title,
-				"recipe": db.NewJSON(json.RawMessage(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
-				"setup_cost": db.NewJSON(json.RawMessage(setup.cost)), "updated_at": at, "setup_at": at,
+				"recipe": db.NewJSON(jsontext.Value(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
+				"setup_cost": db.NewJSON(jsontext.Value(setup.cost)), "updated_at": at, "setup_at": at,
 				"setup_health": string(gen.Health), "setup_health_reason": gen.HealthReason, "setup_seq": db.Raw("setup_seq + 1"),
 				"setup_tried_at": at, "next_poll_at": nextPoll, "last_polled_at": nil, "etag": nil, "last_modified": nil,
 				"link_set_hash": nil, "consecutive_failures": 0, "last_checked_at": nil,
@@ -383,8 +384,8 @@ func (s *Service) storeSetup(ctx context.Context, userID int64, setup setupRow) 
 			}
 			if err := db.Table("web_sources").Insert(ctx, db.Values{
 				"id": id, "listing_key": setup.key, "listing_url": setup.listingURL, "site_url": setup.siteURL, "title": setup.title,
-				"recipe": db.NewJSON(json.RawMessage(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
-				"setup_cost": db.NewJSON(json.RawMessage(setup.cost)), "created_by_user_id": userID, "created_at": at, "updated_at": at,
+				"recipe": db.NewJSON(jsontext.Value(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
+				"setup_cost": db.NewJSON(jsontext.Value(setup.cost)), "created_by_user_id": userID, "created_at": at, "updated_at": at,
 				"setup_at": at, "setup_health": string(gen.Health), "setup_health_reason": gen.HealthReason, "setup_tried_at": at,
 				"next_poll_at": nextPoll, "anchored_by_user_id": setup.anchoredBy, "anchored_at": anchoredAt, "offered_at": at,
 			}); err != nil {

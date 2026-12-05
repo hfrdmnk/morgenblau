@@ -2,7 +2,8 @@ package atidentity
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -70,7 +71,7 @@ func (d *localDirectory) ResolveHandle(ctx context.Context, h syntax.Handle) (sy
 	return did, nil
 }
 
-func (d *localDirectory) ResolveDIDRaw(ctx context.Context, did syntax.DID) (json.RawMessage, error) {
+func (d *localDirectory) ResolveDIDRaw(ctx context.Context, did syntax.DID) (jsontext.Value, error) {
 	doc, err := d.ResolveDID(ctx, did)
 	if err != nil {
 		return nil, err

@@ -3,7 +3,7 @@ package commands
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -204,7 +204,7 @@ func visit(ctx context.Context, jar *cookieJar, base, lastPage, method, path str
 		return result, err
 	}
 	result.page, _ = page["url"].(string)
-	result.body, err = json.Marshal(page)
+	result.body, err = json.Marshal(page, json.Deterministic(true))
 	return result, err
 }
 

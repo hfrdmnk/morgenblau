@@ -1,7 +1,7 @@
 package factories
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"go.laravel.com/db"
 	"go.laravel.com/factory"
@@ -18,7 +18,7 @@ var WebSource = factory.New(func(fake *factory.Faker) models.WebSource {
 		ListingKey:   id + ".example.com/",
 		ListingURL:   "https://" + id + ".example.com/",
 		SiteURL:      "https://" + id + ".example.com/",
-		Recipe:       db.NewJSON(json.RawMessage(`{}`)),
+		Recipe:       db.NewJSON(jsontext.Value(`{}`)),
 		Health:       models.WebSourceOK,
 		SetupAt:      now,
 		SetupHealth:  models.WebSourceOK,

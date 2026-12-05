@@ -3,7 +3,8 @@ package webfeedeval
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -166,9 +167,7 @@ func run(ctx context.Context, sites []site, opts Options, e env, w io.Writer) er
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", " ")
-	return enc.Encode(output{Results: results})
+	return json.MarshalEncode(jsontext.NewEncoder(w, jsontext.WithIndent(" ")), output{Results: results})
 }
 
 func evalSite(ctx context.Context, s site, opts Options, e env) result {

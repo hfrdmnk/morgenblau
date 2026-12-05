@@ -1,6 +1,6 @@
 package tags
 
-import "encoding/json"
+import "encoding/json/v2"
 
 func Marshal(tags []string) *string {
 	if len(tags) == 0 {
