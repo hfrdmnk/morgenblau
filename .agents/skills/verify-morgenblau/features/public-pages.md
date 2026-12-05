@@ -27,7 +27,7 @@ Preconditions:
 - **OAuth documents.** `GET /oauth-client-metadata.json --anon --out client-metadata` and `GET /oauth-jwks.json --anon --out jwks`: `200` JSON each. The JWKS must hold only public key members (no `d`): `jq '[.keys[] | has("d")] | any' $E/jwks.json` is `false`. On an instance the client is in loopback mode and `keys` is usually empty, which makes that check vacuous; record the key count.
 - **Generated feed.** With a `web_sources` row arranged as in [generated-feeds](./generated-feeds.md), `GET /feed/<id> --anon --out web-feed-anon`: `200`, `<rss version="2.0">` with one `<item>` per stored post; `GET /web/<id> --anon` serves the same body. `GET /feed/unknown --anon` and `GET /web/unknown --anon`: `404`.
 - **Dev login availability.** `GET /__dev/login --anon --out dev-login`: `{"enabled":true}` on a doctor-exit-0 run, `404` otherwise. `GET /dev/login --anon` matches no route: `404`, never the dev login.
-- **Negative.** `GET /api/unknown --anon`: `404` JSON, the API group's own fallback. `GET /login` while anonymous is `200` with `component` `Auth/Login`.
+- **Negative.** `GET /api/unknown --anon`: `404` with the `Error` page, like any unknown path. `GET /login` while anonymous is `200` with `component` `Auth/Login`.
 
 ## Evidence
 
