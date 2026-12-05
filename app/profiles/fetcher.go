@@ -13,7 +13,8 @@ import (
 )
 
 type PDSFetcher struct {
-	Client *http.Client
+	Client   *http.Client
+	Cooldown *atxrpc.HostCooldown
 }
 
 type getRecordResp struct {
@@ -26,7 +27,7 @@ func (f PDSFetcher) FetchProfile(ctx context.Context, did syntax.DID, pdsEndpoin
 	if pdsEndpoint == "" {
 		return ProfileRecord{}, errors.New("empty PDS endpoint")
 	}
-	client := atxrpc.New(pdsEndpoint, f.Client)
+	client := atxrpc.New(pdsEndpoint, f.Client, f.Cooldown)
 	var out getRecordResp
 	params := map[string]any{
 		"repo":       did.String(),

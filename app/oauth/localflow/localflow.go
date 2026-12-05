@@ -4,7 +4,7 @@ package localflow
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -92,7 +92,7 @@ func (a App) getJSON(ctx context.Context, docURL string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d from %s", resp.StatusCode, docURL)
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
+	return json.UnmarshalRead(io.LimitReader(resp.Body, 1<<20), out)
 }
 
 // AuthServerMetadata.Validate requires an https issuer without a port and https endpoints.

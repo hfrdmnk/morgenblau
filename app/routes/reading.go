@@ -15,7 +15,6 @@ import (
 	"app/handlers/extractions"
 	"app/handlers/favicons"
 	"app/handlers/previewimages"
-	"app/handlers/transcripts"
 	"app/readers"
 )
 
@@ -30,7 +29,6 @@ func reading(route *routing.Router, cfg *config.Config) {
 	lookup := reader.JSON()
 	lookup.Get("/entries", entrylists.Index)
 	lookup.Post("/entry/{slug}/open", entryopens.Store)
-	lookup.Post("/entry/{slug}/transcript", transcripts.Store)
 	lookup.Get("/api/entries/{slug}/image", previewimages.Show)
 	lookup.Get("/api/entries/{slug}/images", bodyimages.Show)
 	lookup.Get("/api/favicon", favicons.Show)

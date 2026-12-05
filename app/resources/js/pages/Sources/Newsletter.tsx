@@ -27,8 +27,8 @@ export default function NewsletterSource({ id, source, entries }: Props) {
                         ? 'Unsaved issues were removed when this newsletter stopped.'
                         : 'No issues have arrived yet.'
                 }
+                entries={entries}
                 from={newsletterSourceHref(id)}
-                state={{ status: 'loaded', data: entries, retry: refresh, refresh }}
                 title="Issues"
             />
         </SourceDetailPage>

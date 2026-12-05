@@ -10,9 +10,9 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 
 	"app/access"
+	"app/atxrpc"
 	"app/database/factories"
 	"app/models"
 	"app/profiles"
@@ -87,15 +87,13 @@ func activeAt(t *testing.T, env adminEnv, user models.User, at time.Time) {
 
 func receiveNewsletters(t *testing.T, env adminEnv, user models.User, statuses ...string) {
 	t.Helper()
-	ctx := env.client.Context()
-	if err := model.Create(ctx, &models.NewsletterAddress{UserID: user.ID, LocalPart: "reader" + syntax.DID(user.DID).Identifier()}); err != nil {
-		t.Fatal(err)
-	}
+	env.client.Create(factories.NewsletterAddress, func(a *models.NewsletterAddress) {
+		a.UserID, a.LocalPart = user.ID, "reader"+syntax.DID(user.DID).Identifier()
+	})
 	for i, status := range statuses {
-		source := models.NewsletterSource{UserID: user.ID, SourceKey: "from:" + string(rune('a'+i)) + "@example.com", IdentityKind: "from", Title: "Example Weekly", Status: status}
-		if err := model.Create(ctx, &source); err != nil {
-			t.Fatal(err)
-		}
+		env.client.Create(factories.NewsletterSource, func(s *models.NewsletterSource) {
+			s.UserID, s.SourceKey, s.IdentityKind, s.Title, s.Status = user.ID, "from:"+string(rune('a'+i))+"@example.com", models.NewsletterIdentityFrom, "Example Weekly", status
+		})
 	}
 }
 
@@ -181,12 +179,12 @@ func TestAdminUsageListsUnresolvedProfilesByDIDWithinTheBudget(t *testing.T) {
 		subscribe(env, slow, fmt.Sprintf("https://example.com/slow/%d", i))
 	}
 	directory := hangingDirectory{syntax.DID(fast.DID): "fast.example", syntax.DID(env.user.DID): "admin.example"}
-	profileCache := profiles.New(directory, profiles.PDSFetcher{})
+	profileCache := profiles.New(directory, profiles.PDSFetcher{Cooldown: &atxrpc.HostCooldown{}})
 	if _, err := profileCache.Lookup(env.client.Context(), syntax.DID(fast.DID)); err != nil {
 		t.Fatal(err)
 	}
-	page := env.admin.Get("/admin").AssertOK()
 	services.From(env.client.Context()).Profiles = profileCache
+	page := env.admin.Get("/admin").AssertOK()
 
 	start := time.Now()
 	got := page.LoadDeferredProps().AssertOK().Prop[usage]("usage")

@@ -2,14 +2,14 @@ package websource
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"time"
 )
 
 type Generator interface {
 	Setup(ctx context.Context, listingURL, anchorURL string, allowModel bool) (Generated, error)
-	Poll(ctx context.Context, recipe json.RawMessage, prev PollState) (PollOutcome, error)
+	Poll(ctx context.Context, recipe jsontext.Value, prev PollState) (PollOutcome, error)
 }
 
 type Health string
@@ -52,7 +52,7 @@ type Cost struct {
 
 type Generated struct {
 	ListingURL   string
-	Recipe       json.RawMessage
+	Recipe       jsontext.Value
 	Title        string
 	SiteURL      string
 	Health       Health
@@ -101,7 +101,7 @@ type PollOutcome struct {
 	Blocked      bool
 	NotModified  bool
 	Items        []Item
-	Recipe       json.RawMessage
+	Recipe       jsontext.Value
 	ETag         string
 	LastModified string
 	LinkSetHash  string

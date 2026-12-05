@@ -203,7 +203,7 @@ type storedItem struct {
 
 func storedItemsOf(t *testing.T, env *testEnv, id string) map[string]storedItem {
 	t.Helper()
-	rows, err := storedItems(env.ctx, id)
+	rows, err := storedItems(env.ctx, &models.WebSource{ID: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,26 +216,28 @@ func storedItemsOf(t *testing.T, env *testEnv, id string) map[string]storedItem 
 
 func subscribe(t *testing.T, env *testEnv, feedURL string, dids ...string) {
 	t.Helper()
-	feedID, err := db.Table("feeds").WhereEq("feed_url", feedURL).Value[int64](env.ctx, "id")
-	if db.IsNotFound(err) {
-		feedID, err = db.Table("feeds").InsertGetID(env.ctx, db.Values{"feed_url": feedURL, "created_at": env.now(), "updated_at": env.now()})
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	feedID := addFeed(t, env, feedURL)
 	if len(dids) == 0 {
 		dids = []string{testDID}
 	}
 	for i, did := range dids {
-		rkey := fmt.Sprintf("3follow%d%d", feedID, i)
-		env.exec(`INSERT INTO subscriptions (user_id, feed_id, rkey, at_uri, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			env.uid(did), feedID, rkey, "at://"+did+"/blue.morgen.feed.subscription/"+rkey, env.now(), env.now())
+		rkey, userID := fmt.Sprintf("3follow%d%d", feedID, i), env.uid(did)
+		env.client.Create(factories.Subscription, func(s *models.Subscription) {
+			s.UserID, s.FeedID, s.Rkey, s.AtURI = userID, feedID, rkey, "at://"+did+"/blue.morgen.feed.subscription/"+rkey
+		})
 	}
 }
 
-func addFeed(t *testing.T, env *testEnv, feedURL string) {
+func addFeed(t *testing.T, env *testEnv, feedURL string) int64 {
 	t.Helper()
-	env.exec(`INSERT INTO feeds (feed_url, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, feedURL, env.now(), env.now())
+	feedID, err := db.Table("feeds").WhereEq("feed_url", feedURL).Value[int64](env.ctx, "id")
+	if db.IsNotFound(err) {
+		return env.client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.SiteURL, f.Title = feedURL, nil, nil }).ID
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return feedID
 }
 
 func canon(s string) string { return string(canonical(json.RawMessage(s))) }

@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
-	"go.laravel.com/str"
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
@@ -65,42 +64,26 @@ func post(client *laraveltest.Client, sub models.Subscription, slug string, publ
 
 func newsletter(t *testing.T, client *laraveltest.Client, user models.User, title, status string, states ...func(*models.NewsletterSource)) models.NewsletterSource {
 	t.Helper()
-	ctx := client.Context()
-	exists, err := db.Table("newsletter_addresses").WhereEq("user_id", user.ID).Exists(ctx)
+	exists, err := db.Table("newsletter_addresses").WhereEq("user_id", user.ID).Exists(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !exists {
-		if err := model.Create(ctx, &models.NewsletterAddress{UserID: user.ID, LocalPart: "seed-" + strings.ToLower(str.Random(10))}); err != nil {
-			t.Fatal(err)
-		}
+		client.Create(factories.NewsletterAddress, func(a *models.NewsletterAddress) { a.UserID = user.ID })
 	}
 	identity := strings.ToLower(strings.ReplaceAll(title, " ", ".")) + "@letters.example.com"
-	source := models.NewsletterSource{
-		UserID: user.ID, SourceKey: "from:" + identity, IdentityKind: models.NewsletterIdentityFrom, IdentityValue: &identity,
-		Title: title, SenderAddress: identity, Status: status,
-	}
-	for _, state := range states {
-		state(&source)
-	}
-	if err := model.Create(ctx, &source); err != nil {
-		t.Fatal(err)
-	}
-	return source
+	return client.Create(factories.NewsletterSource.State(factories.FromSender(identity)), append([]func(*models.NewsletterSource){func(s *models.NewsletterSource) {
+		s.UserID, s.Title, s.Status = user.ID, title, status
+	}}, states...)...)
 }
 
 func issue(t *testing.T, client *laraveltest.Client, source models.NewsletterSource, title string, receivedAt time.Time) models.NewsletterMessage {
 	t.Helper()
 	blocked, remote, text := "<p>"+title+" body</p>", "<p>"+title+" body with images</p>", title+" body"
-	id := str.ULID()
-	message := models.NewsletterMessage{
-		ID: id, UserID: source.UserID, SourceID: source.ID, Slug: strings.ToLower(id), DedupeKey: "dedupe-" + id, Title: &title,
-		SenderAddress: source.SenderAddress, ReceivedAt: receivedAt, BodyHTMLBlocked: &blocked, BodyHTMLRemote: &remote, BodyText: &text,
-	}
-	if err := model.Create(client.Context(), &message); err != nil {
-		t.Fatal(err)
-	}
-	return message
+	return client.Create(factories.NewsletterMessage.State(factories.InSource(source)), func(m *models.NewsletterMessage) {
+		m.Title, m.SenderAddress, m.ReceivedAt = &title, source.SenderAddress, receivedAt
+		m.BodyHTMLBlocked, m.BodyHTMLRemote, m.BodyText = &blocked, &remote, &text
+	})
 }
 
 func inZone(reader *laraveltest.Client, zone string) *laraveltest.Client {

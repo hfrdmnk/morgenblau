@@ -16,10 +16,10 @@ import (
 	readability "github.com/go-shiori/go-readability"
 	"github.com/microcosm-cc/bluemonday"
 	"go.laravel.com/date"
+	"go.laravel.com/httpclient"
 
 	"app/feedfinder"
 	"app/fetcher"
-	"app/safehttp"
 	"app/services"
 	"app/socialspec"
 )
@@ -28,6 +28,7 @@ const (
 	previewLimit   = 3
 	profileTimeout = 6 * time.Second
 	articleCap     = 5 << 20
+	articleTimeout = 30 * time.Second
 )
 
 type Candidate struct {
@@ -182,7 +183,7 @@ func PreviewArticle(ctx context.Context, rawURL string) (string, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", invalid("url", "url must be a website address")
 	}
-	content, err := extractReadable(ctx, services.From(ctx).SafeClient, u)
+	content, err := extractReadable(ctx, services.From(ctx).SafeHTTP(), u)
 	if err != nil {
 		slog.WarnContext(ctx, "preview article: extract failed", "url", u.String(), "err", err)
 		return "", upstream("Couldn't load the article")
@@ -190,13 +191,10 @@ func PreviewArticle(ctx context.Context, rawURL string) (string, error) {
 	return content, nil
 }
 
-func extractReadable(ctx context.Context, client *http.Client, u *url.URL) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("User-Agent", safehttp.UserAgent)
-	resp, err := client.Do(req)
+func extractReadable(ctx context.Context, client *httpclient.Client, u *url.URL) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, articleTimeout)
+	defer cancel()
+	resp, err := client.Stream(ctx, http.MethodGet, u.String())
 	if err != nil {
 		return "", err
 	}

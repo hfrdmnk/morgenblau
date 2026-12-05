@@ -102,7 +102,7 @@ func TestAddingASourceValidatesBeforeTheCommit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env, _ := subscribe(t)
 
-			assertError(t, send(t, env.reader, http.MethodPost, "/sources", tc.body), tc.field, "")
+			tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPost, "/sources", tc.body), tc.field, "")
 
 			if len(env.pds.Commits()) != 0 {
 				t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -147,7 +147,7 @@ func TestAddingTheOtherKindForAFollowedSiteIsRefusedBeforeThePDS(t *testing.T) {
 			tc.seed(env, user)
 			before := len(env.pds.Commits())
 
-			assertError(t, send(t, env.reader, http.MethodPost, "/sources", tc.body), "subscription", "Pick either the RSS feed or the ATProto publication for a site, not both")
+			tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPost, "/sources", tc.body), "subscription", "Pick either the RSS feed or the ATProto publication for a site, not both")
 
 			if len(env.pds.Commits()) != before {
 				t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -162,7 +162,7 @@ func TestASecondFeedForTheSameSiteIsAllowed(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3feed", "https://blog.example.com/feed.xml")
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"feedUrl": "https://blog.example.com/comments.xml", "siteUrl": "https://feeds.example.com"}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"feedUrl": "https://blog.example.com/comments.xml", "siteUrl": "https://feeds.example.com"}))
 
 	if len(env.pds.Commits()) != 1 {
 		t.Errorf("commits = %v, want the second feed created", env.pds.Commits())
@@ -194,7 +194,7 @@ func TestAddingAPublicationWithDefaultsWritesOnlyTheExistenceRecord(t *testing.T
 func TestAddingACustomizedPublicationWritesTheExistenceRecordAndSidecarInOneCommit(t *testing.T) {
 	env, user := subscribe(t)
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "My Name", "primary": true, "tags": []string{"News"}}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "My Name", "primary": true, "tags": []string{"News"}}))
 
 	commits := env.pds.Commits()
 	if len(commits) != 1 || commits[0].Method != "com.atproto.repo.applyWrites" || len(commits[0].Writes) != 2 {
@@ -218,7 +218,7 @@ func TestAddingACustomizedPublicationAdoptsABareExistenceRecord(t *testing.T) {
 	env, user := subscribe(t)
 	env.pds.Put(standardfeed.CollectionSubscription, "3old", map[string]any{"publication": publication, "createdAt": seededAt})
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "My Name", "primary": true, "tags": []string{"News"}}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "My Name", "primary": true, "tags": []string{"News"}}))
 
 	commits := env.pds.Commits()
 	if len(commits) != 1 || len(commits[0].Writes) != 1 || commits[0].Writes[0].Collection != lexicon.Subscription || commits[0].Writes[0].Record["title"] != "My Name" {
@@ -235,7 +235,7 @@ func TestAddingACustomizedPublicationAdoptsAPriorPair(t *testing.T) {
 		"createdAt": seededAt, "title": "My Name", "primary": true, "tags": []any{"News"},
 	})
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "My Name", "primary": true, "tags": []string{"News"}}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "My Name", "primary": true, "tags": []string{"News"}}))
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %+v, want none when adopting the existing pair", env.pds.Commits())
@@ -249,8 +249,8 @@ func TestAFailedAtomicPublicationWriteLeavesNoBareRecord(t *testing.T) {
 
 	res := send(t, env.reader, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "My Name"})
 
-	assertRedirectedBack(t, res)
-	if len(errorsOf(res)) == 0 {
+	tests.AssertRedirectedBack(t, res)
+	if len(tests.SessionErrors(res)) == 0 {
 		t.Fatal("want a reported failure")
 	}
 	if len(env.pds.Records(standardfeed.CollectionSubscription)) != 0 || len(env.pds.Records(lexicon.Subscription)) != 0 {
@@ -267,7 +267,7 @@ func TestAddingAPublicationWithoutTheStandardScopeAsksToSignInAgain(t *testing.T
 	pds.Install(client)
 	reader := signInWithScopes(t, client, pds, user, []string{"atproto"})
 
-	assertError(t, send(t, reader, http.MethodPost, "/sources", map[string]any{"publication": publication}), "reauth_required", "sign in again to enable ATProto subscriptions")
+	tests.AssertRedirectedBackWithError(t, send(t, reader, http.MethodPost, "/sources", map[string]any{"publication": publication}), "reauth_required", "sign in again to enable ATProto subscriptions")
 
 	if len(pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none on a stale scope", pds.Commits())
@@ -325,7 +325,7 @@ func TestTagsAreNormalizedBeforeTheCommit(t *testing.T) {
 	env, user := subscribe(t)
 	tags := []string{" News ", "news", "", "  ", "Tech", "TECH", strings.Repeat("x", 65), "a", "b", "c", "d", "e", "f", "g", "h"}
 
-	assertNoErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"feedUrl": exampleFeed, "tags": tags}))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPost, "/sources", map[string]any{"feedUrl": exampleFeed, "tags": tags}))
 
 	sub := subscriptionOf(t, env.client, user)
 	if want := []string{"News", "Tech", "a", "b", "c", "d", "e", "f", "g", "h"}; !slices.Equal(sub.Tags.V, want) {
@@ -342,7 +342,7 @@ func TestAnInvalidRecordIsRefusedBeforeTheCommit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env, _ := subscribe(t)
 
-			assertError(t, send(t, env.reader, http.MethodPost, "/sources", body), "invalid_record", "")
+			tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodPost, "/sources", body), "invalid_record", "")
 
 			if len(env.pds.Commits()) != 0 {
 				t.Errorf("commits = %v, want none", env.pds.Commits())

@@ -13,14 +13,16 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/httpclient"
 	"go.laravel.com/str"
 )
 
 var ErrUnsubscribeRefused = errors.New("the newsletter did not confirm the unsubscribe")
 
 const (
-	MaxTagLength = 64
-	MaxSaveTags  = 10
+	MaxTagLength       = 64
+	MaxSaveTags        = 10
+	unsubscribeTimeout = 30 * time.Second
 )
 
 type sourceRow struct {
@@ -150,7 +152,7 @@ func DeleteSource(ctx context.Context, userID int64, id string) error {
 	})
 }
 
-func Unsubscribe(ctx context.Context, userID int64, id string, client *http.Client) error {
+func Unsubscribe(ctx context.Context, userID int64, id string, client *httpclient.Client) error {
 	target, err := owned("newsletter_sources", userID).WhereEq("id", id).WhereNull("deleted_at").Value[*string](ctx, "unsubscribe_url")
 	if db.IsNotFound(err) {
 		return ErrNotFound
@@ -273,15 +275,13 @@ func cleanTags(tags []string) ([]string, error) {
 	return cleaned, nil
 }
 
-func postOneClickUnsubscribe(ctx context.Context, client *http.Client, target string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader("List-Unsubscribe=One-Click"))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	oneClick := *client
-	oneClick.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := oneClick.Do(req)
+func postOneClickUnsubscribe(ctx context.Context, client *httpclient.Client, target string) error {
+	ctx, cancel := context.WithTimeout(ctx, unsubscribeTimeout)
+	defer cancel()
+	resp, err := client.
+		CheckRedirect(func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }).
+		Form(url.Values{"List-Unsubscribe": {"One-Click"}}).
+		Stream(ctx, http.MethodPost, target)
 	if err != nil {
 		err = withoutPersonalizedURL(err)
 		slog.WarnContext(ctx, "newsletter unsubscribe request failed", "err", err)
@@ -297,9 +297,8 @@ func postOneClickUnsubscribe(ctx context.Context, client *http.Client, target st
 }
 
 func withoutPersonalizedURL(err error) error {
-	var urlErr *url.Error
-	if errors.As(err, &urlErr) {
-		return urlErr.Err
+	if failed, ok := errors.AsType[*httpclient.ConnectionError](err); ok {
+		return failed.Err
 	}
 	return err
 }

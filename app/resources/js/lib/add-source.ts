@@ -2,6 +2,7 @@ import type { Errors, Page, RequestPayload } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 
 import { api, ApiError } from './api';
+import { mutate } from './inertia-submit';
 import { sourceHref, PATHS } from './paths';
 
 export const subscriptionChanges = new EventTarget();
@@ -74,7 +75,7 @@ function lookup(path: string, query: Record<string, string>) {
 export function discoverSources(input: string, signal: AbortSignal) {
     const url = webURL(input);
     if (!url) return Promise.reject(new Error('Enter a website or feed URL.'));
-    return api<SourceDiscovery>(lookup('/sources/candidates', { url }), { signal });
+    return api<SourceDiscovery>(lookup(PATHS.sourceCandidates, { url }), { signal });
 }
 
 export type GeneratedHealth = 'ok' | 'needs_attention' | 'blocked_by_site' | 'broken';
@@ -101,7 +102,7 @@ export function generateSource(input: string, anchor: string | undefined, signal
     if (anchor !== undefined && !anchorUrl)
         return Promise.reject(new Error('Enter the address of one post on that page.'));
     return new Promise<GeneratedSource>((resolve, reject) => {
-        router.post('/web-sources', anchorUrl ? { url, anchorUrl } : { url }, {
+        router.post(PATHS.webSources, anchorUrl ? { url, anchorUrl } : { url }, {
             async: true,
             preserveState: true,
             preserveScroll: true,
@@ -238,9 +239,7 @@ function failure(errors: Errors) {
 
 function visit(method: 'post' | 'patch' | 'delete', url: string, data: RequestPayload = {}) {
     return new Promise<Page>((resolve, reject) => {
-        router.visit(url, {
-            method,
-            data,
+        mutate(method, url, data, {
             only: SOURCE_PROPS,
             preserveScroll: true,
             preserveState: true,
@@ -295,7 +294,7 @@ export type PreviewPost = { title: string; publishedAt?: string; url?: string; c
 export async function previewSource(candidate: SourceCandidate, signal: AbortSignal) {
     const { items } = await api<{ items: PreviewPost[] }>(
         lookup(
-            '/sources/previews',
+            PATHS.sourcePreviews,
             candidate.kind === 'standardfeed' ? { publication: candidate.publication } : { feedUrl: candidate.feedUrl },
         ),
         { signal },
@@ -304,7 +303,7 @@ export async function previewSource(candidate: SourceCandidate, signal: AbortSig
 }
 
 export async function previewArticle(url: string, signal?: AbortSignal) {
-    const { contentHtml } = await api<{ contentHtml: string }>(lookup('/sources/previews/article', { url }), {
+    const { contentHtml } = await api<{ contentHtml: string }>(lookup(PATHS.articlePreview, { url }), {
         signal,
     });
     return contentHtml;
@@ -332,7 +331,7 @@ export type SiteResult = SourceDiscovery & { url: string; profile: SiteProfile |
 export async function findSite(input: string, signal: AbortSignal): Promise<SiteResult> {
     const url = webURL(input);
     const profile = url
-        ? api<{ profile: SiteProfile | null }>(lookup('/sources/profile', { url }), { signal }).then(
+        ? api<{ profile: SiteProfile | null }>(lookup(PATHS.siteProfile, { url }), { signal }).then(
               (result) => result.profile ?? null,
               () => null,
           )

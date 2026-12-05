@@ -58,26 +58,31 @@ func TestEveryModelRoundTripsThroughTheSchema(t *testing.T) {
 	}
 
 	reader := sub.User
-	must(model.Create(ctx, &models.NewsletterAddress{UserID: reader.ID, LocalPart: "quiet-otter-42"}))
-	source := models.NewsletterSource{UserID: reader.ID, SourceKey: "list:weekly.example.com", IdentityKind: models.NewsletterIdentityListID, Title: "Example Weekly"}
-	must(model.Create(ctx, &source))
+	client.Create(factories.NewsletterAddress, func(a *models.NewsletterAddress) { a.UserID, a.LocalPart = reader.ID, "quiet-otter-42" })
+	source := client.Create(factories.NewsletterSource, func(s *models.NewsletterSource) {
+		s.UserID, s.SourceKey, s.IdentityKind, s.Title = reader.ID, "list:weekly.example.com", models.NewsletterIdentityListID, "Example Weekly"
+	})
 	if len(source.ID) != 26 || source.Status != models.NewsletterActive {
 		t.Fatalf("source = %+v, want a ULID and active status", source)
 	}
-	receipt := models.NewsletterReceipt{UserID: reader.ID, EnvelopeFrom: "bounce@weekly.example.com", Recipient: "quiet-otter-42@newsletter.localhost", RecipientLocalPart: "quiet-otter-42", ReceivedAt: now, RawMIME: []byte("Subject: hi\r\n\r\nbody"), ReservedBytes: 20}
-	must(model.Create(ctx, &receipt))
-	message := models.NewsletterMessage{UserID: reader.ID, SourceID: source.ID, Slug: "nlslug000001", DedupeKey: "msg-1", ReceivedAt: now}
-	must(model.Create(ctx, &message))
-	asset := models.NewsletterInlineAsset{UserID: reader.ID, MessageID: message.ID, ContentID: "logo", MediaType: "image/png", Data: []byte{0x89, 'P'}, ContentHash: "abc"}
-	must(model.Create(ctx, &asset))
+	client.Create(factories.NewsletterReceipt, func(r *models.NewsletterReceipt) {
+		r.UserID, r.EnvelopeFrom, r.Recipient, r.RecipientLocalPart = reader.ID, "bounce@weekly.example.com", "quiet-otter-42@newsletter.localhost", "quiet-otter-42"
+		r.ReceivedAt, r.RawMIME, r.ReservedBytes = now, []byte("Subject: hi\r\n\r\nbody"), 20
+	})
+	message := client.Create(factories.NewsletterMessage, func(m *models.NewsletterMessage) {
+		m.UserID, m.SourceID, m.Slug, m.DedupeKey, m.ReceivedAt = reader.ID, source.ID, "nlslug000001", "msg-1", now
+	})
+	asset := client.Create(factories.NewsletterInlineAsset, func(a *models.NewsletterInlineAsset) {
+		a.UserID, a.MessageID, a.ContentID, a.MediaType, a.Data, a.ContentHash = reader.ID, message.ID, "logo", "image/png", []byte{0x89, 'P'}, "abc"
+	})
 	foundAsset, err := model.Find[models.NewsletterInlineAsset](ctx, asset.ID)
 	must(err)
 	if string(foundAsset.Data) != string(asset.Data) {
 		t.Fatalf("asset data = %v", foundAsset.Data)
 	}
-	must(model.Create(ctx, &models.NewsletterSave{UserID: reader.ID, MessageID: message.ID}))
-	must(model.Create(ctx, &models.EntryOpen{UserID: reader.ID, NewsletterMessageID: &message.ID, OpenedAt: now}))
-	must(model.Create(ctx, &models.EntryOpen{UserID: reader.ID, FeedEntryID: &entry.ID, OpenedAt: now}))
+	client.Create(factories.NewsletterSave, func(s *models.NewsletterSave) { s.UserID, s.MessageID = reader.ID, message.ID })
+	client.Create(factories.EntryOpen, func(o *models.EntryOpen) { o.UserID, o.NewsletterMessageID, o.OpenedAt = reader.ID, &message.ID, now })
+	client.Create(factories.EntryOpen, func(o *models.EntryOpen) { o.UserID, o.FeedEntryID, o.OpenedAt = reader.ID, &entry.ID, now })
 
 	stranger := client.Create(factories.User)
 	if err := model.Create(ctx, &models.NewsletterSave{UserID: stranger.ID, MessageID: message.ID}); err == nil {

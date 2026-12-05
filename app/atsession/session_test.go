@@ -72,7 +72,7 @@ func (f failingOAuthResumer) Logout(context.Context, syntax.DID, string) error {
 
 func TestManagerPropagatesOAuthErrors(t *testing.T) {
 	want := errors.New("resume failed")
-	adapter := NewManager(failingOAuthResumer{err: want}, nil, nil, nil)
+	adapter := NewManager(failingOAuthResumer{err: want}, nil, nil, nil, nil)
 
 	got, err := adapter.ResumeSession(context.Background(), syntax.DID("did:plc:example"), "session-1")
 
@@ -99,7 +99,7 @@ func TestManagerRoutesOAuthIDWithDevDashPrefixToOAuth(t *testing.T) {
 		{"development enabled", &DevConfig{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := NewManager(failingOAuthResumer{err: want}, tc.dev, nil, nil)
+			manager := NewManager(failingOAuthResumer{err: want}, tc.dev, nil, nil, nil)
 			if _, err := manager.ResumeSession(context.Background(), did, sid); !errors.Is(err, want) {
 				t.Errorf("resume did not delegate to OAuth: %v", err)
 			}

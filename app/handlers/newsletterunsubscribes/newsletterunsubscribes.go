@@ -11,7 +11,7 @@ import (
 )
 
 func Store(r *web.Request) *web.Response {
-	err := newsletters.Unsubscribe(r, models.CurrentUser(r).ID, r.PathValue("id"), services.From(r).SafeClient)
+	err := newsletters.Unsubscribe(r, models.CurrentUser(r).ID, r.PathValue("id"), services.From(r).SafeHTTP())
 	switch {
 	case errors.Is(err, newsletters.ErrUnsubscribeUnsupported):
 		return web.Invalid("unsubscribe", "This newsletter doesn’t offer one-click unsubscribe.")
@@ -20,5 +20,5 @@ func Store(r *web.Request) *web.Response {
 	case err != nil:
 		return web.Fail(err)
 	}
-	return web.Redirect("/sources")
+	return web.RedirectRoute("sources.index")
 }

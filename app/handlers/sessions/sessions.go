@@ -2,14 +2,12 @@ package sessions
 
 import (
 	"log/slog"
-	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/auth"
-	"go.laravel.com/config"
 	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -34,37 +32,29 @@ func Create(r *web.Request) *web.Response {
 	return inertia.Render("Auth/Login", inertia.Props{
 		"error":           code,
 		"handle":          page.Handle,
-		"devLoginEnabled": DevLoginEnabled(r),
+		"devLoginEnabled": readers.DevLoginEnabled(r),
 	})
-}
-
-func DevLoginEnabled(r *web.Request) bool {
-	return config.From(r).App.Env == "local" && services.From(r).Sessions.DevEnabled()
 }
 
 type login struct {
 	Handle string `json:"handle"`
 }
 
+func (f *login) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Handle, rule.Required))
+}
+
 func Store(r *web.Request) *web.Response {
-	form, err := r.Bind[login]()
+	form, err := r.Validate[login]()
 	if err != nil {
-		return web.Text("invalid form\n").WithStatus(http.StatusBadRequest)
+		return web.Fail(err)
 	}
-	handle := strings.TrimSpace(form.Handle)
-	if handle == "" {
-		return web.Text("handle is required\n").WithStatus(http.StatusBadRequest)
-	}
-	authorize, err := services.From(r).SignIn.StartAuthFlow(r, handle)
+	authorize, err := services.From(r).SignIn.StartAuthFlow(r, form.Handle)
 	if err != nil {
 		slog.WarnContext(r, "StartAuthFlow failed", "err", err)
-		query := url.Values{"error": {"handle"}, "handle": {handle}}
-		return web.Redirect("/login?" + query.Encode()).WithStatus(http.StatusSeeOther)
+		return web.Invalid("handle", "Couldn’t start sign-in with that handle. Check the spelling and try again.")
 	}
-	if r.Header.Get("X-Inertia") != "" {
-		return inertia.Location(authorize)
-	}
-	return web.Redirect(authorize)
+	return inertia.Location(authorize)
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -75,7 +65,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	inertia.ClearHistory(r)
-	return web.Redirect("/login")
+	return web.RedirectRoute("login")
 }
 
 func endPDSSession(r *web.Request, user *models.User) {

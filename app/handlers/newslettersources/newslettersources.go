@@ -84,5 +84,5 @@ func Destroy(r *web.Request) *web.Response {
 	if err := newsletters.DeleteSource(r, models.CurrentUser(r).ID, r.PathValue("id")); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/sources")
+	return web.RedirectRoute("sources.index")
 }

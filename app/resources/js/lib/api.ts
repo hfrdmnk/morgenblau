@@ -78,16 +78,28 @@ async function reach(path: string, init: RequestInit, offline: boolean) {
     }
 }
 
+function xsrfToken(): string | undefined {
+    const cookie = document.cookie.split('; ').find((pair) => pair.startsWith('XSRF-TOKEN='));
+    return cookie && decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
+}
+
+function requestHeaders(method: string, body: unknown): Record<string, string> | undefined {
+    const token = method === 'GET' ? undefined : xsrfToken();
+    const headers = {
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+        ...(token && { 'X-XSRF-TOKEN': token }),
+    };
+    return Object.keys(headers).length ? headers : undefined;
+}
+
 export async function api<T = undefined>(path: string, options: ApiOptions = {}): Promise<T> {
     const { method = 'GET', body, signal, offline = false } = options;
     const init: RequestInit = {
         method,
         credentials: 'same-origin',
         signal,
-        ...(body !== undefined && {
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(body),
-        }),
+        headers: requestHeaders(method, body),
+        ...(body !== undefined && { body: JSON.stringify(body) }),
     };
     const { response, fromCopy } = await reach(path, init, offline);
     if (response.status === 401) await clearOfflineCopies();

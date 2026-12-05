@@ -74,13 +74,13 @@ export async function settle() {
 }
 
 export async function renderPage(
-    ui: () => ReactNode,
+    ui: (props: PageProps) => ReactNode,
     { url, user = null, props = {}, strict = false, answer: answerWith = (page) => page }: PageOptions = {},
 ) {
     if (url) window.history.replaceState(null, '', url);
     shared = { user, props };
-    component = function TestPage() {
-        return ui();
+    component = function TestPage(props: PageProps) {
+        return ui(props);
     };
     visits.length = 0;
     answer = answerWith;
@@ -89,12 +89,12 @@ export async function renderPage(
     document.body.append(container);
     const root = createRoot(container);
     const app = <App initialPage={page} initialComponent={component} resolveComponent={() => component} />;
-    await act(async () => root.render(strict ? <StrictMode>{app}</StrictMode> : app));
     if (initialized) {
         const fresh = { ...page, preserveState: true };
         await act(async () => router.replace(fresh));
         await settle();
     }
+    await act(async () => root.render(strict ? <StrictMode>{app}</StrictMode> : app));
     initialized = true;
     const unmount = () => {
         act(() => root.unmount());

@@ -6,5 +6,5 @@ var All = []laravel.Listener{
 	laravel.Listen(SyncOnSignIn),
 	laravel.Listen(SyncOnEntry),
 	laravel.Listen(SyncOnRequest),
-	laravel.Listen(FetchRequestedFeed),
+	laravel.ListenQueued(FetchRequestedFeed),
 }

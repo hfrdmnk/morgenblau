@@ -2,8 +2,11 @@ package imports
 
 import (
 	"context"
+	"fmt"
 
 	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -29,8 +32,16 @@ type batch struct {
 	Sources []actions.ImportSource `json:"sources"`
 }
 
+func (f *batch) Rules() validation.Rules {
+	between := fmt.Sprintf("Import between 1 and %d sources per batch", actions.MaxImportBatch)
+	return validation.For(f, rule.Field(&f.Sources,
+		rule.Required.Message(between),
+		rule.Max(actions.MaxImportBatch).Message(between),
+	))
+}
+
 func Store(r *web.Request) *web.Response {
-	form, err := r.Bind[batch]()
+	form, err := r.Validate[batch]()
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -2,7 +2,7 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -326,7 +326,7 @@ func (*VerifyStatus) Run(ctx context.Context, c *console.Console) error {
 			"slug": state.Slug, "status": state.Status, "base_url": state.BaseURL, "logged_in": state.LoggedIn, "handle": handle,
 			"server_alive": processStatus(ctx, state, "server"), "worker_alive": processStatus(ctx, state, "worker"),
 			"pds_alive": pds, "fixtures_alive": processStatus(ctx, state, "fixtures"), "database": state.Database, "dir": state.Dir,
-		})
+		}, json.Deterministic(true))
 		if err != nil {
 			return err
 		}

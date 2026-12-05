@@ -41,14 +41,14 @@ func (e Engine) SyncReader(ctx context.Context, runID string) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("load sync run: %w", err)
 	}
 	if run.Kind != models.SyncRunSyncUser || run.UserID == nil || isFinished(run.Status) {
 		return nil
 	}
 	user, err := model.Find[models.User](ctx, *run.UserID)
 	if err != nil {
-		return err
+		return fmt.Errorf("load reader %d: %w", *run.UserID, err)
 	}
 	for {
 		started, err := db.Table("sync_runs").WhereEq("id", runID).WhereIn("status", activeStatuses).Update(ctx, db.Values{
@@ -56,16 +56,22 @@ func (e Engine) SyncReader(ctx context.Context, runID string) error {
 			"rerun":      false,
 			"updated_at": date.Now(ctx),
 		})
-		if err != nil || started == 0 {
-			return err
+		if err != nil {
+			return fmt.Errorf("start sync pass: %w", err)
+		}
+		if started == 0 {
+			return nil
 		}
 		receipt, err := e.pass(ctx, user)
 		if err != nil {
 			slog.WarnContext(ctx, "sync_user: failed", "user", user.ID, "err", err)
 		}
 		finished, err := e.finishSync(ctx, runID, receipt, err)
-		if err != nil || finished {
-			return err
+		if err != nil {
+			return fmt.Errorf("close sync run: %w", err)
+		}
+		if finished {
+			return nil
 		}
 	}
 }

@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Link } from '@/components/ui/link';
 import { PostRow, PostRowActions } from '@/components/ui/post-list';
 import { GutterMark } from '@/components/ui/source-mark';
 import { SourceIcon } from '@/components/ui/source-icon';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
-import { useOnline } from '@/hooks/use-online';
 
 export function ItemList({
     children,
@@ -89,20 +87,6 @@ export function ListItem({
                 {note}
             </Frame>
             {actions}
-        </Frame>
-    );
-}
-
-export function ListError({ label, retry }: { label: string; retry: () => void }) {
-    const online = useOnline();
-    return (
-        <Frame align="center" direction="row" gap="l" role="alert" wrap>
-            <Text size="sm" tone="muted">
-                {online ? `Couldn’t load ${label}.` : `Couldn’t load ${label} without a connection.`}
-            </Text>
-            <Button onClick={retry} size="sm" variant="secondary">
-                Try again
-            </Button>
         </Frame>
     );
 }

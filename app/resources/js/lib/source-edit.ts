@@ -3,6 +3,7 @@ import type { FeedSource, NewsletterSource } from '@/hooks/use-sources';
 import { unsubscribe } from './add-source';
 import { ApiError } from './api';
 import { submit } from './inertia-submit';
+import { newsletterSourceHref } from './paths';
 
 export type EditableSource =
     | { kind: 'feed'; rkey: string; title: string; tags: string[] }
@@ -85,7 +86,7 @@ type EditableNewsletter = Extract<EditableSource, { kind: 'newsletter' }>;
 const NEWSLETTER_PROPS = ['source', 'entries'];
 
 function newsletterPath(source: EditableNewsletter): string {
-    return `/sources/newsletters/${encodeURIComponent(source.id)}`;
+    return newsletterSourceHref(source.id);
 }
 
 export function editNewsletter(

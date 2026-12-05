@@ -9,7 +9,8 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
 	"flag"
@@ -441,7 +442,7 @@ func postJSON(ctx context.Context, target, bearer string, body, into any) error 
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s answered %s", target[strings.LastIndex(target, "/")+1:], res.Status)
 	}
-	return json.NewDecoder(res.Body).Decode(into)
+	return json.UnmarshalRead(res.Body, into)
 }
 
 func runScope(ck checkout, dev bool) (string, error) {
@@ -473,9 +474,9 @@ func localOAuthScope(scope string, accessJSON []byte) (string, error) {
 		Defs struct {
 			Main struct {
 				Permissions []struct {
-					Resource   string          `json:"resource"`
-					Action     json.RawMessage `json:"action"`
-					Collection []string        `json:"collection"`
+					Resource   string         `json:"resource"`
+					Action     jsontext.Value `json:"action"`
+					Collection []string       `json:"collection"`
 				} `json:"permissions"`
 			} `json:"main"`
 		} `json:"defs"`

@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
+	"go.laravel.com/laraveltest"
+
 	"app/safehttp"
 )
 
@@ -54,6 +57,8 @@ const manualJSON3 = `{"events":[
 
 type fakeYouTube struct {
 	t       *testing.T
+	app     *laraveltest.Client
+	ctx     context.Context
 	server  *httptest.Server
 	player  func(origin string) (int, any)
 	caption map[string]string
@@ -63,6 +68,15 @@ type fakeYouTube struct {
 
 func newFakeYouTube(t *testing.T) *fakeYouTube {
 	f := &fakeYouTube{t: t, caption: map[string]string{}, hits: map[string]*atomic.Int32{"/youtubei/v1/player": {}}}
+	f.app = laraveltest.New(t, laravel.Options{}, laraveltest.Env(map[string]string{
+		"APP_ENV":           "testing",
+		"CACHE_STORE":       "memory",
+		"DATABASE_URL":      "",
+		"OTEL_SDK_DISABLED": "true",
+		"QUEUE_CONNECTION":  "sync",
+		"SESSION_DRIVER":    "memory",
+	}))
+	f.ctx = f.app.Context()
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.agents = append(f.agents, r.Header.Get("User-Agent"))
 		if counter, ok := f.hits[r.URL.Path]; ok {
@@ -116,7 +130,7 @@ func TestFetch_PicksTheManualTrackInTheDefaultCaptionLanguageEvenWhenASRIsTheDef
 		return http.StatusOK, fakePlayer(origin, 1, 600, track{"ar", "", "/ar?v=1"}, track{"en", "asr", "/en-asr?v=1"}, track{"en", "", "/en?v=1"})
 	}
 
-	got, err := yt.client().Fetch(context.Background(), "abcdefghijk")
+	got, err := yt.client().Fetch(yt.ctx, "abcdefghijk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +164,7 @@ func TestFetch_WithoutADefaultTheSpokenLanguagesASRTrackBeatsTheFirstManualTrack
 		return http.StatusOK, fakePlayer(origin, -1, 600, track{"de", "", "/de?v=1"}, track{"fr", "asr", "/fr-asr?v=1"})
 	}
 
-	got, err := yt.client().Fetch(context.Background(), "abcdefghijk")
+	got, err := yt.client().Fetch(yt.ctx, "abcdefghijk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +188,7 @@ func TestFetch_AutoDubbedVideoWithoutADefaultIndexFollowsTheAudioTracksCaptionRa
 		return http.StatusOK, player
 	}
 
-	got, err := yt.client().Fetch(context.Background(), "abcdefghijk")
+	got, err := yt.client().Fetch(yt.ctx, "abcdefghijk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +209,7 @@ func TestFetch_ParsesWordLevelASRIntoLines(t *testing.T) {
 		return http.StatusOK, fakePlayer(origin, 0, 600, track{"en", "asr", "/asr?v=1"})
 	}
 
-	got, err := yt.client().Fetch(context.Background(), "abcdefghijk")
+	got, err := yt.client().Fetch(yt.ctx, "abcdefghijk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +234,7 @@ func TestFetch_ReportsNoTranscript(t *testing.T) {
 			yt := newFakeYouTube(t)
 			yt.serveCaption("/en", manualJSON3)
 			yt.player = player
-			_, err := yt.client().Fetch(context.Background(), "abcdefghijk")
+			_, err := yt.client().Fetch(yt.ctx, "abcdefghijk")
 			if !errors.Is(err, ErrNoTranscript) {
 				t.Fatalf("err = %v, want ErrNoTranscript", err)
 			}
@@ -243,26 +257,28 @@ func TestFetch_BlockedStartsACooldownThatSkipsYouTube(t *testing.T) {
 			yt := newFakeYouTube(t)
 			yt.player = player
 			client := yt.client()
-			now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
-			client.now = func() time.Time { return now }
+			yt.app.TravelTo(time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC))
 
-			if _, err := client.Fetch(context.Background(), "abcdefghijk"); !errors.Is(err, ErrBlocked) {
+			if _, err := client.Fetch(yt.ctx, "abcdefghijk"); !errors.Is(err, ErrBlocked) {
 				t.Fatalf("err = %v, want ErrBlocked", err)
 			}
-			now = now.Add(14 * time.Minute)
-			if _, err := client.Fetch(context.Background(), "abcdefghijk"); !errors.Is(err, ErrBlocked) {
+			if _, err := yt.client().Fetch(yt.ctx, "abcdefghijk"); !errors.Is(err, ErrBlocked) {
+				t.Fatalf("err from another client = %v, want ErrBlocked: every instance shares the cooldown", err)
+			}
+			yt.app.Travel(14 * time.Minute)
+			if _, err := client.Fetch(yt.ctx, "abcdefghijk"); !errors.Is(err, ErrBlocked) {
 				t.Fatalf("err during cooldown = %v, want ErrBlocked", err)
 			}
 			if got := yt.hits["/youtubei/v1/player"].Load(); got != 1 {
 				t.Fatalf("player calls = %d, want 1: the cooldown must keep YouTube out of reach", got)
 			}
-			now = now.Add(2 * time.Minute)
-			_, _ = client.Fetch(context.Background(), "abcdefghijk")
+			yt.app.Travel(2 * time.Minute)
+			_, _ = client.Fetch(yt.ctx, "abcdefghijk")
 			if got := yt.hits["/youtubei/v1/player"].Load(); got != 2 {
 				t.Fatalf("player calls after cooldown = %d, want 2", got)
 			}
-			now = now.Add(29 * time.Minute)
-			_, _ = client.Fetch(context.Background(), "abcdefghijk")
+			yt.app.Travel(29 * time.Minute)
+			_, _ = client.Fetch(yt.ctx, "abcdefghijk")
 			if got := yt.hits["/youtubei/v1/player"].Load(); got != 2 {
 				t.Fatalf("player calls inside the doubled cooldown = %d, want 2", got)
 			}
@@ -276,7 +292,7 @@ func TestFetch_EmptyCaptionBodyIsABlock(t *testing.T) {
 	yt.player = func(origin string) (int, any) {
 		return http.StatusOK, fakePlayer(origin, 0, 600, track{"en", "", "/en?v=1"})
 	}
-	if _, err := yt.client().Fetch(context.Background(), "abcdefghijk"); !errors.Is(err, ErrBlocked) {
+	if _, err := yt.client().Fetch(yt.ctx, "abcdefghijk"); !errors.Is(err, ErrBlocked) {
 		t.Fatalf("err = %v, want ErrBlocked: an empty answer to a signed track URL is how a throttled timedtext call looks", err)
 	}
 }
@@ -293,7 +309,7 @@ func TestFetch_RefusesCaptionURLsOffTheYouTubeOrigin(t *testing.T) {
 		return http.StatusOK, fakePlayer(other.URL, 0, 600, track{"en", "", "/en?v=1"})
 	}
 
-	if _, err := yt.client().Fetch(context.Background(), "abcdefghijk"); err == nil {
+	if _, err := yt.client().Fetch(yt.ctx, "abcdefghijk"); err == nil {
 		t.Fatal("fetched a caption track from another origin")
 	}
 	if elsewhere.Load() != 0 {
@@ -307,7 +323,7 @@ func TestFetch_RefusesAnOversizedCaptionBody(t *testing.T) {
 	yt.player = func(origin string) (int, any) {
 		return http.StatusOK, fakePlayer(origin, 0, 600, track{"en", "", "/en?v=1"})
 	}
-	if _, err := yt.client().Fetch(context.Background(), "abcdefghijk"); err == nil {
+	if _, err := yt.client().Fetch(yt.ctx, "abcdefghijk"); err == nil {
 		t.Fatal("accepted a caption body over the limit")
 	}
 }

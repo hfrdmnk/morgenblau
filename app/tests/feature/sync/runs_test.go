@@ -3,6 +3,7 @@ package sync_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,7 +14,7 @@ import (
 	"go.laravel.com/event"
 	"go.laravel.com/inertia"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/queuetest"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -28,23 +29,11 @@ import (
 	"app/tests"
 )
 
-func runWith(t *testing.T, client *laraveltest.Client, run models.SyncRun) models.SyncRun {
-	t.Helper()
-	if run.Kind == "" {
-		run.Kind = models.SyncRunSyncUser
-	}
-	if run.StartedAt.IsZero() {
-		run.StartedAt = client.Now()
-	}
-	if err := model.Create(client.Context(), &run); err != nil {
-		t.Fatal(err)
-	}
-	return run
-}
-
 func finishedRun(t *testing.T, client *laraveltest.Client, userID int64, status string, finished time.Time) models.SyncRun {
 	t.Helper()
-	return runWith(t, client, models.SyncRun{UserID: &userID, Status: status, StartedAt: finished.Add(-time.Minute), FinishedAt: &finished})
+	return client.Create(factories.SyncRun, func(r *models.SyncRun) {
+		r.UserID, r.Status, r.StartedAt, r.FinishedAt = &userID, status, finished.Add(-time.Minute), &finished
+	})
 }
 
 func TestASecondSyncWhileOneIsPendingReusesIt(t *testing.T) {
@@ -180,7 +169,7 @@ func TestTheSyncReaderJobRunsTheSync(t *testing.T) {
 	client := tests.New(t)
 	_, user, pds := tests.SignIn(t, client)
 	pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/post"))
-	run := runWith(t, client, models.SyncRun{UserID: &user.ID, Status: models.SyncRunPending})
+	run := client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Status = &user.ID, models.SyncRunPending })
 
 	client.Attempt(jobs.SyncReader{RunID: run.ID}).AssertSucceeded()
 
@@ -193,8 +182,10 @@ func TestTheSyncReaderJobRunsTheSync(t *testing.T) {
 func TestAJobThatGivesUpFailsItsRun(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	syncRun := runWith(t, client, models.SyncRun{UserID: &user.ID, Status: models.SyncRunRunning})
-	fetchRun := runWith(t, client, models.SyncRun{UserID: &user.ID, Kind: models.SyncRunFetchFeed, Status: models.SyncRunPending})
+	syncRun := client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Status = &user.ID, models.SyncRunRunning })
+	fetchRun := client.Create(factories.SyncRun, func(r *models.SyncRun) {
+		r.UserID, r.Kind, r.Status = &user.ID, models.SyncRunFetchFeed, models.SyncRunPending
+	})
 
 	if err := (jobs.SyncReader{RunID: syncRun.ID}).Failed(client.Context(), context.DeadlineExceeded); err != nil {
 		t.Fatal(err)
@@ -225,7 +216,9 @@ func TestAFeedThatNeedsAFetchIsFetchedForItsRun(t *testing.T) {
 			feed.serve(tc.status, rssLinked(feed.URL+"/", `<item><title>Post</title><link>https://site.example.com/post</link><guid>post</guid></item>`))
 			allowFeeds(client, feed)
 			stored := catalogFeed(client, feed.URL+"/feed.xml")
-			run := runWith(t, client, models.SyncRun{UserID: &user.ID, FeedID: &stored.ID, Kind: models.SyncRunFetchFeed, Status: models.SyncRunPending})
+			run := client.Create(factories.SyncRun, func(r *models.SyncRun) {
+				r.UserID, r.FeedID, r.Kind, r.Status = &user.ID, &stored.ID, models.SyncRunFetchFeed, models.SyncRunPending
+			})
 
 			if err := event.Dispatch(client.Context(), events.FeedNeedsFetch{UserID: user.ID, FeedID: stored.ID, RunID: run.ID}); err != nil {
 				t.Fatal(err)
@@ -252,6 +245,31 @@ func TestTheFeedNeedsFetchListenerQueuesTheFetchForItsRun(t *testing.T) {
 	queue.AssertPushed(func(job queuetest.Job[jobs.FetchFeed]) bool { return job.Job.RunID == "01JEXAMPLERUN" })
 }
 
+func TestAFetchFeedJobQueuedBeforeTheListenerWasQueuedStillRuns(t *testing.T) {
+	client := tests.New(t, laraveltest.Queue("database"))
+	user := client.Create(factories.User)
+	feed := newFeedServer(t, "")
+	feed.serve(http.StatusOK, rssLinked(feed.URL+"/", `<item><title>Post</title><link>https://site.example.com/post</link><guid>post</guid></item>`))
+	allowFeeds(client, feed)
+	stored := catalogFeed(client, feed.URL+"/feed.xml")
+	run := client.Create(factories.SyncRun, func(r *models.SyncRun) {
+		r.UserID, r.FeedID, r.Kind, r.Status = &user.ID, &stored.ID, models.SyncRunFetchFeed, models.SyncRunPending
+	})
+
+	if _, err := queue.Dispatch(client.Context(), jobs.FetchFeed{RunID: run.ID}); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := db.Table("jobs").Value[string](client.Context(), "payload")
+	if err != nil || !strings.Contains(payload, `"job":"app/jobs.FetchFeed"`) {
+		t.Fatalf("payload = %s, %v, want the job stored under the name existing queued fetches carry", payload, err)
+	}
+	client.Command("queue:work --stop-when-empty").AssertSuccessful()
+
+	if got := runOf(t, client.Context(), run.ID); got.Status != models.SyncRunDone {
+		t.Errorf("run = %s, want done", got.Status)
+	}
+}
+
 func TestActiveRunAndRunForAreScopedToTheReader(t *testing.T) {
 	client := tests.New(t).FreezeSecond()
 	alice, bob := client.Create(factories.User), client.Create(factories.User)
@@ -259,7 +277,7 @@ func TestActiveRunAndRunForAreScopedToTheReader(t *testing.T) {
 	if active, err := actions.ActiveRun(ctx, alice.ID); err != nil || active != nil {
 		t.Fatalf("active run with none = %v, %v; want nil", active, err)
 	}
-	run := runWith(t, client, models.SyncRun{UserID: &alice.ID, Status: models.SyncRunRunning})
+	run := client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Status = &alice.ID, models.SyncRunRunning })
 
 	if active, err := actions.ActiveRun(ctx, alice.ID); err != nil || active == nil || active.ID != run.ID {
 		t.Errorf("alice's active run = %v, %v; want %s", active, err, run.ID)
@@ -317,7 +335,7 @@ func TestPruningKeepsTheLatestFailureUntilALaterSyncFinishes(t *testing.T) {
 		t.Fatalf("latest sync after pruning = %v, %v; want the unresolved failure %s", latest, err, failed.ID)
 	}
 
-	retry := runWith(t, client, models.SyncRun{UserID: &user.ID, Status: models.SyncRunRunning})
+	retry := client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Status = &user.ID, models.SyncRunRunning })
 	if latest, _ := actions.LatestSync(client.Context(), user.ID); latest == nil || latest.ID != retry.ID {
 		t.Fatalf("latest sync during the retry = %v, want the active retry", latest)
 	}
@@ -334,7 +352,7 @@ func TestPruningKeepsTheLatestFailureUntilALaterSyncFinishes(t *testing.T) {
 func TestPruningFailsRunsNoWorkerFinished(t *testing.T) {
 	client := tests.New(t).FreezeSecond()
 	user := client.Create(factories.User)
-	stuck := runWith(t, client, models.SyncRun{UserID: &user.ID, Status: models.SyncRunRunning})
+	stuck := client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Status = &user.ID, models.SyncRunRunning })
 
 	client.Travel(11 * time.Minute)
 	if err := actions.PruneSyncRuns(client.Context()); err != nil {

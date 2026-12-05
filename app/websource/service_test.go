@@ -18,8 +18,8 @@ func TestCreateStoresSetupItemsAsHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`^[a-z2-7]{26}$`).MatchString(preview.Source.ID) {
-		t.Errorf("id = %q, want 128 random bits as lowercase base32", preview.Source.ID)
+	if !regexp.MustCompile(`^[0-9a-hjkmnp-tv-z]{26}$`).MatchString(preview.Source.ID) {
+		t.Errorf("id = %q, want a lowercase ULID", preview.Source.ID)
 	}
 	if want := testBase + "/feed/" + preview.Source.ID; preview.Source.FeedURL != want {
 		t.Errorf("feed URL = %q, want %q", preview.Source.FeedURL, want)

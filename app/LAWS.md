@@ -38,7 +38,7 @@ Newsletter addresses, sources, messages, assets and saves are server-owned and s
 
 **Enforced by:**
 
-- Relational owner scoping: `TestEveryNewsletterTableIsOwnerScopedBySchema` in [`newsletters/schema_test.go`](newsletters/schema_test.go), including cross-owner inserts the schema refuses.
+- Relational owner scoping: `TestEveryNewsletterTableIsOwnerScopedBySchema` in [`tests/feature/newsletters/schema_test.go`](tests/feature/newsletters/schema_test.go), including cross-owner inserts the schema refuses.
 - Owner filters in every query and one owning package: `TestNewsletterQueriesAreScopedByOwner`, `TestNewsletterTablesAreReachedOnlyThroughTheNewslettersPackage`, `TestNewsletterPackageCannotReachPDSOrSharedFeedTables` and `TestOnlyHandlersAndWiringImportNewsletters` in [`newsletters/law_test.go`](newsletters/law_test.go).
 - Not found for anyone else: `TestAnotherReadersNewsletterIsNotFoundOnEveryVerb` and `TestInlineAssetsAreServedOnlyToTheirReaderAndNeverCached` in `tests/feature/newsletters/reader_test.go`, and `TestTheReaderShowsANewsletterIssueOnlyToItsOwner` in `tests/feature/reading/entries_test.go`.
 - Private saves: `TestNewsletterSaveStaysPrivateWhenTheMessageHasAPublicWebURL`.

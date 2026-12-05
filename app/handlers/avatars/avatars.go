@@ -15,7 +15,8 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
-	lru "github.com/hashicorp/golang-lru/v2"
+	"go.laravel.com/cache"
+	"go.laravel.com/httpclient"
 	"go.laravel.com/web"
 	_ "golang.org/x/image/webp"
 
@@ -29,11 +30,9 @@ const (
 	thumbnailSize = 3 * displaySize
 	fetchTimeout  = 10 * time.Second
 	maxBytes      = 4 * 1024 * 1024
-	cacheCapacity = 2048
 	maxSide       = 4096
+	thumbTTL      = 30 * 24 * time.Hour
 )
-
-var thumbnailsByCID, _ = lru.New[string, []byte](cacheCapacity)
 
 func Show(r *web.Request) *web.Response {
 	did, err := syntax.ParseDID(r.PathValue("did"))
@@ -41,25 +40,32 @@ func Show(r *web.Request) *web.Response {
 	if err != nil || cid == "" {
 		return web.Abort(http.StatusNotFound)
 	}
-	thumb, ok := thumbnailsByCID.Get(cid)
+	svc := services.From(r)
+	key := "avatar-thumbs:" + cid
+	thumb, ok, err := cache.Get[[]byte](r, key)
+	if err != nil {
+		return web.Fail(err)
+	}
 	if !ok {
-		profile, err := services.From(r).Profiles.Get(r, did)
+		profile, err := svc.Profiles.Get(r, did)
 		if err != nil || profiles.AvatarCID(profile) != cid {
 			return web.Abort(http.StatusNotFound)
 		}
-		thumb, err = fetchThumbnail(r, services.From(r).SafeClient, *profile.Avatar)
+		thumb, err = fetchThumbnail(r, svc.SafeHTTP(), *profile.Avatar)
 		if err != nil {
 			slog.WarnContext(r, "avatar: thumbnail failed", "did", did, "err", err)
 			return web.Abort(http.StatusBadGateway)
 		}
-		thumbnailsByCID.Add(cid, thumb)
+		if err := cache.Put(r, key, thumb, thumbTTL); err != nil {
+			return web.Fail(err)
+		}
 	}
 	return web.Text(string(thumb)).
 		WithHeader("Content-Type", "image/jpeg").
 		WithHeader("Cache-Control", "private, max-age=31536000, immutable")
 }
 
-func fetchThumbnail(ctx context.Context, client *http.Client, blobURL string) ([]byte, error) {
+func fetchThumbnail(ctx context.Context, client *httpclient.Client, blobURL string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	resp, err := actions.GetImage(ctx, client, blobURL)

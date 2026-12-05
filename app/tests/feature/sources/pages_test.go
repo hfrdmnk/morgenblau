@@ -8,7 +8,6 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 
 	"app/database/factories"
 	"app/models"
@@ -127,10 +126,10 @@ func TestGeneratedFeedsCarryTheirHealth(t *testing.T) {
 	client, reader, user := reading(t)
 	creator := client.Create(factories.User)
 	webSource := func(id, health, reason string) {
-		if _, err := db.Exec(client.Context(), `INSERT INTO web_sources (id, listing_key, listing_url, site_url, recipe, health, health_reason, created_by_user_id, setup_at, setup_health, setup_tried_at, created_at, updated_at)
-VALUES (?, ?, ?, ?, '{}'::jsonb, ?, ?, ?, now(), ?, now(), now(), now())`, id, "key-"+id, "https://"+id+".example.com/", "https://"+id+".example.com", health, reason, creator.ID, health); err != nil {
-			t.Fatal(err)
-		}
+		client.Create(factories.WebSource, func(w *models.WebSource) {
+			w.ID, w.ListingKey, w.ListingURL, w.SiteURL = id, "key-"+id, "https://"+id+".example.com/", "https://"+id+".example.com"
+			w.Health, w.HealthReason, w.SetupHealth, w.CreatedByUserID = health, reason, health, creator.ID
+		})
 	}
 	webSource("unsure", models.WebSourceNeedsAttention, "Morgenblau isn't sure which links are posts")
 	webSource("fine", models.WebSourceOK, "")
@@ -242,16 +241,11 @@ func TestPendingFetchesCountTheReadersRunningFetches(t *testing.T) {
 	client, reader, user := reading(t)
 	sub := follows(client, user, "3la", nil)
 	other := client.Create(factories.User)
-	for _, run := range []models.SyncRun{
-		{UserID: &user.ID, FeedID: &sub.FeedID, Kind: models.SyncRunFetchFeed, Status: models.SyncRunPending, StartedAt: client.Now()},
-		{UserID: &user.ID, FeedID: &sub.FeedID, Kind: models.SyncRunFetchFeed, Status: models.SyncRunDone, StartedAt: client.Now()},
-		{UserID: &user.ID, Kind: models.SyncRunSyncUser, Status: models.SyncRunPending, StartedAt: client.Now()},
-		{UserID: &other.ID, FeedID: &sub.FeedID, Kind: models.SyncRunFetchFeed, Status: models.SyncRunRunning, StartedAt: client.Now()},
-	} {
-		if err := model.Create(client.Context(), &run); err != nil {
-			t.Fatal(err)
-		}
-	}
+	fetch := func(r *models.SyncRun) { r.FeedID, r.Kind = &sub.FeedID, models.SyncRunFetchFeed }
+	client.Create(factories.SyncRun, fetch, func(r *models.SyncRun) { r.UserID, r.Status = &user.ID, models.SyncRunPending })
+	client.Create(factories.SyncRun, fetch, func(r *models.SyncRun) { r.UserID, r.Status = &user.ID, models.SyncRunDone })
+	client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Status = &user.ID, models.SyncRunPending })
+	client.Create(factories.SyncRun, fetch, func(r *models.SyncRun) { r.UserID, r.Status = &other.ID, models.SyncRunRunning })
 
 	reader.Get("/sources").AssertProp("pendingFetches", 1)
 	reader.Get("/sources/3la").AssertProp("pendingFetches", 1)

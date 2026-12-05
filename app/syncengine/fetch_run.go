@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"go.laravel.com/date"
@@ -19,13 +20,13 @@ func FetchForRun(ctx context.Context, runID string) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("load fetch run: %w", err)
 	}
 	if run.Kind != models.SyncRunFetchFeed || run.FeedID == nil || isFinished(run.Status) {
 		return nil
 	}
 	if _, err := db.Table("sync_runs").WhereEq("id", runID).Update(ctx, db.Values{"status": models.SyncRunRunning, "updated_at": date.Now(ctx)}); err != nil {
-		return err
+		return fmt.Errorf("start fetch run: %w", err)
 	}
 	feedURL, err := db.Table("feeds").WhereEq("id", *run.FeedID).Value[string](ctx, "feed_url")
 	if err == nil {
@@ -34,7 +35,10 @@ func FetchForRun(ctx context.Context, runID string) error {
 	if err != nil {
 		slog.WarnContext(ctx, "fetch_feed failed", "feed", *run.FeedID, "err", err)
 	}
-	return finishFetch(ctx, runID, err)
+	if err := finishFetch(ctx, runID, err); err != nil {
+		return fmt.Errorf("close fetch run: %w", err)
+	}
+	return nil
 }
 
 func finishFetch(ctx context.Context, runID string, err error) error {

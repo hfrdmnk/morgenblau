@@ -17,7 +17,7 @@ type Options struct {
 	Client        Doer
 	Model         Model
 	MaxSetupBytes int64
-	Robots        *RobotsCache
+	CacheRobots   bool
 }
 
 type Result struct {

@@ -25,7 +25,7 @@ import { useEntrySteps } from '@/hooks/use-entry-steps';
 import { useReaderFont } from '@/hooks/use-reader-font';
 import { useModeShortcuts, useShortcuts } from '@/hooks/use-shortcuts';
 import { ACTIONS, CommandProblem, copied, openInTab, type Command } from '@/lib/commands';
-import { readerBack, readerSourceHref } from '@/lib/paths';
+import { PATHS, readerBack, readerSourceHref } from '@/lib/paths';
 import type { EntrySave } from '@/lib/entry-save';
 import {
     allowRemoteImages,
@@ -39,8 +39,11 @@ import {
     type ReaderEntry,
 } from '@/lib/reader';
 import { announceRemove, announceSave } from '@/lib/save-announce';
+import type { Transcript } from '@/lib/transcript';
 
-export default function Entry({ slug, entry }: { slug: string; entry?: ReaderEntry | null }) {
+type EntryProps = { slug: string; entry?: ReaderEntry | null; transcript?: Transcript };
+
+export default function Entry({ slug, entry, transcript }: EntryProps) {
     const from = new URLSearchParams(useSearch()).get('from');
     const { href: back, label: backLabel } = readerBack(from);
     const [, navigate] = useAppLocation();
@@ -81,7 +84,14 @@ export default function Entry({ slug, entry }: { slug: string; entry?: ReaderEnt
                 paddingX={{ base: 'xl', sm: '3xl' }}
                 width="full"
             >
-                <EntryLoader articleView={articleView} entry={entry} key={slug} navigation={navigation} slug={slug} />
+                <EntryLoader
+                    articleView={articleView}
+                    entry={entry}
+                    key={slug}
+                    navigation={navigation}
+                    slug={slug}
+                    transcript={transcript}
+                />
             </Frame>
         </Frame>
     );
@@ -110,11 +120,13 @@ function EntryLoader({
     entry,
     navigation,
     articleView,
+    transcript,
 }: {
     slug: string;
     entry: ReaderEntry | null | undefined;
     navigation: Command[];
     articleView: HTMLElement | null;
+    transcript?: Transcript;
 }) {
     const loaded = entry === null || entry?.entrySlug === slug ? entry : undefined;
     useDocumentTitle(loaded ? entryTitle(loaded) : 'Reader');
@@ -131,6 +143,7 @@ function EntryLoader({
                     initialEntry={item}
                     live={item !== SAMPLE_ENTRY}
                     navigation={navigation}
+                    transcript={transcript}
                 />
             )}
         </Skeleton>
@@ -165,11 +178,13 @@ function Reader({
     live,
     navigation,
     articleView,
+    transcript,
 }: {
     initialEntry: ReaderEntry;
     live: boolean;
     navigation: Command[];
     articleView: HTMLElement | null;
+    transcript?: Transcript;
 }) {
     const [entry, setEntry] = useState(initialEntry);
     const [full, setFull] = useState(Boolean(initialEntry.article?.preferred));
@@ -221,7 +236,7 @@ function Reader({
                 />
             </ArticleViewSlot>
             <ReaderHeader entry={entry} />
-            <ReaderMedia entry={entry} onChange={setEntry} />
+            <ReaderMedia entry={entry} onChange={setEntry} transcript={transcript} />
             <ArticleText entry={shownEntry(entry, full)} notice={notice} pending={pending} />
             <ReaderEnd save={save} />
             <ReaderRail entry={entry} save={save} />
@@ -382,7 +397,7 @@ function SaveCommands({ save }: { save: EntrySave }) {
                 kind: 'tags',
                 title: 'Tags',
                 tags,
-                suggestionsPath: '/saves/tags',
+                suggestionsPath: PATHS.saveTags,
                 save: (next) => applied(save.setTags(next)),
             },
         },
@@ -394,15 +409,23 @@ async function applied(change: Promise<boolean>) {
     if (!(await change)) throw new CommandProblem('');
 }
 
-function ReaderMedia({ entry, onChange }: { entry: ReaderEntry; onChange: (entry: ReaderEntry) => void }) {
+function ReaderMedia({
+    entry,
+    onChange,
+    transcript,
+}: {
+    entry: ReaderEntry;
+    onChange: (entry: ReaderEntry) => void;
+    transcript?: Transcript;
+}) {
     if (entry.newsletter) return <NewsletterImages newsletter={entry.newsletter} onChange={onChange} />;
-    return entry.contentType === 'video' ? <EntryVideo entry={entry} /> : null;
+    return entry.contentType === 'video' ? <EntryVideo entry={entry} transcript={transcript} /> : null;
 }
 
-function EntryVideo({ entry }: { entry: ReaderEntry }) {
+function EntryVideo({ entry, transcript }: { entry: ReaderEntry; transcript?: Transcript }) {
     const youtube = youtubeID(entry.url);
     const title = entry.title || 'Video';
-    if (youtube) return <ReaderYouTube entrySlug={entry.entrySlug} title={title} videoID={youtube} />;
+    if (youtube) return <ReaderYouTube title={title} transcript={transcript} videoID={youtube} />;
     return <ReaderVideo video={readerMetadata(entry.metadata).video} title={title} />;
 }
 

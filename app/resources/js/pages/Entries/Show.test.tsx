@@ -1,10 +1,13 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, expect, test } from 'bun:test';
 
-GlobalRegistrator.register({ url: 'http://app.example.com/entry/first?from=2026-10-14' });
+GlobalRegistrator.register({
+    url: 'http://app.example.com/entry/first?from=2026-10-14',
+    settings: { disableIframePageLoading: true },
+});
 const { act } = await import('react');
 const { default: Entry } = await import('./Show');
-const { renderPage, visits } = await import('../../test/inertia');
+const { answerVisits, renderPage, settle, visits } = await import('../../test/inertia');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let cleanup = () => {};
@@ -132,4 +135,57 @@ test('a post without a web article has no article view', async () => {
     const container = await show({ ...post, contentType: 'video', url: null });
 
     expect(container.querySelector('[aria-label="Article view"]')).toBeNull();
+});
+
+test('removing a newsletter save keeps the reader on the entry it already has', async () => {
+    const issue = {
+        ...post,
+        entrySlug: 'first',
+        title: 'Example issue',
+        url: undefined,
+        contentType: 'newsletter',
+        source: { kind: 'newsletter', id: 'nl-1', title: 'Example Newsletter', siteUrl: null },
+        newsletter: {
+            messageId: 'msg-1',
+            senderName: 'Example Newsletter',
+            senderAddress: 'news@example.com',
+            sentAt: '2026-10-14T08:00:00Z',
+            hasBlockedRemoteImages: false,
+            remoteImagesAllowed: false,
+        },
+        savedState: { kind: 'newsletter', id: 'save-1', tags: [], savedAt: '2026-10-14T09:00:00Z' },
+    };
+    const page = await renderPage((props) => <Entry {...(props as Parameters<typeof Entry>[0])} />, {
+        url: '/entry/first?from=2026-10-14',
+        props: { slug: 'first', entry: issue },
+    });
+    cleanup = page.unmount;
+    answerVisits((current) => ({ ...current, props: { ...current.props, entry: undefined } }));
+
+    const remove = page.container.querySelector<HTMLButtonElement>('button[aria-label="Remove from Library"]')!;
+    await act(async () => remove.click());
+    await settle();
+
+    expect(visits.map(({ method, url }) => `${method} ${url}`)).toEqual(['delete /newsletter-saves/save-1']);
+    expect(page.container.querySelector('h1')?.textContent).toBe('Example issue');
+});
+
+test('a YouTube video asks for its transcript with a partial reload and shows it', async () => {
+    const video = { ...post, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', contentType: 'video', body: null };
+    const transcript = {
+        status: 'ready',
+        language: 'en',
+        kind: 'manual',
+        cues: [{ start: 4220, duration: 1180, text: 'This is a 3.' }],
+    };
+    const page = await renderPage((props) => <Entry {...(props as Parameters<typeof Entry>[0])} />, {
+        url: '/entry/first?from=2026-10-14',
+        props: { slug: 'first', entry: video },
+        answer: (current) => ({ ...current, props: { ...current.props, transcript } }),
+    });
+    cleanup = page.unmount;
+    await settle();
+
+    expect(visits).toEqual([{ method: 'get', url: '/entry/first?from=2026-10-14', data: null }]);
+    expect(page.container.textContent).toContain('This is a 3.');
 });

@@ -79,7 +79,7 @@ func TestTheFaviconProxyRefusesWhatItShouldNotServe(t *testing.T) {
 	}
 	client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.IconURL = "https://icons.example.com/none", nil })
 
-	reader.Get("/api/favicon").AssertBadRequest()
+	reader.Get("/api/favicon").AssertBadRequest().AssertJSONPath("errors.feed", []any{"The feed field is required."})
 	reader.Get(favicon("https://icons.example.com/unknown")).AssertNotFound()
 	reader.Get(favicon("https://icons.example.com/none")).AssertNotFound()
 	for _, path := range []string{"/page", "/broken.png", "/declared.png", "/streamed.png"} {

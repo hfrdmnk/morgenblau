@@ -3,6 +3,7 @@ package websources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -10,7 +11,10 @@ import (
 	"strings"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -19,11 +23,6 @@ import (
 )
 
 func Feed(w http.ResponseWriter, r *http.Request) {
-	h := w.Header()
-	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
-	h.Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token")
-	h.Set("Access-Control-Allow-Credentials", "false")
 	services.From(r.Context()).WebSources.PublicFeedHandler().ServeHTTP(w, r)
 }
 
@@ -51,15 +50,16 @@ type sourceWire struct {
 	AnchorRejected websource.AnchorRejection `json:"anchorRejected,omitempty"`
 }
 
+func (f *generate) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.URL, rule.Required.Message("url is required")))
+}
+
 func Store(r *web.Request) *web.Response {
-	body, err := r.Bind[generate]()
+	body, err := r.Validate[generate]()
 	if err != nil {
 		return web.Fail(err)
 	}
 	body.URL = strings.TrimSpace(body.URL)
-	if body.URL == "" {
-		return fail(r, failure{status: http.StatusBadRequest, code: "invalid_request", field: "url", message: "url is required"})
-	}
 	ctx := context.WithoutCancel(r.Context())
 	preview, err := services.From(r).WebSources.Create(ctx, models.CurrentUser(r).ID, body.URL, strings.TrimSpace(body.AnchorURL))
 	if err != nil {
@@ -124,7 +124,7 @@ func generationFailure(ctx context.Context, listingURL string, err error) failur
 	case errors.Is(err, websource.ErrUnavailable):
 		return coded(http.StatusServiceUnavailable, "unavailable", "Feed generation isn't available yet")
 	}
-	slog.ErrorContext(ctx, "web sources: create failed", "url", listingURL, "err", err)
+	laravel.Report(ctx, fmt.Errorf("web sources: create %s: %w", listingURL, err))
 	return coded(http.StatusInternalServerError, "internal_error", "internal error")
 }
 

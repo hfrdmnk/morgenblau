@@ -2,21 +2,22 @@ package websource
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
+	"go.laravel.com/cache"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/rate"
+	"go.laravel.com/str"
 
 	"app/backoff"
 	"app/models"
@@ -44,6 +45,8 @@ const (
 
 const SetupTimeout = 90 * time.Second
 
+const setupLockMargin = 30 * time.Second
+
 const ServedGrace = 30 * 24 * time.Hour
 
 type Config struct {
@@ -62,9 +65,6 @@ type Service struct {
 	perHour       int
 	setupTimeout  time.Duration
 	slots         chan struct{}
-
-	mu       sync.Mutex
-	inflight map[int64]bool
 }
 
 func NewService(gen Generator, cfg Config) *Service {
@@ -76,7 +76,6 @@ func NewService(gen Generator, cfg Config) *Service {
 		perHour:       cfg.GenerationsPerHour,
 		setupTimeout:  SetupTimeout,
 		slots:         make(chan struct{}, setupSlots),
-		inflight:      map[int64]bool{},
 	}
 	if cfg.PollInterval > 0 {
 		s.backoff.Steps = backoff.Exponential(2*cfg.PollInterval, 2, maxBackoff)
@@ -166,7 +165,7 @@ func (s *Service) generate(ctx context.Context, userID int64, key string, listin
 	if s.gen == nil {
 		return Preview{}, ErrUnavailable
 	}
-	release, err := s.claimReader(userID)
+	release, err := s.claimReader(ctx, userID)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -292,10 +291,11 @@ func (s *Service) vetAnchor(ctx context.Context, userID int64, existing models.W
 
 func (s *Service) followedByOthers(ctx context.Context, id string, userID int64) (bool, error) {
 	p := s.FeedURLPrefixes()
-	return db.Table("subscriptions as s").
-		Join("feeds as f", "f.id", "=", "s.feed_id").
-		WhereIn("f.feed_url", []string{p.Current + id, p.Legacy + id}).
-		WhereNe("s.user_id", userID).
+	return model.Query[models.Subscription]().
+		WhereHas("feed", func(q *model.Builder[models.Feed]) *model.Builder[models.Feed] {
+			return q.WhereIn("feed_url", []string{p.Current + id, p.Legacy + id})
+		}).
+		WhereNe("user_id", userID).
 		Exists(ctx)
 }
 
@@ -361,8 +361,8 @@ func (s *Service) storeSetup(ctx context.Context, userID int64, setup setupRow) 
 			}
 			if _, err := db.Table("web_sources").WhereEq("id", id).Update(ctx, db.Values{
 				"listing_url": setup.listingURL, "site_url": setup.siteURL, "title": setup.title,
-				"recipe": db.NewJSON(json.RawMessage(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
-				"setup_cost": db.NewJSON(json.RawMessage(setup.cost)), "updated_at": at, "setup_at": at,
+				"recipe": db.NewJSON(jsontext.Value(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
+				"setup_cost": db.NewJSON(jsontext.Value(setup.cost)), "updated_at": at, "setup_at": at,
 				"setup_health": string(gen.Health), "setup_health_reason": gen.HealthReason, "setup_seq": db.Raw("setup_seq + 1"),
 				"setup_tried_at": at, "next_poll_at": nextPoll, "last_polled_at": nil, "etag": nil, "last_modified": nil,
 				"link_set_hash": nil, "consecutive_failures": 0, "last_checked_at": nil,
@@ -373,17 +373,15 @@ func (s *Service) storeSetup(ctx context.Context, userID int64, setup setupRow) 
 			if err := rekey(ctx, row, setup.key); err != nil {
 				return err
 			}
-			if _, err := db.Table("web_source_polls").WhereEq("web_source_id", id).Delete(ctx); err != nil {
+			if _, err := model.Related[models.WebSourcePoll](&row, "polls").Delete(ctx); err != nil {
 				return err
 			}
 		case db.IsNotFound(err):
-			if id, err = newID(); err != nil {
-				return err
-			}
+			id = strings.ToLower(str.ULID())
 			if err := db.Table("web_sources").Insert(ctx, db.Values{
 				"id": id, "listing_key": setup.key, "listing_url": setup.listingURL, "site_url": setup.siteURL, "title": setup.title,
-				"recipe": db.NewJSON(json.RawMessage(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
-				"setup_cost": db.NewJSON(json.RawMessage(setup.cost)), "created_by_user_id": userID, "created_at": at, "updated_at": at,
+				"recipe": db.NewJSON(jsontext.Value(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
+				"setup_cost": db.NewJSON(jsontext.Value(setup.cost)), "created_by_user_id": userID, "created_at": at, "updated_at": at,
 				"setup_at": at, "setup_health": string(gen.Health), "setup_health_reason": gen.HealthReason, "setup_tried_at": at,
 				"next_poll_at": nextPoll, "anchored_by_user_id": setup.anchoredBy, "anchored_at": anchoredAt, "offered_at": at,
 			}); err != nil {
@@ -479,18 +477,16 @@ func (s *Service) setupInSlot(ctx context.Context, listingURL, anchorURL string,
 	return gen, nil
 }
 
-func (s *Service) claimReader(userID int64) (release func(), err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.inflight[userID] {
+func (s *Service) claimReader(ctx context.Context, userID int64) (release func(), err error) {
+	lock := cache.Lock("web-source-setup:"+strconv.FormatInt(userID, 10), SetupTimeout+setupLockMargin)
+	acquired, err := lock.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !acquired {
 		return nil, ErrSetupInFlight
 	}
-	s.inflight[userID] = true
-	return func() {
-		s.mu.Lock()
-		delete(s.inflight, userID)
-		s.mu.Unlock()
-	}, nil
+	return func() { _, _ = lock.Release(context.WithoutCancel(ctx)) }, nil
 }
 
 func underDailyCap(ctx context.Context, userID int64) error {
@@ -565,11 +561,11 @@ func (h Health) rank() int {
 }
 
 func (s *Service) preview(ctx context.Context, row models.WebSource) (Preview, error) {
-	rows, err := feedRows(ctx, row.ID, previewItems)
+	rows, err := feedRows(ctx, &row, previewItems)
 	if err != nil {
 		return Preview{}, err
 	}
-	count, err := db.Table("web_source_items").WhereEq("web_source_id", row.ID).Count(ctx)
+	count, err := model.Related[models.WebSourceItem](&row, "items").Count(ctx)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -588,15 +584,19 @@ func (s *Service) source(row models.WebSource) Source {
 }
 
 func findSource(ctx context.Context, id string) (models.WebSource, error) {
-	return db.Table("web_sources").WhereEq("id", id).First[models.WebSource](ctx)
+	return model.Find[models.WebSource](ctx, id)
 }
 
 func sourceByKey(ctx context.Context, key string) (models.WebSource, error) {
-	return db.SelectOne[models.WebSource](ctx, `SELECT ws.* FROM web_sources ws
-		LEFT JOIN web_source_aliases a ON a.web_source_id = ws.id AND a.listing_key = ?
-		WHERE ws.listing_key = ? OR a.listing_key IS NOT NULL
-		ORDER BY a.listing_key IS NOT NULL
-		LIMIT 1`, key, key)
+	return db.Table("web_sources as ws").
+		LeftJoinOn("web_source_aliases as a", func(j *db.Query) *db.Query {
+			return j.WhereColumn("a.web_source_id", "=", "ws.id").WhereEq("a.listing_key", key)
+		}).
+		Select("ws.*").
+		WhereEq("ws.listing_key", key).
+		OrWhere("a.listing_key", "<>", nil).
+		OrderByRaw("a.listing_key is not null").
+		First[models.WebSource](ctx)
 }
 
 func offerByListingKey(ctx context.Context, key string, at time.Time) (models.WebSource, error) {
@@ -640,20 +640,20 @@ func isWebLink(raw string) bool {
 }
 
 func insertItems(ctx context.Context, sourceID string, items []Item, at time.Time, history bool) error {
+	rows := make([]db.Values, len(items))
 	for i, it := range items {
 		var published *time.Time
 		if !it.Date.IsZero() {
 			d := it.Date.UTC().Truncate(time.Second)
 			published = &d
 		}
-		if _, err := db.Table("web_source_items").InsertOrIgnore(ctx, db.Values{
+		rows[i] = db.Values{
 			"web_source_id": sourceID, "url": it.URL, "title": it.Title, "published_at": published, "excerpt": excerpt(it.Excerpt),
 			"first_seen_at": at, "history": history, "position": i,
-		}); err != nil {
-			return err
 		}
 	}
-	return nil
+	_, err := db.Table("web_source_items").InsertOrIgnore(ctx, rows...)
+	return err
 }
 
 func recordPoll(ctx context.Context, sourceID string, at time.Time, items []Item, fp Fingerprint) error {
@@ -673,16 +673,15 @@ func recordPoll(ctx context.Context, sourceID string, at time.Time, items []Item
 	return err
 }
 
-func feedRows(ctx context.Context, sourceID string, limit int) ([]models.WebSourceItem, error) {
+func feedRows(ctx context.Context, src *models.WebSource, limit int) ([]models.WebSourceItem, error) {
 	const shown = "COALESCE(published_at, CASE WHEN NOT history THEN first_seen_at END)"
-	return db.Table("web_source_items").
-		WhereEq("web_source_id", sourceID).
+	return model.Related[models.WebSourceItem](src, "items").
 		OrderByRaw(shown + " IS NULL").
 		OrderByRaw(shown + " DESC").
 		OrderByDesc("first_seen_at").
 		OrderBy("position").
 		Limit(limit).
-		Get[models.WebSourceItem](ctx)
+		Get(ctx)
 }
 
 func feedItem(r models.WebSourceItem) Item {
@@ -732,14 +731,6 @@ func listingKey(u *url.URL) string {
 func sameSite(a, b string) bool {
 	a, b = strings.TrimPrefix(strings.ToLower(a), "www."), strings.TrimPrefix(strings.ToLower(b), "www.")
 	return a == b || strings.HasSuffix(a, "."+b) || strings.HasSuffix(b, "."+a)
-}
-
-func newID() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)), nil
 }
 
 func (h Health) valid() bool {

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"app/atxrpc"
 )
 
 func TestFetchWellKnown(t *testing.T) {
@@ -35,7 +37,7 @@ func TestFetchWellKnown(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			client := NewClient(&fakeResolver{}, srv.Client())
+			client := NewClient(&fakeResolver{}, srv.Client(), &atxrpc.HostCooldown{})
 			got, err := client.FetchWellKnown(context.Background(), srv.URL+"/some/article")
 			if err != nil {
 				t.Fatalf("FetchWellKnown: %v", err)
@@ -54,7 +56,7 @@ func TestFetchWellKnown(t *testing.T) {
 }
 
 func TestFetchWellKnown_UnparsableURL(t *testing.T) {
-	client := NewClient(&fakeResolver{}, &http.Client{})
+	client := NewClient(&fakeResolver{}, &http.Client{}, &atxrpc.HostCooldown{})
 	got, err := client.FetchWellKnown(context.Background(), "://not-a-url")
 	if err != nil || got != "" {
 		t.Fatalf("got (%q, %v), want empty miss", got, err)

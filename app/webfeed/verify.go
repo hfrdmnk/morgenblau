@@ -2,7 +2,8 @@ package webfeed
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"regexp"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/PuerkitoBio/goquery"
+	"go.laravel.com/task"
 	"golang.org/x/net/html"
 
 	"app/postkey"
@@ -64,7 +66,7 @@ func (s *session) article(ctx context.Context, rawURL string) *articleInfo {
 	}
 	doc.Find(`script[type="application/ld+json"]`).EachWithBreak(func(_ int, sel *goquery.Selection) bool {
 		var v any
-		if json.Unmarshal([]byte(sel.Text()), &v) != nil {
+		if json.Unmarshal([]byte(sel.Text()), &v, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)) != nil {
 			return true
 		}
 		if reArticleType.MatchString(sel.Text()) {
@@ -162,36 +164,28 @@ func (a *articleInfo) isHub(template string) bool {
 
 func (s *session) fetchArticles(ctx context.Context, urls []string) map[string]*articleInfo {
 	out := make(map[string]*articleInfo, len(urls))
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, maxArticleConcurrency)
+	var missing []string
 	for _, u := range urls {
 		s.mu.Lock()
 		cached, ok := s.articles[u]
 		s.mu.Unlock()
 		if ok {
-			mu.Lock()
 			out[u] = cached
-			mu.Unlock()
 			continue
 		}
-		wg.Go(func() {
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			defer func() { <-sem }()
-			info := s.article(ctx, u)
-			mu.Lock()
-			out[u] = info
-			mu.Unlock()
-			s.mu.Lock()
-			s.articles[u] = info
-			s.mu.Unlock()
-		})
+		missing = append(missing, u)
 	}
-	wg.Wait()
+	var mu sync.Mutex
+	_ = task.Each(ctx, missing, maxArticleConcurrency, func(ctx context.Context, u string) error {
+		info := s.article(ctx, u)
+		mu.Lock()
+		out[u] = info
+		mu.Unlock()
+		s.mu.Lock()
+		s.articles[u] = info
+		s.mu.Unlock()
+		return nil
+	})
 	cleanArticleTitles(out)
 	return out
 }

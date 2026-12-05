@@ -1,4 +1,4 @@
-import { Form, router } from '@inertiajs/react';
+import { Form, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import { AlertIcon } from '@/components/icons';
@@ -13,7 +13,6 @@ import { api, clearOfflineCopies } from '@/lib/api';
 import { PATHS } from '@/lib/paths';
 
 const LOGIN_ERRORS: Record<string, string> = {
-    handle: 'Couldn’t start sign-in with that handle. Check the spelling and try again.',
     callback: 'Sign-in didn’t finish. Try again.',
 };
 
@@ -26,17 +25,11 @@ type LoginProps = {
 };
 
 export default function Login({ error = null, handle = '', devLoginEnabled = false }: LoginProps) {
-    const [pending, setPending] = useState(false);
+    const { errors } = usePage().props;
     useDocumentTitle('Sign in');
 
     useEffect(() => {
         void clearOfflineCopies();
-    }, []);
-
-    useEffect(() => {
-        const reset = () => setPending(false);
-        window.addEventListener('pageshow', reset);
-        return () => window.removeEventListener('pageshow', reset);
     }, []);
 
     return (
@@ -57,21 +50,15 @@ export default function Login({ error = null, handle = '', devLoginEnabled = fal
                     </Frame>
                 </Frame>
 
-                <Form
-                    action={PATHS.oauthLogin}
-                    method="post"
-                    onStart={() => setPending(true)}
-                    onSuccess={() => setPending(false)}
-                    onError={() => setPending(false)}
-                    onHttpException={() => setPending(false)}
-                    onNetworkError={() => setPending(false)}
-                >
-                    <Frame gap="l">
-                        <HandleField code={error ?? ''} handle={handle} />
-                        <Button type="submit" disabled={pending}>
-                            {pending ? 'Signing in…' : 'Continue'}
-                        </Button>
-                    </Frame>
+                <Form action={PATHS.oauthLogin} method="post">
+                    {({ processing }) => (
+                        <Frame gap="l">
+                            <HandleField error={errors.handle ?? LOGIN_ERRORS[error ?? '']} handle={handle} />
+                            <Button type="submit" disabled={processing}>
+                                {processing ? 'Signing in…' : 'Continue'}
+                            </Button>
+                        </Frame>
+                    )}
                 </Form>
                 {devLoginEnabled ? <DevelopmentLogin /> : null}
             </Frame>
@@ -79,8 +66,7 @@ export default function Login({ error = null, handle = '', devLoginEnabled = fal
     );
 }
 
-function HandleField({ code, handle }: { code: string; handle: string }) {
-    const error = LOGIN_ERRORS[code];
+function HandleField({ error, handle }: { error?: string; handle: string }) {
     const [value, setValue] = useState(handle);
     const [search, setSearch] = useState('');
     const [open, setOpen] = useState(false);

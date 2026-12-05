@@ -3,10 +3,11 @@ package pds
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 	"sync/atomic"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	laravel "go.laravel.com"
 	"go.laravel.com/event"
 	"go.laravel.com/web"
 
@@ -117,20 +118,14 @@ func (g Gate) GetLatestCommit(ctx context.Context, sess *atsession.Session) (str
 }
 
 func CommitThenMirror[T any](ctx context.Context, reader *models.User, op string, commit func() (T, error), mirror func(T) error) (T, error) {
-	return commitThenMirror(ctx, func(ctx context.Context) error {
-		return event.Dispatch(ctx, events.ReaderNeedsSync{UserID: reader.ID, Trigger: events.SyncRepair})
-	}, op, commit, mirror)
-}
-
-func commitThenMirror[T any](ctx context.Context, repair func(context.Context) error, op string, commit func() (T, error), mirror func(T) error) (T, error) {
 	out, err := commit()
 	if err != nil {
 		return out, err
 	}
 	if err := mirror(out); err != nil {
-		slog.ErrorContext(ctx, "mirror write failed; reconciling from the PDS", "op", op, "err", err)
-		if err := repair(ctx); err != nil {
-			slog.WarnContext(ctx, "mirror repair dispatch failed; the local index stays stale until the next sync", "op", op, "err", err)
+		laravel.Report(ctx, fmt.Errorf("%s mirror write failed; reconciling from the PDS: %w", op, err))
+		if err := event.Dispatch(ctx, events.ReaderNeedsSync{UserID: reader.ID, Trigger: events.SyncRepair}); err != nil {
+			laravel.Report(ctx, fmt.Errorf("%s mirror repair dispatch failed; the local index stays stale until the next sync: %w", op, err))
 		}
 	}
 	return out, nil

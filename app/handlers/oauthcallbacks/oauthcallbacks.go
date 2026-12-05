@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"go.laravel.com/web"
@@ -11,8 +12,6 @@ import (
 	"app/readers"
 	"app/services"
 )
-
-const notInvited = "This account is not invited to the Morgenblau alpha.\n"
 
 func Show(r *web.Request) *web.Response {
 	svc := services.From(r)
@@ -23,16 +22,16 @@ func Show(r *web.Request) *web.Response {
 		} else {
 			slog.WarnContext(r, "ProcessCallback failed", "err", err)
 		}
-		return web.Redirect("/login?error=callback").WithStatus(http.StatusSeeOther)
+		return web.RedirectRoute("login").WithQuery(url.Values{"error": {"callback"}}).WithStatus(http.StatusSeeOther)
 	}
 	if !svc.Allowlist.Allows(sess.AccountDID) {
 		if err := svc.SignIn.Logout(r, sess.AccountDID, sess.SessionID); err != nil {
 			slog.WarnContext(r, "denied alpha session cleanup failed", "err", err)
 		}
-		return web.Text(notInvited).WithStatus(http.StatusForbidden)
+		return web.Abortf(http.StatusForbidden, "This account is not invited to the Morgenblau alpha.")
 	}
 	if err := readers.SignIn(r, sess.AccountDID, sess.SessionID); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/")
+	return web.RedirectRoute("digest")
 }

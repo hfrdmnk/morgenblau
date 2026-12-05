@@ -62,12 +62,17 @@ func video(t *testing.T, published time.Time, fetcher *captions) (*laraveltest.C
 
 func openTranscript(t *testing.T, reader *laraveltest.Client) (*webtest.Response, map[string]any) {
 	t.Helper()
-	res := reader.Post("/entry/video/transcript", nil)
+	return transcriptOf(t, reader, "video")
+}
+
+func transcriptOf(t *testing.T, reader *laraveltest.Client, slug string) (*webtest.Response, map[string]any) {
+	t.Helper()
+	res := reader.Get("/entry/" + slug).ReloadOnly("transcript")
 	if res.Status != http.StatusOK {
 		return res, nil
 	}
 	res.AssertHeader("Cache-Control", "private, no-store")
-	return res, res.JSON[map[string]any]()
+	return res, res.Prop[map[string]any]("transcript")
 }
 
 func stored(client *laraveltest.Client, entry models.FeedEntry, row models.VideoTranscript) {
@@ -80,6 +85,11 @@ func stored(client *laraveltest.Client, entry models.FeedEntry, row models.Video
 func TestATranscriptIsFetchedOnceThenServedFromStorage(t *testing.T) {
 	fetcher := &captions{result: sampleTranscript}
 	_, reader, _ := video(t, testNow.Add(-30*day), fetcher)
+
+	reader.Get("/entry/video").AssertPropMissing("transcript").LoadDeferredProps().AssertPropMissing("transcript")
+	if got := fetcher.calls.Load(); got != 0 {
+		t.Fatalf("YouTube fetches = %d before the reader asked for the transcript, want 0", got)
+	}
 
 	for range 2 {
 		res, got := openTranscript(t, reader)
@@ -150,7 +160,7 @@ func TestAVideoWithoutCaptionsIsRememberedSoTheNextOpenSkipsYouTube(t *testing.T
 	client.AssertDatabaseHas("video_transcripts", db.Values{"feed_entry_id": entry.ID, "status": models.TranscriptNone, "transcript": nil})
 }
 
-func TestAFailedTranscriptFetchAnswers502AndStoresNothing(t *testing.T) {
+func TestAFailedTranscriptFetchIsUnavailableAndStoresNothing(t *testing.T) {
 	for name, err := range map[string]error{
 		"blocked":   fmt.Errorf("%w: bot check", youtube.ErrBlocked),
 		"transient": fmt.Errorf("youtube: HTTP 503 from /youtubei/v1/player"),
@@ -158,7 +168,9 @@ func TestAFailedTranscriptFetchAnswers502AndStoresNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client, reader, _ := video(t, testNow, &captions{err: err})
 
-			reader.Post("/entry/video/transcript", nil).AssertStatus(http.StatusBadGateway)
+			if res, got := openTranscript(t, reader); res.Status != http.StatusOK || got["status"] != "unavailable" {
+				t.Fatalf("status = %d, body = %s", res.Status, res.Body)
+			}
 
 			client.AssertDatabaseEmpty("video_transcripts")
 		})
@@ -174,8 +186,11 @@ func TestNothingIsFetchedForAReaderWhoDoesNotFollowTheFeed(t *testing.T) {
 	})
 	reader, _, _ := tests.SignIn(t, client)
 
-	reader.Post("/entry/video/transcript", nil).AssertNotFound()
-	reader.Post("/entry/unfollowed-video/transcript", nil).AssertNotFound()
+	for _, slug := range []string{"video", "unfollowed-video"} {
+		if res, got := transcriptOf(t, reader, slug); res.Status != http.StatusOK || got["status"] != "none" {
+			t.Fatalf("%s: status = %d, body = %s", slug, res.Status, res.Body)
+		}
+	}
 
 	if fetcher.calls.Load() != 0 {
 		t.Fatal("fetched a transcript for a reader who does not follow the feed (law 4)")
@@ -201,11 +216,12 @@ func TestAnEntryThatIsNotAYouTubeVideoHasNoTranscript(t *testing.T) {
 func TestConcurrentOpensShareOneTranscriptFetch(t *testing.T) {
 	fetcher := &captions{result: sampleTranscript, release: make(chan struct{})}
 	_, reader, _ := video(t, testNow, fetcher)
+	page := reader.Get("/entry/video")
 
 	var wg sync.WaitGroup
 	codes := make(chan int, 5)
 	for range 5 {
-		wg.Go(func() { codes <- reader.Post("/entry/video/transcript", nil).Status })
+		wg.Go(func() { codes <- page.ReloadOnly("transcript").Status })
 	}
 	for deadline := time.Now().Add(5 * time.Second); fetcher.calls.Load() == 0 && time.Now().Before(deadline); {
 		time.Sleep(time.Millisecond)

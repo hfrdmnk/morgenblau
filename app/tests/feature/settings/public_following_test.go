@@ -82,20 +82,15 @@ func publishedReader(t *testing.T, public bool) *laraveltest.Client {
 	follow(client, reader, followed{feedURL: publication, kind: "standardfeed", catalog: new("Example Publication"), siteURL: new("https://publication.example.com/"), primary: true, tags: []string{"Publications"}})
 	follow(client, reader, followed{feedURL: "https://another.example.com/feed", title: new("another Example"), tags: []string{"Reading"}})
 	follow(client, client.Create(factories.User, func(u *models.User) { u.PublicFollowing = true }), followed{feedURL: "https://other.example.com/feed", title: new("A Stranger's Feed")})
-	return client
+	return client.WithHeader("Origin", otherSite)
 }
+
+const otherSite = "https://reader.example.com"
 
 func assertCORS(t *testing.T, header http.Header) {
 	t.Helper()
-	for key, want := range map[string]string{
-		"Access-Control-Allow-Origin":      "*",
-		"Access-Control-Allow-Methods":     "GET, POST, PUT, DELETE, OPTIONS, PATCH",
-		"Access-Control-Allow-Headers":     "Accept, Authorization, Content-Type, X-CSRF-Token",
-		"Access-Control-Allow-Credentials": "false",
-	} {
-		if got := header.Get(key); got != want {
-			t.Errorf("%s = %q, want %q", key, got, want)
-		}
+	if got := header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", got)
 	}
 }
 
@@ -117,7 +112,7 @@ func assertHeaders(t *testing.T, header http.Header, want map[string]string) {
 	}
 }
 
-var frameworkHeaders = []string{"Content-Length", "Date", "X-Request-Id", "X-Frame-Options", "X-Content-Type-Options"}
+var frameworkHeaders = []string{"Content-Length", "Date", "Vary", "X-Request-Id", "X-Frame-Options", "X-Content-Type-Options"}
 
 func TestThePublicFollowingListIsByteCompatibleWithTheOldApp(t *testing.T) {
 	client := publishedReader(t, true)
@@ -177,7 +172,10 @@ func TestThePublicFollowingListAnswersPreflightsAndSetsNoCookie(t *testing.T) {
 	client := publishedReader(t, true)
 
 	for _, format := range []string{"json", "opml"} {
-		preflight := client.Do(httptest.NewRequest(http.MethodOptions, "/user/did:plc:reader/following."+format, nil)).AssertNoContent()
+		request := httptest.NewRequest(http.MethodOptions, "/user/did:plc:reader/following."+format, nil)
+		request.Header.Set("Origin", otherSite)
+		request.Header.Set("Access-Control-Request-Method", http.MethodGet)
+		preflight := client.Do(request).AssertNoContent().AssertHeader("Access-Control-Allow-Methods", http.MethodGet)
 		assertCORS(t, preflight.Header)
 		client.Get("/user/did:plc:reader/following." + format).AssertOK().AssertCookieMissing("laravel_session").AssertHeaderMissing("Set-Cookie")
 	}
@@ -213,7 +211,8 @@ func TestGuestsCannotToggleAList(t *testing.T) {
 	client := newClient(t)
 	client.WithoutRedirects().Get("/settings/export").AssertRedirect("/login")
 	res := visit(t, client, http.MethodPut, "/settings/public-following", map[string]any{"enabled": true})
-	if !slices.Contains([]int{http.StatusFound, http.StatusSeeOther}, res.Status) || res.Header.Get("Location") != "/login" {
-		t.Errorf("guest toggle = %d %q, want a redirect to /login", res.Status, res.Header.Get("Location"))
+	if !slices.Contains([]int{http.StatusFound, http.StatusSeeOther}, res.Status) {
+		t.Errorf("guest toggle = %d, want a redirect to the login route", res.Status)
 	}
+	res.AssertRedirectToRoute("login")
 }

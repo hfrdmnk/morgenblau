@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/config"
+
 	"app/claude"
 )
 
@@ -20,21 +22,26 @@ func TestPublicBaseURL(t *testing.T) {
 		name    string
 		env     map[string]string
 		want    string
-		wantErr bool
+		off     bool
+		refused bool
 	}{
-		{"explicit", map[string]string{"PUBLIC_BASE_URL": "https://feeds.example.com/", "APP_ENV": "local"}, "https://feeds.example.com", false},
-		{"explicit keeps a port", map[string]string{"PUBLIC_BASE_URL": "http://127.0.0.1:9000"}, "http://127.0.0.1:9000", false},
-		{"explicit with a path", map[string]string{"PUBLIC_BASE_URL": "https://feeds.example.com/app"}, "", true},
-		{"explicit with credentials", map[string]string{"PUBLIC_BASE_URL": "https://user@feeds.example.com"}, "", true},
-		{"explicit not http", map[string]string{"PUBLIC_BASE_URL": "ftp://feeds.example.com"}, "", true},
-		{"production uses the OAuth client origin", map[string]string{"APP_ENV": "production", "BLUESKY_CLIENT_ID": "https://app.example.com/oauth-client-metadata.json"}, "https://app.example.com", false},
-		{"production without a client id", map[string]string{"APP_ENV": "production"}, "", true},
-		{"local uses the loopback port", map[string]string{"APP_ENV": "local"}, "http://127.0.0.1:8123", false},
+		{"explicit", map[string]string{"PUBLIC_BASE_URL": "https://feeds.example.com/", "APP_ENV": "local"}, "https://feeds.example.com", false, false},
+		{"explicit keeps a port", map[string]string{"PUBLIC_BASE_URL": "http://127.0.0.1:9000"}, "http://127.0.0.1:9000", false, false},
+		{"explicit with a path", map[string]string{"PUBLIC_BASE_URL": "https://feeds.example.com/app", "APP_ENV": "local"}, "http://127.0.0.1:8123", false, true},
+		{"explicit with credentials", map[string]string{"PUBLIC_BASE_URL": "https://user@feeds.example.com", "APP_ENV": "local"}, "http://127.0.0.1:8123", false, true},
+		{"explicit not http", map[string]string{"PUBLIC_BASE_URL": "ftp://feeds.example.com", "APP_ENV": "local"}, "http://127.0.0.1:8123", false, true},
+		{"production uses the OAuth client origin", map[string]string{"APP_ENV": "production", "BLUESKY_CLIENT_ID": "https://app.example.com/oauth-client-metadata.json"}, "https://app.example.com", false, false},
+		{"production without a client id", map[string]string{"APP_ENV": "production"}, "", true, false},
+		{"local uses the loopback port", map[string]string{"APP_ENV": "local"}, "http://127.0.0.1:8123", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := PublicBaseURL(func(k string) string { return tc.env[k] }, 8123)
-			if (err != nil) != tc.wantErr || got != tc.want {
-				t.Errorf("publicBaseURL = %q, %v; want %q, error %v", got, err, tc.want, tc.wantErr)
+			env := config.NewEnv(tc.env)
+			got, err := PublicBaseURL(env, 8123)
+			if (err != nil) != tc.off || got != tc.want {
+				t.Errorf("publicBaseURL = %q, %v; want %q, feature off %v", got, err, tc.want, tc.off)
+			}
+			if refused := env.Err() != nil; refused != tc.refused {
+				t.Errorf("boot refused = %v (%v), want %v", refused, env.Err(), tc.refused)
 			}
 		})
 	}
@@ -59,13 +66,14 @@ func TestModelCallsFitTheSetupDeadline(t *testing.T) {
 
 func TestWebModelDailyUSD(t *testing.T) {
 	for raw, want := range map[string]float64{"": 1, "2.50": 2.5, "0": 0} {
-		got, err := ModelDailyUSD(func(string) string { return raw })
-		if err != nil || got != want {
-			t.Errorf("WEB_MODEL_DAILY_USD=%q: %v, %v; want %v", raw, got, err, want)
+		env := config.NewEnv(map[string]string{"WEB_MODEL_DAILY_USD": raw})
+		if got := ModelDailyUSD(env); env.Err() != nil || got != want {
+			t.Errorf("WEB_MODEL_DAILY_USD=%q: %v, %v; want %v", raw, got, env.Err(), want)
 		}
 	}
 	for _, raw := range []string{"-1", "lots", "NaN", "Inf"} {
-		if _, err := ModelDailyUSD(func(string) string { return raw }); err == nil {
+		env := config.NewEnv(map[string]string{"WEB_MODEL_DAILY_USD": raw})
+		if ModelDailyUSD(env); env.Err() == nil {
 			t.Errorf("WEB_MODEL_DAILY_USD=%q accepted", raw)
 		}
 	}
@@ -73,12 +81,14 @@ func TestWebModelDailyUSD(t *testing.T) {
 
 func TestPollInterval(t *testing.T) {
 	for raw, want := range map[string]time.Duration{"45": 45 * time.Minute, "0": 0, "": 30 * time.Minute} {
-		if got, err := PollInterval(func(string) string { return raw }); err != nil || got != want {
-			t.Errorf("WEB_POLL_INTERVAL_MINUTES=%q: %v, %v; want %v", raw, got, err, want)
+		env := config.NewEnv(map[string]string{"WEB_POLL_INTERVAL_MINUTES": raw})
+		if got := PollInterval(env); env.Err() != nil || got != want {
+			t.Errorf("WEB_POLL_INTERVAL_MINUTES=%q: %v, %v; want %v", raw, got, env.Err(), want)
 		}
 	}
-	if _, err := PollInterval(func(string) string { return "soon" }); err == nil || !strings.Contains(err.Error(), "WEB_POLL_INTERVAL_MINUTES") {
-		t.Errorf("WEB_POLL_INTERVAL_MINUTES=soon err = %v, want one naming the setting", err)
+	env := config.NewEnv(map[string]string{"WEB_POLL_INTERVAL_MINUTES": "soon"})
+	if PollInterval(env); env.Err() == nil || !strings.Contains(env.Err().Error(), "WEB_POLL_INTERVAL_MINUTES") {
+		t.Errorf("WEB_POLL_INTERVAL_MINUTES=soon err = %v, want one naming the setting", env.Err())
 	}
 }
 
@@ -152,7 +162,7 @@ func TestWebGeneratorWiresEveryModelStepToClaude(t *testing.T) {
 		t.Fatalf("judge calls %d, induce calls %d, cost %+v; want the judge's three votes and induction through Claude",
 			api.count("high"), api.count("medium"), setup.Cost)
 	}
-	if _, err := gen.Poll(context.Background(), setup.Recipe, PollState{CheckDue: true}); err != nil {
+	if _, err := gen.Poll(newClient(t).Context(), setup.Recipe, PollState{CheckDue: true}); err != nil {
 		t.Fatal(err)
 	}
 	if api.count("low") != 1 {

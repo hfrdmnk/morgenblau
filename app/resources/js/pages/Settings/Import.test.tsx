@@ -6,6 +6,7 @@ import type { ImportSource } from '@/lib/source-import';
 
 GlobalRegistrator.register({ url: 'http://app.example.com/settings/import' });
 const { act } = await import('react');
+type ImportProps = import('react').ComponentProps<typeof import('./Import').default>;
 const { default: ImportSources } = await import('./Import');
 const { renderPage, settle, visits, answerVisits } = await import('../../test/inertia');
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -39,8 +40,16 @@ async function click(name: string) {
     await act(async () => control!.click());
 }
 
-async function importReceipt(sources: ImportSource[], feeds: FeedSource[], failedSources: ImportSource[] = []) {
-    const page = await renderPage(() => <ImportSources />, { url: '/settings/import' });
+async function importReceipt(
+    sources: ImportSource[],
+    feeds: FeedSource[],
+    failedSources: ImportSource[] = [],
+    pendingFetches: () => number = () => 0,
+) {
+    const page = await renderPage((props) => <ImportSources {...(props as ImportProps)} />, {
+        url: '/settings/import',
+        props: { pendingFetches: 0 },
+    });
     const container = page.container;
     cleanup = page.unmount;
     answerVisits((current, visit) => {
@@ -66,7 +75,7 @@ async function importReceipt(sources: ImportSource[], feeds: FeedSource[], faile
                 };
             }
             case '/settings/import':
-                return { ...current, props: { ...current.props, feeds, pendingFetches: 0 } };
+                return { ...current, props: { ...current.props, feeds, pendingFetches: pendingFetches() } };
             default:
                 return current;
         }
@@ -135,4 +144,15 @@ test('a healthy-only receipt has no warning even when other subscriptions are un
     expect(dialog.textContent).not.toContain('Checking posts');
     await click('Done');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('the receipt polls feed health only while the imported feeds are still being fetched', async () => {
+    let fetching = 1;
+    await importReceipt([healthy], [feed(healthy, 'waiting')], [], () => (fetching > 0 ? fetching-- : 0));
+    const reloads = () => visits.filter((visit) => visit.url === '/settings/import').length;
+    expect(reloads()).toBe(1);
+    await act(() => Bun.sleep(2_200));
+    expect(reloads()).toBe(2);
+    await act(() => Bun.sleep(2_200));
+    expect(reloads()).toBe(2);
 });

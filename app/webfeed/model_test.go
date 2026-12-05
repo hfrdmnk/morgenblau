@@ -77,7 +77,9 @@ func TestDecodeReplyToleratesFencesAndProse(t *testing.T) {
 		"```json\n{\"a\":1}\n```",
 		"Here is my answer:\n{\"a\":1}\nThanks.",
 	} {
-		var v struct{ A int }
+		var v struct {
+			A int `json:"a"`
+		}
 		if err := decodeReply(text, &v); err != nil || v.A != 1 {
 			t.Errorf("decodeReply(%q) = %+v, %v", text, v, err)
 		}

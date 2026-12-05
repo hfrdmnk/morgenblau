@@ -1,7 +1,7 @@
 package bootstrap
 
 import (
-	"os"
+	"net/http"
 	"time"
 
 	laravel "go.laravel.com"
@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -30,18 +31,21 @@ import (
 func Options() laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
-			Web:      routes.Web,
-			API:      routes.API,
-			Channels: routes.Channels,
-			Bare:     routes.Bare,
-			Health:   "/up",
+			Web:    routes.Web,
+			Bare:   routes.Bare,
+			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			if origin.Guarded(cfg.App.Env) {
-				m.Global.Prepend(web.WrapMiddleware(origin.Cloudflare(os.Getenv)))
+				m.Global.Prepend(origin.Cloudflare{})
 			}
+			m.Replace(middleware.HandleCORS{
+				Paths:          []string{"user/*/following.json", "user/*/following.opml", "oauth-client-metadata.json", "oauth-jwks.json", "feed/*", "web/*"},
+				AllowedOrigins: []string{"*"},
+				AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions, http.MethodPatch},
+				AllowedHeaders: []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+			})
 			m.Web.Append(auth.Session[models.User]{})
-			m.Web.Append(readers.DefaultBodyLimit)
 			m.Web.Append(readers.Resume{})
 
 			m.Web.Append(inertia.Middleware{

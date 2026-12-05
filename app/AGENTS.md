@@ -5,7 +5,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 ## Project Layout
 
 - `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
-- `routes/` — Route definitions (`web.go`, `api.go`, `channels.go`).
+- `routes/` — Route definitions (`web.go`, `bare.go`, and one file per area).
 - `handlers/` — Request handler packages organized by resource.
 - `models/` — Database models (and `CurrentUser`).
 - `services/` — Application services built in `services.New` and accessed via `services.From(ctx)`.
@@ -60,7 +60,7 @@ Morgenblau's product. The root `SPEC.md` owns product rules; `LAWS.md` here owns
 
 ## Layout
 
-- Framework layout as above. Libraries without database access sit at the root: `atidentity`, `atprepo`, `atsession`, `atxrpc`, `backoff`, `claude`, `favicon`, `feedfinder`, `fetcher`, `lexicon`, `oauth/*`, `postkey`, `profiles`, `safehttp`, `sitesection`, `socialspec`, `standardfeed`, `tags`, `webfeed`, `youtube`.
+- Framework layout as above. Libraries without database access sit at the root: `atidentity`, `atprepo`, `atsession`, `atxrpc`, `backoff`, `claude`, `favicon`, `feedfinder`, `fetcher`, `lexicon`, `oauth/config`, `oauth/localflow`, `opml`, `postkey`, `profiles`, `safehttp`, `sitesection`, `socialspec`, `standardfeed`, `tags`, `webfeed`, `youtube`. Root domain packages that own tables and their queries: `newsletters`, `oauth/store`, `readers`, `syncengine`, `websource`. `pds` holds the PDS write gate.
 - Each route area registers in its own `routes/<area>.go` function, called from `routes/web.go`. Handlers live in `handlers/<resource>`; multi-step domain operations in `actions/<domain>.go`; queued work in `jobs/`; services built once in `services/services.go`.
 
 ## Identity and the PDS

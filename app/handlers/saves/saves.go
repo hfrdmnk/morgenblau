@@ -2,6 +2,8 @@ package saves
 
 import (
 	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -18,6 +20,10 @@ func repo() pds.Repo {
 type newSave struct {
 	ItemURL string `json:"itemUrl"`
 	FeedURL string `json:"feedUrl"`
+}
+
+func (f *newSave) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.ItemURL, rule.Required.Message("itemUrl is required")))
 }
 
 func Store(r *web.Request) *web.Response {

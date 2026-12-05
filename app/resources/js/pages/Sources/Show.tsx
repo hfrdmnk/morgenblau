@@ -31,7 +31,7 @@ function reload() {
 
 export default function Source({ rkey, source, entries, pendingFetches }: SourceProps) {
     const [, navigate] = useAppLocation();
-    useSourcePolling(pendingFetches, SOURCE_PROPS);
+    useSourcePolling(pendingFetches, source ? [source] : [], SOURCE_PROPS);
     useDocumentTitle(source ? feedTitle(source) : 'Source');
     useFeedSourceCommands(source, entries);
 
@@ -39,14 +39,7 @@ export default function Source({ rkey, source, entries, pendingFetches }: Source
         <SourceDetailPage>
             <Skeleton
                 data={source}
-                error={
-                    source ? undefined : (
-                        <SourceUnavailable
-                            label="this source"
-                            state={{ status: 'error', notFound: true, retry: reload, refresh: reload }}
-                        />
-                    )
-                }
+                error={source ? undefined : <SourceUnavailable />}
                 label="Loading this source"
                 sample={SAMPLE_SOURCE}
             >
@@ -55,12 +48,8 @@ export default function Source({ rkey, source, entries, pendingFetches }: Source
                         <FeedSourceHeader onChanged={reload} onRemoved={() => navigate(PATHS.sources)} source={data} />
                         <SourceEntries
                             empty="No posts have arrived from this source yet."
+                            entries={entries}
                             from={sourceHref(rkey)}
-                            state={
-                                entries
-                                    ? { status: 'loaded', data: entries, retry: reload, refresh: reload }
-                                    : { status: 'loading', retry: reload, refresh: reload }
-                            }
                             title="Posts"
                         />
                     </>

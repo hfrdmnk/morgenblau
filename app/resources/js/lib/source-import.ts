@@ -1,6 +1,7 @@
 import { subscriptionChanges } from '@/lib/add-source';
 import { describeMutationError } from '@/lib/api';
 import { submit } from '@/lib/inertia-submit';
+import { PATHS } from '@/lib/paths';
 
 export type ImportSource = {
     feedUrl: string;
@@ -31,14 +32,14 @@ export async function prepareImport(body: {
     opml?: string;
     csv?: string;
 }): Promise<ImportPlan> {
-    const page = await submit('post', '/sources/import/prepare', { data: body, only: IMPORT_PROPS });
+    const page = await submit('post', PATHS.importPrepare, { data: body, only: IMPORT_PROPS });
     const plan = page.flash.importPlan;
     if (!plan) throw new Error('Couldn’t read these sources. Try again.');
     return plan;
 }
 
 async function importBatch(sources: ImportSource[]): Promise<ImportBatch> {
-    const page = await submit('post', '/sources/import', { data: { sources }, only: IMPORT_PROPS });
+    const page = await submit('post', PATHS.sourceImport, { data: { sources }, only: IMPORT_PROPS });
     const result = page.flash.imported;
     if (!result) throw new Error('The connection was interrupted. You can retry safely.');
     return result;

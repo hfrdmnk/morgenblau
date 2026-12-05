@@ -16,7 +16,7 @@ const maxSitemapFetches = 8
 func (s *session) sitemapSetup(ctx context.Context, res *Result, listing *url.URL, rb robots) (*Result, error) {
 	rec := &res.Recipe
 	rec.Setup.Stages = append(rec.Setup.Stages, "blocked", "sitemap")
-	roots := slices.Clone(rb.sitemaps)
+	roots := slices.Clone(rb.Sitemaps)
 	if len(roots) == 0 {
 		roots = []string{listing.Scheme + "://" + listing.Host + "/sitemap.xml"}
 	}

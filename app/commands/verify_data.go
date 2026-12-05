@@ -3,7 +3,7 @@ package commands
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,7 +17,9 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
+	"app/models"
 	"app/newsletters"
 	"app/services"
 )
@@ -66,10 +68,15 @@ func SnapshotRun(ctx context.Context) (RunSnapshot, error) {
 		}
 		snapshot.Counts[table] = count
 	}
-	var err error
-	if snapshot.Subscriptions, err = db.Select[subscriptionRow](ctx, `select u.did, s.rkey, f.feed_url, s.kind, s.title, s.is_primary
-		from subscriptions s join users u on u.id = s.user_id join feeds f on f.id = s.feed_id order by s.created_at, s.id`); err != nil {
+	subs, err := model.Query[models.Subscription]().With("user", "feed").OrderBy("created_at").OrderBy("id").Get(ctx)
+	if err != nil {
 		return snapshot, err
+	}
+	snapshot.Subscriptions = make([]subscriptionRow, 0, len(subs))
+	for _, s := range subs {
+		snapshot.Subscriptions = append(snapshot.Subscriptions, subscriptionRow{
+			DID: s.User.DID, Rkey: s.Rkey, FeedURL: s.Feed.FeedURL, Kind: s.Kind, Title: s.Title, IsPrimary: s.IsPrimary,
+		})
 	}
 	if snapshot.Saves, err = db.Select[saveRow](ctx, `select u.did, s.rkey, s.item_url, s.feed_url
 		from saves s join users u on u.id = s.user_id order by s.created_at, s.id`); err != nil {
@@ -78,9 +85,20 @@ func SnapshotRun(ctx context.Context) (RunSnapshot, error) {
 	if err := inspectNewsletters(ctx, &snapshot); err != nil {
 		return snapshot, err
 	}
-	if snapshot.SyncRuns, err = db.Select[syncRunRow](ctx, `select r.id, u.did, r.kind, r.trigger, r.status, f.feed_url
-		from sync_runs r left join users u on u.id = r.user_id left join feeds f on f.id = r.feed_id order by r.started_at, r.id`); err != nil {
+	runs, err := model.Query[models.SyncRun]().With("user", "feed").OrderBy("started_at").OrderBy("id").Get(ctx)
+	if err != nil {
 		return snapshot, err
+	}
+	snapshot.SyncRuns = make([]syncRunRow, 0, len(runs))
+	for _, r := range runs {
+		row := syncRunRow{ID: r.ID, Kind: r.Kind, Trigger: r.Trigger, Status: r.Status}
+		if r.User != nil {
+			row.DID = &r.User.DID
+		}
+		if r.Feed != nil {
+			row.FeedURL = &r.Feed.FeedURL
+		}
+		snapshot.SyncRuns = append(snapshot.SyncRuns, row)
 	}
 	return snapshot, nil
 }

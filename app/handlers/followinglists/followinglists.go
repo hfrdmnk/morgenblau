@@ -1,14 +1,16 @@
 package followinglists
 
 import (
+	"bytes"
 	"encoding/json"
-	"log/slog"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	laravel "go.laravel.com"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -35,28 +37,23 @@ type list struct {
 	Sources []actions.PublicSource `json:"sources"`
 }
 
-func Show(format string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		allowAnyOrigin(w.Header())
+func Show(format string) web.Handler {
+	return func(r *web.Request) *web.Response {
 		did, err := syntax.ParseDID(r.PathValue("did"))
 		if err != nil {
-			writeJSON(w, http.StatusNotFound, envelope{"not_found", "not found"})
-			return
+			return jsonDocument(http.StatusNotFound, envelope{"not_found", "not found"})
 		}
-		sources, published, err := actions.PublishedSources(r.Context(), did.String())
+		sources, published, err := actions.PublishedSources(r, did.String())
 		if err != nil {
-			slog.WarnContext(r.Context(), "public following: list failed", "err", err)
-			writeJSON(w, http.StatusInternalServerError, envelope{"internal_error", "internal error"})
-			return
+			laravel.Report(r, fmt.Errorf("public following: list sources of %s: %w", did, err))
+			return jsonDocument(http.StatusInternalServerError, envelope{"internal_error", "internal error"})
 		}
 		if !published {
-			writeJSON(w, http.StatusNotFound, envelope{"not_found", "not found"})
-			return
+			return jsonDocument(http.StatusNotFound, envelope{"not_found", "not found"})
 		}
 		keep, folders, problem := filter(r.URL.Query(), format)
 		if problem != "" {
-			writeJSON(w, http.StatusBadRequest, envelope{"invalid_request", problem})
-			return
+			return jsonDocument(http.StatusBadRequest, envelope{"invalid_request", problem})
 		}
 		kept := []actions.PublicSource{}
 		for _, s := range sources {
@@ -64,24 +61,16 @@ func Show(format string) http.HandlerFunc {
 				kept = append(kept, s)
 			}
 		}
-		w.Header().Set("Cache-Control", "public, max-age=300")
 		if format == JSON {
-			writeJSON(w, http.StatusOK, list{DID: did.String(), Sources: kept})
-			return
+			return cached(jsonDocument(http.StatusOK, list{DID: did.String(), Sources: kept}))
 		}
 		document, err := opml.Encode("Following on Morgenblau", actions.PublicOutlines(kept), folders)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, envelope{"internal_error", "Could not create the OPML file"})
-			return
+			laravel.Report(r, fmt.Errorf("public following: encode OPML for %s: %w", did, err))
+			return cached(jsonDocument(http.StatusInternalServerError, envelope{"internal_error", "Could not create the OPML file"}))
 		}
-		w.Header().Set("Content-Type", "text/x-opml; charset=utf-8")
-		_, _ = w.Write([]byte(document))
+		return cached(web.Text(document).WithHeader("Content-Type", "text/x-opml; charset=utf-8"))
 	}
-}
-
-func Preflight(w http.ResponseWriter, _ *http.Request) {
-	allowAnyOrigin(w.Header())
-	w.WriteHeader(http.StatusNoContent)
 }
 
 type setting struct {
@@ -147,15 +136,14 @@ func values(q url.Values, name string) []string {
 	return out
 }
 
-func allowAnyOrigin(h http.Header) {
-	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
-	h.Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token")
-	h.Set("Access-Control-Allow-Credentials", "false")
+func cached(res *web.Response) *web.Response {
+	return res.WithHeader("Cache-Control", "public, max-age=300")
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+func jsonDocument(status int, v any) *web.Response {
+	var body bytes.Buffer
+	if err := json.NewEncoder(&body).Encode(v); err != nil {
+		return web.Fail(err)
+	}
+	return web.Text(body.String()).WithHeader("Content-Type", "application/json").WithStatus(status)
 }

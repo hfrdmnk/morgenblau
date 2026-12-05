@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"time"
 
-	lru "github.com/hashicorp/golang-lru/v2"
+	"go.laravel.com/httpclient"
 	"go.laravel.com/web"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -29,13 +29,6 @@ const (
 	fetchTimeout          = 10 * time.Second
 	maxBytes              = 8 * 1024 * 1024
 	maxPixels             = 16_000_000
-	cacheCapacity         = 256
-	maxDecodes            = 2
-)
-
-var (
-	previews, _ = lru.New[string, []byte](cacheCapacity)
-	decodes     = make(chan struct{}, maxDecodes)
 )
 
 func Show(r *web.Request) *web.Response {
@@ -46,21 +39,22 @@ func Show(r *web.Request) *web.Response {
 	if post == nil || post.ImageURL == "" {
 		return web.Abort(http.StatusNotFound)
 	}
-	preview, ok := previews.Get(post.ImageURL)
+	svc := services.From(r)
+	preview, ok := svc.EntryPreviews.Get(post.ImageURL)
 	if !ok {
-		preview, err = fetchPreview(r, services.From(r).SafeClient, post.ImageURL)
+		preview, err = fetchPreview(r, svc.SafeHTTP(), svc.PreviewDecodes, post.ImageURL)
 		if err != nil {
 			slog.WarnContext(r, "entry image: preview failed", "url", post.ImageURL, "err", err)
 			return web.Abort(http.StatusBadGateway)
 		}
-		previews.Add(post.ImageURL, preview)
+		svc.EntryPreviews.Add(post.ImageURL, preview)
 	}
 	return web.Text(string(preview)).
 		WithHeader("Content-Type", "image/jpeg").
 		WithHeader("Cache-Control", "private, max-age=86400")
 }
 
-func fetchPreview(ctx context.Context, client *http.Client, src string) ([]byte, error) {
+func fetchPreview(ctx context.Context, client *httpclient.Client, decodes chan struct{}, src string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	resp, err := actions.GetImage(ctx, client, src)

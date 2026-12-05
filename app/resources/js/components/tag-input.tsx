@@ -8,6 +8,7 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useSources } from '@/hooks/use-sources';
 import { MAX_TAG_LENGTH, MAX_TAGS } from '@/lib/source-edit';
+import { PATHS } from '@/lib/paths';
 
 export function TagChips({
     tags,
@@ -71,7 +72,7 @@ export function TagInput({
     inputRef,
     onDraft,
     onAdd,
-    suggestionsPath = '/sources/tags',
+    suggestionsPath = PATHS.sourceTags,
     hiddenLabel = false,
 }: {
     tags: string[];

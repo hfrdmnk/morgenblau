@@ -16,7 +16,7 @@ func TestRemovingAFeedDeletesTheRecordAndTheRow(t *testing.T) {
 	env, user := subscribe(t)
 	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed)
 
-	assertNoErrors(t, send(t, env.reader, http.MethodDelete, "/sources/3la", nil))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodDelete, "/sources/3la", nil))
 
 	commits := env.pds.Commits()
 	if len(commits) != 1 || commits[0].Method != "com.atproto.repo.deleteRecord" {
@@ -33,7 +33,7 @@ func TestRemovingAnotherReadersSourceIsNotFound(t *testing.T) {
 	other := env.client.Create(factories.User)
 	seedFeed(t, env.client, other, env.pds, "3la", exampleFeed)
 
-	assertError(t, send(t, env.reader, http.MethodDelete, "/sources/3la", nil), "not_found", "")
+	tests.AssertRedirectedBackWithError(t, send(t, env.reader, http.MethodDelete, "/sources/3la", nil), "not_found", "")
 
 	if len(env.pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
@@ -46,7 +46,7 @@ func TestRemovingAPublicationDeletesDuplicatesAndTheSidecarInOneCommit(t *testin
 	seedPublication(t, env.client, user, env.pds, nil)
 	env.pds.Put(standardfeed.CollectionSubscription, "3other", map[string]any{"publication": "at://did:plc:other/site.standard.publication/3x", "createdAt": seededAt})
 
-	assertNoErrors(t, send(t, env.reader, http.MethodDelete, "/sources/3std", nil))
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodDelete, "/sources/3std", nil))
 
 	commits := env.pds.Commits()
 	if len(commits) != 1 || commits[0].Method != "com.atproto.repo.applyWrites" || len(commits[0].Writes) != 3 {
@@ -66,7 +66,7 @@ func TestRemovingAPublicationWithoutTheStandardScopeAsksToSignInAgain(t *testing
 	reader := signInWithScopes(t, client, pds, user, []string{"atproto"})
 	seedPublication(t, client, user, pds, nil)
 
-	assertError(t, send(t, reader, http.MethodDelete, "/sources/3std", nil), "reauth_required", "")
+	tests.AssertRedirectedBackWithError(t, send(t, reader, http.MethodDelete, "/sources/3std", nil), "reauth_required", "")
 
 	if len(pds.Commits()) != 0 {
 		t.Errorf("commits = %v, want none", pds.Commits())

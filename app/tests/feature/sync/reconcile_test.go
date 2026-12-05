@@ -6,12 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/factory"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
 
 	"app/database/factories"
 	"app/events"
@@ -24,12 +22,7 @@ import (
 
 func pendingRun(t *testing.T, client *laraveltest.Client, userID int64) string {
 	t.Helper()
-	ctx := client.Context()
-	run := models.SyncRun{UserID: &userID, Kind: models.SyncRunSyncUser, Status: models.SyncRunPending, StartedAt: date.Now(ctx)}
-	if err := model.Create(ctx, &run); err != nil {
-		t.Fatal(err)
-	}
-	return run.ID
+	return client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Status = &userID, models.SyncRunPending }).ID
 }
 
 func syncWith(t *testing.T, client *laraveltest.Client, user models.User, engine syncengine.Engine) models.SyncRun {

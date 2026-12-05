@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { router, usePage, usePoll } from '@inertiajs/react';
+import { router, usePoll } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 
 import { UploadIcon } from '@/components/icons';
@@ -19,7 +19,12 @@ import { DataSettings } from '@/layouts/data-settings';
 import { PATHS } from '@/lib/paths';
 import type { ImportOutcome, ImportPlan, ImportSource } from '@/lib/source-import';
 
-export default function ImportSources() {
+type ImportProps = {
+    feeds?: FeedSource[];
+    pendingFetches: number;
+};
+
+export default function ImportSources({ feeds, pendingFetches }: ImportProps) {
     const { state, prepare, startImport, cancel } = useSourceImport();
     const input = useRef<HTMLInputElement>(null);
     useDocumentTitle('Import sources');
@@ -143,6 +148,8 @@ export default function ImportSources() {
             </Frame>
 
             <ImportDialog
+                feeds={feeds}
+                pendingFetches={pendingFetches}
                 state={state}
                 onCancel={cancel}
                 onConfirm={(plan) => void startImport(plan)}
@@ -223,11 +230,13 @@ function YouTubeImport({
 }
 
 function ImportDialog({
+    feeds,
+    pendingFetches,
     state,
     onCancel,
     onConfirm,
     onRetry,
-}: {
+}: ImportProps & {
     state: ImportState;
     onCancel: () => void;
     onConfirm: (plan: ImportPlan) => void;
@@ -245,7 +254,13 @@ function ImportDialog({
             <Dialog.Portal>
                 <DialogBackdrop />
                 <DialogPopup size="md" short>
-                    <ImportDialogContent state={state} onConfirm={onConfirm} onRetry={onRetry} />
+                    <ImportDialogContent
+                        feeds={feeds}
+                        pendingFetches={pendingFetches}
+                        state={state}
+                        onConfirm={onConfirm}
+                        onRetry={onRetry}
+                    />
                 </DialogPopup>
             </Dialog.Portal>
         </Dialog.Root>
@@ -253,10 +268,12 @@ function ImportDialog({
 }
 
 function ImportDialogContent({
+    feeds,
+    pendingFetches,
     state,
     onConfirm,
     onRetry,
-}: {
+}: ImportProps & {
     state: Exclude<ImportState, { kind: 'idle' | 'preparing' | 'failed' }>;
     onConfirm: (plan: ImportPlan) => void;
     onRetry: (outcome: ImportOutcome) => void;
@@ -265,7 +282,14 @@ function ImportDialogContent({
         return <ImportConfirmation plan={state.plan} onConfirm={() => onConfirm(state.plan)} />;
     }
     if (state.kind === 'done') {
-        return <ImportReceipt outcome={state.outcome} onRetry={() => onRetry(state.outcome)} />;
+        return (
+            <ImportReceipt
+                feeds={feeds}
+                outcome={state.outcome}
+                pendingFetches={pendingFetches}
+                onRetry={() => onRetry(state.outcome)}
+            />
+        );
     }
     return (
         <Frame gap="2xl">
@@ -280,7 +304,12 @@ function ImportDialogContent({
     );
 }
 
-function ImportReceipt({ outcome, onRetry }: { outcome: ImportOutcome; onRetry: () => void }) {
+function ImportReceipt({
+    feeds,
+    pendingFetches,
+    outcome,
+    onRetry,
+}: ImportProps & { outcome: ImportOutcome; onRetry: () => void }) {
     const paused = outcome.remaining.length > 0;
     return (
         <Frame gap="2xl">
@@ -298,7 +327,7 @@ function ImportReceipt({ outcome, onRetry }: { outcome: ImportOutcome; onRetry: 
                         </Dialog.Description>
                     </Frame>
                 )}
-                <ImportResult outcome={outcome} onRetry={onRetry} />
+                <ImportResult feeds={feeds} outcome={outcome} pendingFetches={pendingFetches} onRetry={onRetry} />
             </Frame>
             <Frame direction="row" justify="end" gap="s">
                 <Dialog.Close
@@ -357,7 +386,12 @@ function ImportConfirmation({ plan, onConfirm }: { plan: ImportPlan; onConfirm: 
     );
 }
 
-function ImportResult({ outcome, onRetry }: { outcome: ImportOutcome; onRetry: () => void }) {
+function ImportResult({
+    feeds,
+    pendingFetches,
+    outcome,
+    onRetry,
+}: ImportProps & { outcome: ImportOutcome; onRetry: () => void }) {
     return (
         <Frame gap="m">
             <Text size="sm" tone="muted">
@@ -369,7 +403,9 @@ function ImportResult({ outcome, onRetry }: { outcome: ImportOutcome; onRetry: (
                 </Text>
             )}
             <ImportFailures failures={outcome.failures} />
-            {outcome.imported.length > 0 && <ImportCollection sources={outcome.imported} />}
+            {outcome.imported.length > 0 && (
+                <ImportCollection feeds={feeds} pendingFetches={pendingFetches} sources={outcome.imported} />
+            )}
             {outcome.remaining.length > 0 && (
                 <>
                     <Text size="sm" tone="muted">
@@ -388,15 +424,19 @@ function ImportResult({ outcome, onRetry }: { outcome: ImportOutcome; onRetry: (
 }
 
 const IMPORT_POLL_MS = 2_000;
+const COLLECTION_PROPS = ['feeds', 'pendingFetches'];
 
-function ImportCollection({ sources }: { sources: ImportSource[] }) {
-    const feeds = usePage<{ feeds?: FeedSource[] }>().props.feeds;
-    const { start, stop } = usePoll(IMPORT_POLL_MS, { only: ['feeds', 'pendingFetches'] }, { autoStart: false });
+function ImportCollection({ feeds, pendingFetches, sources }: ImportProps & { sources: ImportSource[] }) {
+    const { start, stop } = usePoll(IMPORT_POLL_MS, { only: COLLECTION_PROPS }, { autoStart: false });
+    const fetching = pendingFetches > 0;
     useEffect(() => {
-        router.reload({ only: ['feeds', 'pendingFetches'] });
+        router.reload({ only: COLLECTION_PROPS });
+    }, []);
+    useEffect(() => {
+        if (!fetching) return;
         start();
         return stop;
-    }, [start, stop]);
+    }, [fetching, start, stop]);
     if (!feeds) {
         return (
             <Text role="status" size="sm" tone="muted">

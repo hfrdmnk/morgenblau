@@ -8,7 +8,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 
@@ -21,22 +20,6 @@ type Config struct {
 	JWKSURI    string
 	ClientName string
 	ClientURI  string
-}
-
-func FromOS(port int) (*Config, error) {
-	keys := []string{
-		"BLUESKY_OAUTH_PRIVATE_KEY",
-		"BLUESKY_OAUTH_SCOPE",
-		"BLUESKY_OAUTH_CLIENT_NAME",
-		"BLUESKY_OAUTH_CLIENT_URI",
-		"BLUESKY_CLIENT_ID",
-		"BLUESKY_REDIRECT",
-	}
-	env := make(map[string]string, len(keys))
-	for _, k := range keys {
-		env[k] = os.Getenv(k)
-	}
-	return Load(env, port)
 }
 
 func Load(env map[string]string, port int) (*Config, error) {

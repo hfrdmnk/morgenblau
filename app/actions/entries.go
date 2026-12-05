@@ -2,7 +2,7 @@ package actions
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/url"
 	"slices"
 	"strings"
@@ -202,7 +202,7 @@ func ExtractArticle(ctx context.Context, rawURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return extractReadable(ctx, services.From(ctx).SafeClient, u)
+	return extractReadable(ctx, services.From(ctx).SafeHTTP(), u)
 }
 
 func StoreExtractedBody(ctx context.Context, postID int64, body string) error {
@@ -272,7 +272,7 @@ func (row postRow) metadataText() *string {
 	if row.Metadata == nil || row.Metadata.V == nil {
 		return nil
 	}
-	raw, err := json.Marshal(row.Metadata.V)
+	raw, err := json.Marshal(row.Metadata.V, json.Deterministic(true))
 	if err != nil {
 		return nil
 	}

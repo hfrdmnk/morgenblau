@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"app/database/factories"
 	"app/models"
 )
 
@@ -178,7 +179,9 @@ func TestPollDueMovedPostsJoinAsHistory(t *testing.T) {
 func TestPollDueKeepsAMonthOfRepairs(t *testing.T) {
 	env := newTestEnv(t)
 	id := followed(t, env)
-	env.exec(`INSERT INTO web_source_repairs (web_source_id, attempted_at, cause, outcome) VALUES (?, '2026-09-09T09:00:00Z', 'detector', 'unresolved'), (?, '2026-09-11T09:00:00Z', 'detector', 'unresolved')`, id, id)
+	for _, attempted := range []time.Time{time.Date(2026, 9, 9, 9, 0, 0, 0, time.UTC), time.Date(2026, 9, 11, 9, 0, 0, 0, time.UTC)} {
+		env.client.Create(factories.WebSourceRepair, func(r *models.WebSourceRepair) { r.WebSourceID, r.AttemptedAt = id, attempted })
+	}
 	env.advance(31 * time.Minute)
 	env.gen.outcomes = []PollOutcome{modelRepair(RepairUnresolved)}
 	pollDue(t, env)

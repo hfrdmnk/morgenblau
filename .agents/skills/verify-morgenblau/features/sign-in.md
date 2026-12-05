@@ -9,6 +9,7 @@ Help article: none
 - `login-page` `/login` renders `Auth/Login` (`handlers/sessions`, `resources/js/pages/Auth/Login.tsx`) with the handle form.
 - `anon-redirect` any app page or form post redirects an anonymous visitor to `/login`; JSON lookups and `/api/` routes answer `401` (`readers.Authenticate` in `readers/readers.go`).
 - `oauth-sign-in` the handle form's `Continue` posts to `/oauth/login`, the authorization server asks for the password and consent, and `/oauth/callback` (`handlers/oauthcallbacks`) lands on `/`; a run's loopback PDS goes through `oauth/localflow`.
+- `sign-in-error` a blank handle, or one whose OAuth start fails, redirects back to `/login` with `errors.handle` (`The handle field is required.` or `Couldn’t start sign-in with that handle. Check the spelling and try again.`), shown under the field; a failed callback lands on `/login?error=callback` (`Sign-in didn’t finish. Try again.`).
 - `dev-login` `Log me in` signs in as the run's account (`POST /__dev/login`, `handlers/devlogins`) and lands on `/`.
 - `logged-in-redirect` a signed-in reader who opens `/login` gets a `302` to `/` (`readers.Guest`).
 - `account-menu` the popover shows the profile and an `Account` navigation (`General`, `Import`, `Export`, see `resources/js/components/account-menu.tsx`).

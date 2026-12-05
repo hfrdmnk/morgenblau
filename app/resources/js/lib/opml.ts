@@ -1,7 +1,8 @@
 import { apiBlob } from '@/lib/api';
+import { PATHS } from '@/lib/paths';
 
 export async function downloadOpml() {
-    const url = URL.createObjectURL(await apiBlob('/settings/export.opml'));
+    const url = URL.createObjectURL(await apiBlob(PATHS.opmlExport));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'morgenblau.opml';

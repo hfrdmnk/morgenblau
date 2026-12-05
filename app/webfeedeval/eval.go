@@ -3,7 +3,8 @@ package webfeedeval
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,13 +14,14 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/mmcdole/gofeed"
+	"go.laravel.com/task"
 
 	"app/atidentity"
+	"app/atxrpc"
 	"app/claude"
 	"app/feedfinder"
 	"app/safehttp"
@@ -116,7 +118,7 @@ func Main(ctx context.Context, input string, opts Options, apiKey string, w io.W
 		return err
 	}
 	safe := safehttp.NewClient(opts.Timeout, 5)
-	e := env{client: safe, standard: standardfeed.NewClient(atidentity.Guarded(safe), safe)}
+	e := env{client: safe, standard: standardfeed.NewClient(atidentity.Guarded(safe), safe, &atxrpc.HostCooldown{})}
 	if opts.CacheDir != "" {
 		if err := os.MkdirAll(opts.CacheDir, 0o700); err != nil {
 			return err
@@ -158,22 +160,15 @@ func (m claudeModel) Complete(ctx context.Context, p webfeed.Prompt) (string, we
 }
 
 func run(ctx context.Context, sites []site, opts Options, e env, w io.Writer) error {
-	results := make([]result, len(sites))
-	sem := make(chan struct{}, opts.Concurrency)
-	var wg sync.WaitGroup
-	for i, s := range sites {
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			sctx, cancel := context.WithTimeout(ctx, opts.Timeout)
-			defer cancel()
-			results[i] = evalSite(sctx, s, opts, e)
-		})
+	results, err := task.Map(ctx, sites, opts.Concurrency, func(ctx context.Context, s site) (result, error) {
+		ctx, cancel := context.WithTimeout(ctx, opts.Timeout)
+		defer cancel()
+		return evalSite(ctx, s, opts, e), nil
+	})
+	if err != nil {
+		return err
 	}
-	wg.Wait()
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", " ")
-	return enc.Encode(output{Results: results})
+	return json.MarshalEncode(jsontext.NewEncoder(w, jsontext.WithIndent(" ")), output{Results: results})
 }
 
 func evalSite(ctx context.Context, s site, opts Options, e env) result {

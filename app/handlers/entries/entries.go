@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/transcripts"
 	"app/models"
 	"app/newsletters"
 )
@@ -19,6 +20,9 @@ func Show(r *web.Request) *web.Response {
 		"entry": inertia.Defer(func(ctx context.Context) (any, error) {
 			return find(ctx, reader.ID, slug)
 		}),
+		"transcript": inertia.Optional(func(ctx context.Context) (transcripts.Transcript, error) {
+			return transcripts.Find(ctx, reader.ID, slug)
+		}).Rescue(),
 	}).WithHeader("Cache-Control", "private, no-store")
 }
 

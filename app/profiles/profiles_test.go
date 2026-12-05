@@ -14,6 +14,9 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	laravel "go.laravel.com"
+	"go.laravel.com/cache"
+	"go.laravel.com/laraveltest"
 )
 
 type fakeResolver struct {
@@ -54,6 +57,27 @@ func (f *fakeFetcher) FetchProfile(_ context.Context, _ syntax.DID, _ string) (P
 
 func ptr(s string) *string { return &s }
 
+func appContext(t *testing.T) (*laraveltest.Client, context.Context) {
+	client := laraveltest.New(t, laravel.Options{}, laraveltest.Env(map[string]string{
+		"APP_ENV":           "testing",
+		"CACHE_STORE":       "memory",
+		"DATABASE_URL":      "",
+		"QUEUE_CONNECTION":  "sync",
+		"SESSION_DRIVER":    "memory",
+		"OTEL_SDK_DISABLED": "true",
+	}))
+	return client, client.Context()
+}
+
+func cachedFor(t *testing.T, ctx context.Context, did syntax.DID) (Profile, bool) {
+	t.Helper()
+	p, ok, err := cache.Get[Profile](ctx, cacheKey(did))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, ok
+}
+
 func identityFor(t *testing.T, didStr, handleStr, pds string) (syntax.DID, *identity.Identity) {
 	t.Helper()
 	did, err := syntax.ParseDID(didStr)
@@ -75,12 +99,13 @@ func identityFor(t *testing.T, didStr, handleStr, pds string) (syntax.DID, *iden
 }
 
 func TestCache_GetMissThenHit(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := &fakeFetcher{displayName: ptr("Alice"), avatar: ptr("https://service.example.com/avatar.jpg"), description: ptr("Reads calmly.")}
 
 	c := New(res, fet)
-	p, err := c.Get(context.Background(), did)
+	p, err := c.Get(ctx, did)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -91,7 +116,7 @@ func TestCache_GetMissThenHit(t *testing.T) {
 		t.Fatalf("Description = %v, want \"Reads calmly.\"", p.Description)
 	}
 
-	if _, err := c.Get(context.Background(), did); err != nil {
+	if _, err := c.Get(ctx, did); err != nil {
 		t.Fatalf("Get(2): %v", err)
 	}
 	if got := atomic.LoadInt32(&res.calls); got != 1 {
@@ -103,35 +128,37 @@ func TestCache_GetMissThenHit(t *testing.T) {
 }
 
 func TestCache_RefreshBypasses(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := &fakeFetcher{displayName: ptr("Alice")}
 
 	c := New(res, fet)
-	if _, err := c.Get(context.Background(), did); err != nil {
+	if _, err := c.Get(ctx, did); err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	fet.displayName = ptr("Alice Smith")
-	p, err := c.Refresh(context.Background(), did)
+	p, err := c.Refresh(ctx, did)
 	if err != nil {
 		t.Fatalf("Refresh: %v", err)
 	}
 	if p.DisplayName == nil || *p.DisplayName != "Alice Smith" {
 		t.Errorf("displayName = %v, want Alice Smith", p.DisplayName)
 	}
-	p2, _ := c.Get(context.Background(), did)
+	p2, _ := c.Get(ctx, did)
 	if p2.DisplayName == nil || *p2.DisplayName != "Alice Smith" {
 		t.Errorf("post-refresh Get returned stale: %+v", p2)
 	}
 }
 
 func TestCache_MissingProfileRecordCollapsesToNulls(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := &fakeFetcher{err: fmt.Errorf("record not found")}
 
 	c := New(res, fet)
-	p, err := c.Get(context.Background(), did)
+	p, err := c.Get(ctx, did)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -171,12 +198,13 @@ func (f *gatedFetcher) FetchProfile(ctx context.Context, _ syntax.DID, _ string)
 }
 
 func TestCache_CallerCancelMidFetchDoesNotCacheNullProfile(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := newGatedFetcher("Alice")
 	c := New(res, fet)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -187,7 +215,7 @@ func TestCache_CallerCancelMidFetchDoesNotCacheNullProfile(t *testing.T) {
 	close(fet.proceed)
 	<-done
 
-	p, err := c.Get(context.Background(), did)
+	p, err := c.Get(ctx, did)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -200,17 +228,17 @@ func TestCache_CallerCancelMidFetchDoesNotCacheNullProfile(t *testing.T) {
 }
 
 func TestCache_CoalescedWaiterSurvivesLeaderCancel(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
-	// expirable.NewLRU starts a goroutine that never exits, which a synctest bubble would wait on forever.
-	// https://github.com/hashicorp/golang-lru/blob/v2.0.7/expirable/expirable_lru.go#L77-L82
 	c := New(res, nil)
 
+	ctx = context.WithoutCancel(ctx)
 	synctest.Test(t, func(t *testing.T) {
 		fet := newGatedFetcher("Alice")
 		c.fetcher = fet
 
-		ctxA, cancelA := context.WithCancel(context.Background())
+		ctxA, cancelA := context.WithCancel(ctx)
 		doneA := make(chan struct{})
 		go func() {
 			defer close(doneA)
@@ -223,7 +251,7 @@ func TestCache_CoalescedWaiterSurvivesLeaderCancel(t *testing.T) {
 		doneB := make(chan struct{})
 		go func() {
 			defer close(doneB)
-			pB, errB = c.Get(context.Background(), did)
+			pB, errB = c.Get(ctx, did)
 		}()
 		synctest.Wait()
 
@@ -245,26 +273,25 @@ func TestCache_CoalescedWaiterSurvivesLeaderCancel(t *testing.T) {
 }
 
 func TestCache_DegradedProfileExpiresAfterShortTTL(t *testing.T) {
+	client, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := &fakeFetcher{err: fmt.Errorf("service unavailable")}
 	c := New(res, fet)
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	c.now = func() time.Time { return now }
 
-	if p, _ := c.Get(context.Background(), did); p.DisplayName != nil {
+	if p, _ := c.Get(ctx, did); p.DisplayName != nil {
 		t.Fatalf("degraded displayName = %v, want nil", *p.DisplayName)
 	}
 	fet.err = nil
 	fet.displayName = ptr("Alice")
 
-	now = now.Add(degradedTTL - time.Second)
-	if p, _ := c.Get(context.Background(), did); p.DisplayName != nil {
+	client.Travel(degradedTTL - time.Second)
+	if p, _ := c.Get(ctx, did); p.DisplayName != nil {
 		t.Fatalf("displayName before degradedTTL = %v, want the cached nil", *p.DisplayName)
 	}
 
-	now = now.Add(2 * time.Second)
-	p, err := c.Get(context.Background(), did)
+	client.Travel(2 * time.Second)
+	p, err := c.Get(ctx, did)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -273,19 +300,20 @@ func TestCache_DegradedProfileExpiresAfterShortTTL(t *testing.T) {
 	}
 
 	fet.displayName = ptr("Alice Smith")
-	now = now.Add(time.Hour)
-	if p, _ := c.Get(context.Background(), did); p.DisplayName == nil || *p.DisplayName != "Alice" {
+	client.Travel(time.Hour)
+	if p, _ := c.Get(ctx, did); p.DisplayName == nil || *p.DisplayName != "Alice" {
 		t.Fatalf("complete profile displayName = %v, want the cached Alice", p.DisplayName)
 	}
 }
 
 func TestCache_DescriptionInJSON(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := &fakeFetcher{description: ptr("Reads calmly.")}
 
 	c := New(res, fet)
-	p, err := c.Get(context.Background(), did)
+	p, err := c.Get(ctx, did)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -299,12 +327,13 @@ func TestCache_DescriptionInJSON(t *testing.T) {
 }
 
 func TestCache_DescriptionOmittedNullInJSON(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := &fakeFetcher{}
 
 	c := New(res, fet)
-	p, err := c.Get(context.Background(), did)
+	p, err := c.Get(ctx, did)
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -318,11 +347,12 @@ func TestCache_DescriptionOmittedNullInJSON(t *testing.T) {
 }
 
 func TestCache_HandleInvalid_Errors(t *testing.T) {
+	_, ctx := appContext(t)
 	did, _ := syntax.ParseDID("did:plc:alice")
 	ident := &identity.Identity{DID: did, Handle: syntax.HandleInvalid}
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	c := New(res, &fakeFetcher{})
-	if _, err := c.Get(context.Background(), did); err == nil {
+	if _, err := c.Get(ctx, did); err == nil {
 		t.Fatal("expected error on invalid handle")
 	}
 }
@@ -336,9 +366,11 @@ func (r *blockingResolver) LookupDID(ctx context.Context, _ syntax.DID) (*identi
 }
 
 func TestCache_LookupGivesUpWithTheCaller(t *testing.T) {
+	_, ctx := appContext(t)
 	c := New(&blockingResolver{}, nil)
+	ctx = context.WithoutCancel(ctx)
 	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
 		start := time.Now()
 		if _, err := c.Lookup(ctx, "did:plc:slow"); !errors.Is(err, context.DeadlineExceeded) {
@@ -351,13 +383,14 @@ func TestCache_LookupGivesUpWithTheCaller(t *testing.T) {
 }
 
 func TestCache_LookupSharesTheCache(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	c := New(res, &fakeFetcher{displayName: ptr("Alice")})
-	if p, err := c.Lookup(context.Background(), did); err != nil || p.DisplayName == nil || *p.DisplayName != "Alice" {
+	if p, err := c.Lookup(ctx, did); err != nil || p.DisplayName == nil || *p.DisplayName != "Alice" {
 		t.Fatalf("Lookup = %+v, %v", p, err)
 	}
-	if p, err := c.Get(context.Background(), did); err != nil || p.Handle != "user.example.com" {
+	if p, err := c.Get(ctx, did); err != nil || p.Handle != "user.example.com" {
 		t.Fatalf("Get after Lookup = %+v, %v", p, err)
 	}
 	if got := atomic.LoadInt32(&res.calls); got != 1 {
@@ -366,11 +399,12 @@ func TestCache_LookupSharesTheCache(t *testing.T) {
 }
 
 func TestCache_LookupCancelMidFetchCachesNothing(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := newGatedFetcher("Alice")
 	c := New(res, fet)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan error)
 	go func() {
 		_, err := c.Lookup(ctx, did)
@@ -382,17 +416,18 @@ func TestCache_LookupCancelMidFetchCachesNothing(t *testing.T) {
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("Lookup err = %v, want the caller's cancellation", err)
 	}
-	p, err := c.Get(context.Background(), did)
+	p, err := c.Get(ctx, did)
 	if err != nil || p.DisplayName == nil || *p.DisplayName != "Alice" {
 		t.Fatalf("Get after an abandoned Lookup = %+v, %v; want the real profile, not a cached nameless one", p, err)
 	}
 }
 
 func TestCache_LookupPastTheDeadlineServesOnlyTheCache(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	c := New(res, &fakeFetcher{})
-	expired, cancel := context.WithCancel(context.Background())
+	expired, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := c.Lookup(expired, "did:plc:uncached"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("uncached Lookup err = %v, want the caller's cancellation", err)
@@ -400,7 +435,7 @@ func TestCache_LookupPastTheDeadlineServesOnlyTheCache(t *testing.T) {
 	if got := atomic.LoadInt32(&res.calls); got != 0 {
 		t.Fatalf("resolver calls = %d, want 0 after the caller gave up: identity resolution ignores cancellation, so a lookup started now would outlive the caller", got)
 	}
-	if _, err := c.Get(context.Background(), did); err != nil {
+	if _, err := c.Get(ctx, did); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := c.Lookup(expired, did); err != nil || p.Handle != "user.example.com" {
@@ -420,33 +455,36 @@ func (f *timeoutFetcher) FetchProfile(context.Context, syntax.DID, string) (Prof
 }
 
 func TestCache_LookupPastItsDeadlineCachesNoNamelessProfile(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	fet := &timeoutFetcher{}
 	c := New(res, fet)
-	if _, err := c.Lookup(pastDeadline{context.Background()}, did); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := c.Lookup(pastDeadline{ctx}, did); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Lookup err = %v, want the caller's deadline", err)
 	}
 	if got := fet.calls.Load(); got != 0 {
 		t.Fatalf("fetcher calls = %d, want none once the caller's deadline has passed", got)
 	}
-	if _, ok := c.lru.Get(did.String()); ok {
+	if _, ok := cachedFor(t, ctx, did); ok {
 		t.Fatal("a caller past its deadline cached a profile")
 	}
 }
 
 func TestCache_LookupRecordTimeoutAtTheDeadlineCachesNothing(t *testing.T) {
+	_, ctx := appContext(t)
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", "https://service.example.com")
 	res := &fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}
 	c := New(res, nil)
+	ctx = context.WithoutCancel(ctx)
 	synctest.Test(t, func(t *testing.T) {
 		c.fetcher = deadlineFetcher{}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
 		if _, err := c.Lookup(callerDeadlineOnly{ctx}, did); err == nil {
 			t.Fatal("Lookup succeeded with a degraded profile fetched past the caller's deadline")
 		}
-		if _, ok := c.lru.Get(did.String()); ok {
+		if _, ok := cachedFor(t, ctx, did); ok {
 			t.Fatal("cached a nameless profile for a caller that ran out of time")
 		}
 	})

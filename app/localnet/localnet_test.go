@@ -12,15 +12,17 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/config"
 
 	"app/atidentity"
 	"app/atsession"
+	"app/atxrpc"
 	"app/fetcher"
 	"app/safehttp"
 )
 
-func env(values map[string]string) func(string) string {
-	return func(key string) string { return values[key] }
+func env(values map[string]string) *config.Env {
+	return config.NewEnv(values)
 }
 
 func TestLoadIsInertOutsideLocalOrWithoutPLC(t *testing.T) {
@@ -44,16 +46,20 @@ func TestLoadRejectsAnythingButLoopbackHTTPOrigins(t *testing.T) {
 		{"PLC_URL": "http://localhost", "ATPROTO_PDS": "http://localhost:2583"},
 		{"PLC_URL": "http://localhost:2582/plc", "ATPROTO_PDS": "http://localhost:2583"},
 		{"PLC_URL": "http://localhost:2582", "ATPROTO_PDS": "https://pds.example.com"},
-		{"PLC_URL": "http://localhost:2582"},
 		{"PLC_URL": "http://localhost:2582", "ATPROTO_PDS": "http://localhost:2583", "FEED_FIXTURE_ORIGIN": "https://feeds.example.com"},
 		{"PLC_URL": "http://localhost:2582", "ATPROTO_PDS": "http://localhost:2583", "FEED_FIXTURE_ORIGIN": "http://10.0.0.1:2584"},
 		{"PLC_URL": "http://localhost:2582", "ATPROTO_PDS": "http://localhost:2583", "FEED_FIXTURE_ORIGIN": "http://127.0.0.1"},
 		{"PLC_URL": "http://localhost:2582", "ATPROTO_PDS": "http://localhost:2583", "FEED_FIXTURE_ORIGIN": "http://127.0.0.1:2584/feeds"},
 	} {
 		values["APP_ENV"] = "local"
-		if n, err := Load(env(values)); err == nil {
-			t.Errorf("%v: accepted %+v", values, n)
+		e := env(values)
+		if n, _ := Load(e); e.Err() == nil {
+			t.Errorf("%v: booted with %+v", values, n)
 		}
+	}
+	e := env(map[string]string{"APP_ENV": "local", "PLC_URL": "http://localhost:2582"})
+	if n, err := Load(e); err == nil {
+		t.Errorf("a PLC_URL without ATPROTO_PDS: accepted %+v", n)
 	}
 }
 
@@ -87,7 +93,7 @@ func TestLocalAccountsResolveThroughTheSafeClient(t *testing.T) {
 	}
 	client := safehttp.NewClient(5*time.Second, 5, n.SafeHTTPOptions()...)
 
-	ident, err := atidentity.Local(client, n.PLC, n.PDS).LookupHandle(context.Background(), "reader.test")
+	ident, err := atidentity.Local(client, n.PLC, n.PDS, &atxrpc.HostCooldown{}).LookupHandle(context.Background(), "reader.test")
 	if err != nil {
 		t.Fatalf("LookupHandle: %v", err)
 	}

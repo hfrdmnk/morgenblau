@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/db"
+	"go.laravel.com/task"
 
 	"app/profiles"
 	"app/services"
@@ -108,25 +108,24 @@ func compareLastActive(a, b *time.Time) int {
 }
 
 func resolveProfiles(ctx context.Context, people []UsagePerson) {
-	ctx, cancel := context.WithTimeout(ctx, usageProfileBudget)
-	defer cancel()
+	deadline := time.Now().Add(usageProfileBudget)
 	cache := services.From(ctx).Profiles
-	sem := make(chan struct{}, maxConcurrentProfileLookups)
-	var wg sync.WaitGroup
+	lookups := make([]*UsagePerson, len(people))
 	for i := range people {
-		did, err := syntax.ParseDID(people[i].DID)
-		if err != nil {
-			continue
-		}
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			profile, err := cache.Lookup(ctx, did)
-			if err != nil {
-				return
-			}
-			people[i].Handle, people[i].DisplayName, people[i].Avatar = profile.Handle, profile.DisplayName, profiles.AvatarPath(profile)
-		})
+		lookups[i] = &people[i]
 	}
-	wg.Wait()
+	_ = task.Each(ctx, lookups, maxConcurrentProfileLookups, func(ctx context.Context, person *UsagePerson) error {
+		did, err := syntax.ParseDID(person.DID)
+		if err != nil {
+			return nil
+		}
+		ctx, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		profile, err := cache.Lookup(ctx, did)
+		if err != nil {
+			return nil
+		}
+		person.Handle, person.DisplayName, person.Avatar = profile.Handle, profile.DisplayName, profiles.AvatarPath(profile)
+		return nil
+	})
 }

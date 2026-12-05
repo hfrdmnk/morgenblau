@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"os"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
+	"app/services"
 	"app/webfeedeval"
 )
 
@@ -29,7 +29,7 @@ func (*WebfeedEval) Arguments() []laravel.Argument {
 }
 
 func (e *WebfeedEval) Run(ctx context.Context, c *console.Console) error {
-	err := webfeedeval.Main(ctx, c.Args[0], e.opts, os.Getenv("ANTHROPIC_API_KEY"), c.Stdout())
+	err := webfeedeval.Main(ctx, c.Args[0], e.opts, services.From(ctx).Claude.APIKey, c.Stdout())
 	if usage, ok := errors.AsType[webfeedeval.UsageError](err); ok {
 		c.Error(usage.Error())
 		return console.Exit(2)

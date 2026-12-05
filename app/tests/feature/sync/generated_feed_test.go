@@ -22,26 +22,21 @@ func TestAGeneratedFeedIsFetchedInProcessAndKeepsItsUndatedHistory(t *testing.T)
 	ctx := client.Context()
 	user := client.Create(factories.User)
 	now := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	source := models.WebSource{
-		ID: "wsexample01", ListingKey: "news.example.com/", ListingURL: "https://news.example.com/", SiteURL: "https://news.example.com/",
-		Title: "Example Publication", Recipe: db.NewJSON(json.RawMessage(`{"item":"article"}`)),
-		Health: models.WebSourceOK, SetupHealth: models.WebSourceOK, CreatedByUserID: user.ID, SetupAt: now, SetupTriedAt: now,
-	}
-	if err := model.Create(ctx, &source); err != nil {
-		t.Fatal(err)
-	}
-	for i, item := range []models.WebSourceItem{
-		{URL: "https://news.example.com/posts/dated", Title: "Dated post", PublishedAt: &now},
-		{URL: "https://news.example.com/posts/undated", Title: "Undated post", History: true},
-	} {
-		item.WebSourceID, item.FirstSeenAt, item.Position = source.ID, now, int64(i)
-		if err := model.Create(ctx, &item); err != nil {
-			t.Fatal(err)
-		}
-	}
+	source := client.Create(factories.WebSource, func(w *models.WebSource) {
+		w.ID, w.ListingKey, w.ListingURL, w.SiteURL = "wsexample01", "news.example.com/", "https://news.example.com/", "https://news.example.com/"
+		w.Title, w.Recipe, w.CreatedByUserID, w.SetupAt, w.SetupTriedAt = "Example Publication", db.NewJSON(json.RawMessage(`{"item":"article"}`)), user.ID, now, now
+	})
+	client.Create(factories.WebSourceItem, func(i *models.WebSourceItem) {
+		i.WebSourceID, i.URL, i.Title, i.PublishedAt, i.FirstSeenAt, i.Position = source.ID, "https://news.example.com/posts/dated", "Dated post", &now, now, 0
+	})
+	client.Create(factories.WebSourceItem, func(i *models.WebSourceItem) {
+		i.WebSourceID, i.URL, i.Title, i.History, i.FirstSeenAt, i.Position = source.ID, "https://news.example.com/posts/undated", "Undated post", true, now, 1
+	})
 	feedURL := services.From(ctx).WebSources.FeedURLPrefixes().Current + source.ID
 	stored := catalogFeed(client, feedURL, func(f *models.Feed) { f.LastFetchedAt = &now })
-	run := runWith(t, client, models.SyncRun{UserID: &user.ID, FeedID: &stored.ID, Kind: models.SyncRunFetchFeed, Status: models.SyncRunPending})
+	run := client.Create(factories.SyncRun, func(r *models.SyncRun) {
+		r.UserID, r.FeedID, r.Kind, r.Status = &user.ID, &stored.ID, models.SyncRunFetchFeed, models.SyncRunPending
+	})
 
 	if err := event.Dispatch(ctx, events.FeedNeedsFetch{UserID: user.ID, FeedID: stored.ID, RunID: run.ID}); err != nil {
 		t.Fatal(err)

@@ -2,7 +2,6 @@ package atsession
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,6 +12,8 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/config"
+	"go.laravel.com/str"
 
 	"app/atxrpc"
 	"app/safehttp"
@@ -26,20 +27,39 @@ type DevConfig struct {
 	PDS, Handle, Password string
 }
 
-func LoadDevConfig(getenv func(string) string) (*DevConfig, error) {
-	if getenv("APP_ENV") != "local" || getenv("DEV_LOGIN_ENABLED") != "true" {
+func LoadDevConfig(env *config.Env) (*DevConfig, error) {
+	if env.String("APP_ENV", "") != "local" || !env.Bool("DEV_LOGIN_ENABLED", false) {
 		return nil, nil
 	}
-	cfg := &DevConfig{PDS: strings.TrimRight(getenv("ATPROTO_PDS"), "/"), Handle: getenv("ATPROTO_HANDLE"), Password: getenv("ATPROTO_PASSWORD")}
-	u, err := url.Parse(cfg.PDS)
-	httpsOrigin := err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Path == ""
-	if _, _, loopbackErr := safehttp.LoopbackOrigin(cfg.PDS); !httpsOrigin && loopbackErr != nil {
+	cfg := &DevConfig{
+		PDS:      env.Value("ATPROTO_PDS", "", devPDS),
+		Handle:   env.Value("ATPROTO_HANDLE", "", devHandle),
+		Password: env.String("ATPROTO_PASSWORD", ""),
+	}
+	if cfg.PDS == "" {
 		return nil, errors.New("development login requires an HTTPS ATPROTO_PDS origin, or plain HTTP on loopback")
 	}
-	if _, err := syntax.ParseAtIdentifier(cfg.Handle); err != nil || cfg.Password == "" {
+	if cfg.Handle == "" || cfg.Password == "" {
 		return nil, errors.New("development login requires ATPROTO_HANDLE and ATPROTO_PASSWORD")
 	}
 	return cfg, nil
+}
+
+func devPDS(raw string) (string, error) {
+	origin := strings.TrimRight(raw, "/")
+	u, err := url.Parse(origin)
+	httpsOrigin := err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Path == ""
+	if _, _, loopbackErr := safehttp.LoopbackOrigin(origin); !httpsOrigin && loopbackErr != nil {
+		return "", errors.New("isn't an HTTPS origin or a plain HTTP loopback origin")
+	}
+	return origin, nil
+}
+
+func devHandle(raw string) (string, error) {
+	if _, err := syntax.ParseAtIdentifier(raw); err != nil {
+		return "", errors.New("isn't a handle or DID")
+	}
+	return raw, nil
 }
 
 func IsDevSessionID(sessionID string) bool {
@@ -58,17 +78,18 @@ type PasswordStore interface {
 }
 
 type Manager struct {
-	app    OAuthApp
-	dev    *DevConfig
-	client *http.Client
-	store  PasswordStore
+	app      OAuthApp
+	dev      *DevConfig
+	client   *http.Client
+	store    PasswordStore
+	cooldown *atxrpc.HostCooldown
 
 	mu     sync.Mutex
 	active *Data
 }
 
-func NewManager(app OAuthApp, dev *DevConfig, client *http.Client, store PasswordStore) *Manager {
-	return &Manager{app: app, dev: dev, client: client, store: store}
+func NewManager(app OAuthApp, dev *DevConfig, client *http.Client, store PasswordStore, cooldown *atxrpc.HostCooldown) *Manager {
+	return &Manager{app: app, dev: dev, client: client, store: store, cooldown: cooldown}
 }
 
 func (m *Manager) DevEnabled() bool { return m != nil && m.dev != nil }
@@ -103,7 +124,7 @@ func (m *Manager) LoginDev(ctx context.Context) (*Session, error) {
 	if err != nil || result.Access == "" || result.Refresh == "" {
 		return nil, errors.New("invalid development PDS session")
 	}
-	sessionID := devSessionPrefix + rand.Text()
+	sessionID := devSessionPrefix + str.Random(26)
 	data := atclient.PasswordSessionData{AccountDID: did, Host: m.dev.PDS, AccessToken: result.Access, RefreshToken: result.Refresh}
 	if err := m.store.SavePasswordSession(ctx, sessionID, data); err != nil {
 		return nil, fmt.Errorf("save development session: %w", err)
@@ -198,7 +219,7 @@ func (m *Manager) passwordSession(data atclient.PasswordSessionData, sid string)
 }
 
 func (m *Manager) devClient() *atclient.APIClient {
-	client := atxrpc.New(m.dev.PDS, m.client)
+	client := atxrpc.New(m.dev.PDS, m.client, m.cooldown)
 	client.Client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}

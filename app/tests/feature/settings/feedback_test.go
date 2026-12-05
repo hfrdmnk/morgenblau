@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"mime/multipart"
-	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -19,6 +17,7 @@ import (
 	"go.laravel.com/mailtest"
 	"go.laravel.com/webtest"
 
+	"app/atxrpc"
 	"app/mails"
 	"app/models"
 	"app/profiles"
@@ -73,9 +72,7 @@ func feedbackReady(t *testing.T, env map[string]string) feedbackEnv {
 
 func sendFeedback(t *testing.T, reader *laraveltest.Client, form feedbackForm) *webtest.Response {
 	t.Helper()
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
-	_ = w.WriteField("message", form.message)
+	fields := url.Values{"message": {form.message}}
 	if form.context != nil {
 		raw, ok := form.context.(string)
 		if !ok {
@@ -85,27 +82,18 @@ func sendFeedback(t *testing.T, reader *laraveltest.Client, form feedbackForm) *
 			}
 			raw = string(encoded)
 		}
-		_ = w.WriteField("context", raw)
+		fields.Set("context", raw)
 	}
+	var files []webtest.File
 	for i, img := range form.images {
-		part, err := w.CreateFormFile(fmt.Sprintf("images[%d]", i), img.name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = part.Write(img.data)
+		files = append(files, webtest.File{Field: fmt.Sprintf("images[%d]", i), Name: img.name, Content: img.data})
 	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	version := reader.WithoutRedirects().WithHeader("X-Inertia", "true").Get("/settings/general").Header.Get("X-Inertia-Version")
-	request := httptest.NewRequest(http.MethodPost, "http://localhost/feedback", &body)
-	request.Header.Set("Content-Type", w.FormDataContentType())
-	request.Header.Set("Accept", "text/html, application/xhtml+xml")
-	request.Header.Set("X-Inertia", "true")
-	request.Header.Set("X-Inertia-Version", version)
-	request.Header.Set("Referer", "http://localhost/settings/general")
-	request.Header.Set("User-Agent", feedbackAgent)
-	return reader.Do(request)
+	return reader.WithHeader("Accept", "text/html, application/xhtml+xml").
+		WithHeader("X-Inertia", "true").
+		WithHeader("X-Inertia-Version", tests.AssetVersion(reader, "/settings/general")).
+		WithHeader("User-Agent", feedbackAgent).
+		From("http://localhost/settings/general").
+		Upload("http://localhost/feedback", fields, files...)
 }
 
 func onlyEmail(t *testing.T, emails *mailtest.Fake) (mails.Feedback, *mail.Email) {
@@ -210,7 +198,7 @@ func (unreachableDirectory) LookupDID(context.Context, syntax.DID) (*identity.Id
 
 func TestFeedbackSendsWithTheDIDWhenTheProfileIsUnavailable(t *testing.T) {
 	env := feedbackReady(t, nil)
-	services.From(env.client.Context()).Profiles = profiles.New(unreachableDirectory{}, profiles.PDSFetcher{})
+	services.From(env.client.Context()).Profiles = profiles.New(unreachableDirectory{}, profiles.PDSFetcher{Cooldown: &atxrpc.HostCooldown{}})
 
 	submit(t, env.reader, "/feedback", map[string]any{"message": "Hello", "context": "[]"}).AssertOK().AssertValid()
 
@@ -235,7 +223,7 @@ func TestFeedbackRejectsWhatItCannotSend(t *testing.T) {
 	}{
 		"blank message":     {feedbackForm{message: "  \n "}, "message", "Write a message."},
 		"message too long":  {feedbackForm{message: strings.Repeat("a", 5001)}, "message", "Keep your message under 5000 characters."},
-		"not an image":      {feedbackForm{message: "Hi", images: []feedbackImage{{"notes.png", []byte("plain text pretending")}}}, "images", "Attach images as PNG, JPEG, GIF or WebP."},
+		"not an image":      {feedbackForm{message: "Hi", images: []feedbackImage{{"notes.png", []byte("plain text pretending")}}}, "images.0", "Attach images as PNG, JPEG, GIF or WebP."},
 		"too many images":   {feedbackForm{message: "Hi", images: sixImages}, "images", "Attach up to 5 images."},
 		"images too large":  {feedbackForm{message: "Hi", images: []feedbackImage{{"a.png", half}, {"b.png", half}}}, "images", "Images can add up to 12 MB."},
 		"malformed context": {feedbackForm{message: "Hi", context: "{not json"}, "context", "The browser details are malformed."},

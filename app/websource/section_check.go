@@ -2,7 +2,7 @@ package websource
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net/url"
 
@@ -61,7 +61,7 @@ func (s *Service) moveToSection(ctx context.Context, src models.WebSource, listi
 	if err != nil || setup.key == setup.pastedKey || gen.Health != HealthOK {
 		return false, err
 	}
-	current, err := currentPosts(ctx, src.ID)
+	current, err := currentPosts(ctx, &src)
 	if err != nil {
 		return false, err
 	}
@@ -80,8 +80,8 @@ func (s *Service) moveToSection(ctx context.Context, src models.WebSource, listi
 	return true, err
 }
 
-func currentPosts(ctx context.Context, id string) ([]string, error) {
-	rows, err := recentPolls(ctx, id)
+func currentPosts(ctx context.Context, src *models.WebSource) ([]string, error) {
+	rows, err := recentPolls(ctx, src)
 	if err != nil {
 		return nil, err
 	}

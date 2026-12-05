@@ -6,6 +6,9 @@ import (
 	"strings"
 
 	"go.laravel.com/config"
+	"go.laravel.com/web"
+
+	"app/services"
 )
 
 const Header = "X-Morgenblau-Origin-Secret"
@@ -14,19 +17,16 @@ func Guarded(env config.Environment) bool {
 	return env != config.Local && env != config.Testing
 }
 
-func Cloudflare(getenv func(string) string) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			want := []byte(strings.TrimSpace(getenv("CLOUDFLARE_ORIGIN_SECRET")))
-			if isFlyHealthCheckOrACMEChallenge(r) || len(want) > 0 && subtle.ConstantTimeCompare([]byte(r.Header.Get(Header)), want) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			w.WriteHeader(http.StatusForbidden)
-		})
+type Cloudflare struct{}
+
+func (Cloudflare) Handle(r *web.Request, next web.Next) *web.Response {
+	want := []byte(services.From(r).OriginSecret)
+	if isACMEChallenge(r.Request) || len(want) > 0 && subtle.ConstantTimeCompare([]byte(r.Header.Get(Header)), want) == 1 {
+		return next(r)
 	}
+	return web.NoContent().WithStatus(http.StatusForbidden)
 }
 
-func isFlyHealthCheckOrACMEChallenge(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.URL.Path == "/api/health" || strings.HasPrefix(r.URL.Path, "/.well-known/acme-challenge/")
+func isACMEChallenge(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, "/.well-known/acme-challenge/")
 }

@@ -2,14 +2,11 @@ package newsletters_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/model"
-	"go.laravel.com/str"
 
 	"app/database/factories"
 	"app/models"
@@ -86,41 +83,4 @@ func count(t *testing.T, ctx context.Context, table string) int {
 		t.Fatal(err)
 	}
 	return n
-}
-
-func seedSource(t *testing.T, ctx context.Context, userID int64, title, status string) string {
-	t.Helper()
-	exists, err := db.Table("newsletter_addresses").WhereEq("user_id", userID).Exists(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !exists {
-		if err := model.Create(ctx, &models.NewsletterAddress{UserID: userID, LocalPart: "seed-" + strings.ToLower(str.Random(10))}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	identity := title + "@example.com"
-	source := models.NewsletterSource{
-		UserID: userID, SourceKey: "from:" + identity, IdentityKind: models.NewsletterIdentityFrom, IdentityValue: &identity,
-		Title: title, SenderAddress: "sender@example.com", Status: status,
-	}
-	if err := model.Create(ctx, &source); err != nil {
-		t.Fatal(err)
-	}
-	return source.ID
-}
-
-func seedMessage(t *testing.T, ctx context.Context, userID int64, sourceID, title string, receivedAt time.Time) string {
-	t.Helper()
-	blocked, remote, text := "<p>blocked</p>", "<p>remote</p>", "body"
-	id := str.ULID()
-	message := models.NewsletterMessage{
-		ID: id, UserID: userID, SourceID: sourceID, Slug: strings.ToLower(id), DedupeKey: "dedupe-" + id, Title: &title,
-		SenderAddress: "sender@example.com", ReceivedAt: receivedAt, BodyHTMLBlocked: &blocked, BodyHTMLRemote: &remote,
-		BodyText: &text, HasBlockedRemoteImages: true,
-	}
-	if err := model.Create(ctx, &message); err != nil {
-		t.Fatal(err)
-	}
-	return id
 }

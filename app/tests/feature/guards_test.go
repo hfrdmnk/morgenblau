@@ -7,6 +7,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/eventtest"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"app/access"
@@ -16,6 +17,8 @@ import (
 	"app/services"
 	"app/tests"
 )
+
+const formContent = "application/x-www-form-urlencoded"
 
 const unauthenticatedBody = `{"code":"unauthenticated","message":"Your session ended. Sign in again."}`
 
@@ -28,6 +31,14 @@ func TestGuestsAreSentToTheLoginPageAndAPICallsGetTheSessionEndedEnvelope(t *tes
 		"code": "unauthenticated", "message": "Your session ended. Sign in again.",
 	})
 	client.Get("/api/probe").AssertSee(unauthenticatedBody)
+}
+
+func TestRedirectsOnLaravelCloudPointAtTheForwardedHTTPSHost(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"LARAVEL_CLOUD": "true"})).WithoutRedirects().
+		WithHeader("X-Forwarded-Proto", "https").WithHeader("X-Forwarded-Host", "app.example.com")
+
+	client.Get("/library").AssertFound().AssertHeader("Location", "https://app.example.com/login")
+	client.Post("/oauth/logout", nil).AssertHeader("Location", "https://app.example.com/login")
 }
 
 func TestGuestsGetTheSessionEndedEnvelopeFromJSONLookups(t *testing.T) {
@@ -80,10 +91,15 @@ func TestRequestBodiesAreCappedAtOneMiBAndFeedbackAtThirteen(t *testing.T) {
 	client := tests.New(t, withProbeRoutes())
 	reader, _, _ := tests.SignIn(t, client)
 
-	reader.PostBody("/api/probe/body", "application/octet-stream", bytes.Repeat([]byte("a"), 1<<20)).AssertNoContent()
-	reader.PostBody("/api/probe/body", "application/octet-stream", bytes.Repeat([]byte("a"), 1<<20+1)).AssertStatus(413)
-	reader.PostBody("/api/feedback-probe", "application/octet-stream", bytes.Repeat([]byte("a"), 13<<20)).AssertNoContent()
-	reader.PostBody("/api/feedback-probe", "application/octet-stream", bytes.Repeat([]byte("a"), 13<<20+1)).AssertStatus(413)
+	reader = reader.WithoutRedirects()
+	form := func(field string, size int) []byte {
+		return append([]byte(field+"="), bytes.Repeat([]byte("a"), size-len(field)-1)...)
+	}
+
+	reader.PostBody("/sources", formContent, form("feedUrl", 1<<20)).AssertFound().AssertInvalid("feedUrl")
+	reader.PostBody("/sources", formContent, form("feedUrl", 1<<20+1)).AssertStatus(413)
+	reader.PostBody("/feedback", formContent, form("message", 13<<20)).AssertFound()
+	reader.PostBody("/feedback", formContent, form("message", 13<<20+1)).AssertStatus(413)
 }
 
 func TestPDSWritesWaitForTheReadersSessionLock(t *testing.T) {

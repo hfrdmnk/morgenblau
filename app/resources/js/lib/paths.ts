@@ -16,6 +16,24 @@ export const PATHS = {
     oauthLogin: '/oauth/login',
     oauthLogout: '/oauth/logout',
     devLogin: '/__dev/login',
+    sourceFeeds: '/sources/feeds',
+    sourceTags: '/sources/tags',
+    sourceCandidates: '/sources/candidates',
+    sourcePreviews: '/sources/previews',
+    articlePreview: '/sources/previews/article',
+    siteProfile: '/sources/profile',
+    sourceImport: '/sources/import',
+    importPrepare: '/sources/import/prepare',
+    newsletterSources: '/sources/newsletters',
+    webSources: '/web-sources',
+    saves: '/saves',
+    saveTags: '/saves/tags',
+    newsletterMessages: '/newsletters/messages',
+    entryImages: '/api/entries',
+    digestRefresh: '/digest/refresh',
+    feedback: '/feedback',
+    publicFollowing: '/settings/public-following',
+    opmlExport: '/settings/export.opml',
 } as const;
 
 export const APP_MODES = [
@@ -53,7 +71,7 @@ export function sourceHref(rkey: string): string {
 }
 
 export function newsletterSourceHref(id: string): string {
-    return `${PATHS.sources}/newsletters/${encodeURIComponent(id)}`;
+    return `${PATHS.newsletterSources}/${encodeURIComponent(id)}`;
 }
 
 export function entryHref(slug: string, from: string): string {

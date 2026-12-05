@@ -3,6 +3,7 @@ package newsletters_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,6 +122,26 @@ func TestReceiptQuotaRejectsAtomicallyAndRecoversAfterCleanup(t *testing.T) {
 	}
 }
 
+func TestEveryInlineAssetIsStoredForItsReader(t *testing.T) {
+	client, ctx := newClient(t)
+	reader, address := newReader(t, client)
+	deliver(t, ctx, "From: hello@example.com\r\nSubject: Illustrated\r\nMIME-Version: 1.0\r\n"+
+		"Content-Type: multipart/related; boundary=rel\r\n\r\n"+
+		"--rel\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"+
+		`<img src="cid:cover"><img src="cid:logo">`+"\r\n"+
+		"--rel\r\nContent-Type: image/png\r\nContent-ID: <cover>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n"+
+		"--rel\r\nContent-Type: image/gif\r\nContent-ID: <logo>\r\nContent-Transfer-Encoding: base64\r\n\r\nR0lGODlh\r\n"+
+		"--rel--\r\n", address)
+
+	owners, err := db.Table("newsletter_inline_assets").OrderBy("content_id").Pluck[int64](ctx, "user_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(owners) != 2 || owners[0] != reader.ID || owners[1] != reader.ID {
+		t.Fatalf("asset owners = %v, want both inline images stored for reader %d", owners, reader.ID)
+	}
+}
+
 func TestMalformedAcceptedMIMEBecomesReadableIssue(t *testing.T) {
 	client, ctx := newClient(t)
 	reader, address := newReader(t, client)
@@ -141,15 +162,24 @@ func TestFailedProcessingKeepsTheReceiptWithAPrivacySafeErrorAndBacksOff(t *test
 	refuseMessages(t, client)
 
 	job := queued.Pushed[newsletters.ProcessReceipt]()[0].Job
-	client.Attempt(job).AssertReleasedAfter(time.Minute)
-	client.Attempt(job).AssertReleasedAfter(2 * time.Minute)
+	if first := client.Attempt(job).AssertFailed(); !first.Retryable {
+		t.Fatal("the first failed attempt is not retryable")
+	}
+	if second := client.Attempt(job, queuetest.Number(2)).AssertFailed(); !second.Retryable {
+		t.Fatal("the second failed attempt is not retryable")
+	}
+	options := job.JobOptions()
+	wantBackoff := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 32 * time.Minute}
+	if options.Tries != 7 || !slices.Equal(options.Backoff, wantBackoff) {
+		t.Fatalf("options = %+v, want seven tries backing off %v", options, wantBackoff)
+	}
 
 	receipt, err := db.Table("newsletter_receipts").First[models.NewsletterReceipt](ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if receipt.Attempts != 2 || receipt.LastError == nil || *receipt.LastError != "processing failed" || receipt.NextAttemptAt == nil {
-		t.Fatalf("receipt = %+v, want two attempts and a generic error", receipt)
+	if receipt.Attempts != 2 || receipt.LastError == nil || *receipt.LastError != "processing failed" || receipt.NextAttemptAt == nil || !receipt.NextAttemptAt.Equal(testNow.Add(94*time.Minute)) {
+		t.Fatalf("receipt = %+v, want two attempts, a generic error and a sweep only after the framework's retries", receipt)
 	}
 	if got := newsletters.ReceiptBackoff(40); got != 32*time.Minute {
 		t.Fatalf("backoff cap = %s, want 32m", got)
@@ -178,6 +208,24 @@ func TestSweepRedispatchesDueAndStuckReceiptsOnly(t *testing.T) {
 	}
 	if got := count(t, ctx, "newsletter_messages"); got != 2 {
 		t.Fatalf("messages = %d, want each receipt stored once despite the second dispatch", got)
+	}
+}
+
+func TestSweepLeavesAFailingReceiptToTheFrameworkRetries(t *testing.T) {
+	client, ctx := newClient(t)
+	_, address := newReader(t, client)
+	queued := queuetest.New(client)
+	deliver(t, ctx, issue("hello@example.com", "Issue 1", "Body."), address)
+	refuseMessages(t, client)
+	client.Attempt(queued.Pushed[newsletters.ProcessReceipt]()[0].Job).AssertFailed()
+
+	client.Travel(94 * time.Minute)
+	if dispatched, err := newsletters.SweepReceipts(ctx); err != nil || dispatched != 0 {
+		t.Fatalf("dispatched = %d, %v, want none while the framework can still retry", dispatched, err)
+	}
+	client.Travel(time.Minute)
+	if dispatched, err := newsletters.SweepReceipts(ctx); err != nil || dispatched != 1 {
+		t.Fatalf("dispatched = %d, %v, want the receipt swept once the framework's retries are spent", dispatched, err)
 	}
 }
 

@@ -12,7 +12,8 @@ import (
 )
 
 func TestEveryNewsletterTableIsOwnerScopedBySchema(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice, aliceAddress := newReader(t, client)
 	bob, _ := newReader(t, client)
 	aliceSource := seedSource(t, ctx, alice.ID, "Example Weekly", newsletters.SourceActive)

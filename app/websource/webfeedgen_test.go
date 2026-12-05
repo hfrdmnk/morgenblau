@@ -139,6 +139,7 @@ func TestWebfeedGeneratorSetupLeavesTheModelOutWhenTold(t *testing.T) {
 }
 
 func TestWebfeedGeneratorPollNeverReachesTheModel(t *testing.T) {
+	ctx := newClient(t).Context()
 	web := driftSite()
 	judge := &scriptedModel{}
 	gen := NewWebfeedGenerator(webfeed.Options{Client: web.client(), Model: judge})
@@ -149,7 +150,7 @@ func TestWebfeedGeneratorPollNeverReachesTheModel(t *testing.T) {
 	before := judge.count(webfeed.EffortHigh)
 	web.set(driftListing, driftPage("Blog", `<main><h1>Topics</h1><div class="topics"><a href="/tags/design">Design</a><a href="/tags/culture">Culture</a></div></main>`))
 	prev := PollState{History: []PollRecord{{URLs: urlsOf(2, 10, "blog"), Titles: driftTitles[2:10], Fingerprint: setup.Fingerprint}}}
-	out, err := gen.Poll(context.Background(), setup.Recipe, prev)
+	out, err := gen.Poll(ctx, setup.Recipe, prev)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func TestWebfeedGeneratorPollNeverReachesTheModel(t *testing.T) {
 		t.Fatalf("judge calls %d -> %d, outcome %+v, repair %+v", before, judge.count(webfeed.EffortHigh), out, out.Repair)
 	}
 	prev.AllowModelRepair = true
-	out, err = gen.Poll(context.Background(), setup.Recipe, prev)
+	out, err = gen.Poll(ctx, setup.Recipe, prev)
 	if err != nil {
 		t.Fatal(err)
 	}

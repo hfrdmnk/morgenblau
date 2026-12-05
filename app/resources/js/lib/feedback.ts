@@ -1,5 +1,3 @@
-import { submit } from '@/lib/inertia-submit';
-
 export const MAX_FEEDBACK_IMAGES = 5;
 export const MAX_FEEDBACK_IMAGE_BYTES = 12 * 1024 * 1024;
 export const FEEDBACK_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -24,7 +22,7 @@ function browserContext(): [string, string][] {
     ];
 }
 
-export function sendFeedback(message: string, images: File[]) {
+export function feedbackPayload(message: string, images: File[]) {
     const data = { message, context: JSON.stringify(browserContext()) };
-    return submit('post', '/feedback', { data: images.length > 0 ? { ...data, images } : data, only: ['auth'] });
+    return images.length > 0 ? { ...data, images } : data;
 }

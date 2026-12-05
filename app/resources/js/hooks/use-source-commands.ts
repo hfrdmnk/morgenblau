@@ -27,7 +27,7 @@ import {
 
 type Navigate = ReturnType<typeof useAppLocation>[1];
 
-const TAG_SUGGESTIONS = '/sources/tags';
+const TAG_SUGGESTIONS = PATHS.sourceTags;
 
 function nameProblem(value: string): string | null {
     return titleTooLong(value) ? `Names can be up to ${MAX_TITLE_LENGTH} characters.` : null;

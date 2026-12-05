@@ -1,7 +1,7 @@
 package models
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"time"
 
 	"go.laravel.com/db"
@@ -15,34 +15,39 @@ const (
 )
 
 type WebSource struct {
-	ID                  string                   `json:"id"`
-	ListingKey          string                   `json:"-"`
-	ListingURL          string                   `json:"listing_url" db:"listing_url"`
-	SiteURL             string                   `json:"site_url" db:"site_url"`
-	Title               string                   `json:"title" db:",default"`
-	Recipe              db.JSON[json.RawMessage] `json:"-"`
-	Health              string                   `json:"health"`
-	HealthReason        string                   `json:"health_reason" db:",default"`
-	SetupCost           db.JSON[json.RawMessage] `json:"-" db:",default"`
-	CreatedByUserID     int64                    `json:"-" db:"created_by_user_id"`
-	SetupAt             time.Time                `json:"setup_at"`
-	SetupHealth         string                   `json:"-"`
-	SetupHealthReason   string                   `json:"-" db:",default"`
-	SetupSeq            int64                    `json:"-" db:",default"`
-	SetupTriedAt        time.Time                `json:"-"`
-	LastPolledAt        *time.Time               `json:"last_polled_at"`
-	NextPollAt          *time.Time               `json:"next_poll_at"`
-	Etag                *string                  `json:"-"`
-	LastModified        *string                  `json:"-"`
-	LinkSetHash         *string                  `json:"-"`
-	ConsecutiveFailures int64                    `json:"consecutive_failures" db:",default"`
-	LastCheckedAt       *time.Time               `json:"-"`
-	AnchoredByUserID    *int64                   `json:"-" db:"anchored_by_user_id"`
-	AnchoredAt          *time.Time               `json:"-"`
-	OfferedAt           *time.Time               `json:"-"`
-	ServedAt            *time.Time               `json:"-"`
-	CreatedAt           time.Time                `json:"created_at"`
-	UpdatedAt           time.Time                `json:"updated_at"`
+	ID                  string                  `json:"id"`
+	ListingKey          string                  `json:"-"`
+	ListingURL          string                  `json:"listing_url" db:"listing_url"`
+	SiteURL             string                  `json:"site_url" db:"site_url"`
+	Title               string                  `json:"title" db:",default"`
+	Recipe              db.JSON[jsontext.Value] `json:"-"`
+	Health              string                  `json:"health"`
+	HealthReason        string                  `json:"health_reason" db:",default"`
+	SetupCost           db.JSON[jsontext.Value] `json:"-" db:",default"`
+	CreatedByUserID     int64                   `json:"-" db:"created_by_user_id"`
+	SetupAt             time.Time               `json:"setup_at"`
+	SetupHealth         string                  `json:"-"`
+	SetupHealthReason   string                  `json:"-" db:",default"`
+	SetupSeq            int64                   `json:"-" db:",default"`
+	SetupTriedAt        time.Time               `json:"-"`
+	LastPolledAt        *time.Time              `json:"last_polled_at"`
+	NextPollAt          *time.Time              `json:"next_poll_at"`
+	Etag                *string                 `json:"-"`
+	LastModified        *string                 `json:"-"`
+	LinkSetHash         *string                 `json:"-"`
+	ConsecutiveFailures int64                   `json:"consecutive_failures" db:",default"`
+	LastCheckedAt       *time.Time              `json:"-"`
+	AnchoredByUserID    *int64                  `json:"-" db:"anchored_by_user_id"`
+	AnchoredAt          *time.Time              `json:"-"`
+	OfferedAt           *time.Time              `json:"-"`
+	ServedAt            *time.Time              `json:"-"`
+	CreatedAt           time.Time               `json:"created_at"`
+	UpdatedAt           time.Time               `json:"updated_at"`
+
+	Items   []WebSourceItem   `json:"items,omitzero" model:"has_many"`
+	Polls   []WebSourcePoll   `json:"polls,omitzero" model:"has_many"`
+	Repairs []WebSourceRepair `json:"repairs,omitzero" model:"has_many"`
+	Aliases []WebSourceAlias  `json:"aliases,omitzero" model:"has_many"`
 }
 
 type WebSourceAlias struct {

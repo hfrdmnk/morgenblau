@@ -1,10 +1,7 @@
 package newsletters_test
 
 import (
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +11,8 @@ import (
 )
 
 func TestAddressIsProvisionedOnceStableAndOwnerScoped(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	bob := client.Create(factories.User)
 
@@ -39,12 +37,11 @@ func TestAddressIsProvisionedOnceStableAndOwnerScoped(t *testing.T) {
 }
 
 func TestProvisionAddressRetriesTakenWords(t *testing.T) {
-	client, ctx := newClient(t)
-	restore := newsletters.UseLocalParts("quiet-goose-meadow")
+	client := newClient(t)
+	ctx := client.Context()
+	useLocalParts(client, "quiet-goose-meadow")
 	first, _ := newReader(t, client)
-	restore()
-	restore = newsletters.UseLocalParts("quiet-goose-meadow", "bright-wren-valley")
-	defer restore()
+	useLocalParts(client, "quiet-goose-meadow", "bright-wren-valley")
 	second := client.Create(factories.User)
 
 	address, err := newsletters.ProvisionAddress(ctx, second.ID)
@@ -58,7 +55,8 @@ func TestProvisionAddressRetriesTakenWords(t *testing.T) {
 }
 
 func TestAddressIsUnavailableWithoutDeliveryConfigured(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	setConfig(client, newsletters.Config{Domain: "news.example"})
 	user := client.Create(factories.User)
 	if _, err := newsletters.ProvisionAddress(ctx, user.ID); !errors.Is(err, newsletters.ErrUnavailable) {
@@ -70,7 +68,8 @@ func TestAddressIsUnavailableWithoutDeliveryConfigured(t *testing.T) {
 }
 
 func TestFindSourceReadsOnlyRequestedSourceAndIncludesItsStats(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	target := seedSource(t, ctx, alice.ID, "target", newsletters.SourceActive)
 	other := seedSource(t, ctx, alice.ID, "other", newsletters.SourceActive)
@@ -95,7 +94,8 @@ func TestFindSourceReadsOnlyRequestedSourceAndIncludesItsStats(t *testing.T) {
 }
 
 func TestStopRetainsSavedIssueAndUnsaveDeletesIt(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	source := seedSource(t, ctx, alice.ID, "source-a", newsletters.SourceActive)
 	saved := seedMessage(t, ctx, alice.ID, source, "saved", testNow)
@@ -132,7 +132,8 @@ func TestStopRetainsSavedIssueAndUnsaveDeletesIt(t *testing.T) {
 }
 
 func TestUpdateSourceChangesOnlyTheFieldsItNames(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	id := seedSource(t, ctx, alice.ID, "source-a", newsletters.SourceActive)
 	primary, tags := true, []string{"weekly"}
@@ -153,7 +154,8 @@ func TestUpdateSourceChangesOnlyTheFieldsItNames(t *testing.T) {
 }
 
 func TestUpdateSourceRejectsInvalidFieldsWithoutChangingAnything(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	bob := client.Create(factories.User)
 	id := seedSource(t, ctx, alice.ID, "source-a", newsletters.SourceActive)
@@ -178,7 +180,8 @@ func TestUpdateSourceRejectsInvalidFieldsWithoutChangingAnything(t *testing.T) {
 }
 
 func TestMoveMessageNeedsExactlyOneActiveDestination(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	source := seedSource(t, ctx, alice.ID, "source-a", newsletters.SourceActive)
 	stopped := seedSource(t, ctx, alice.ID, "stopped", newsletters.SourceStopped)
@@ -205,7 +208,8 @@ func TestMoveMessageNeedsExactlyOneActiveDestination(t *testing.T) {
 }
 
 func TestDigestBoundsIncludeFractionalMidnightAndExcludeNextDayAndStoppedSources(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	source := seedSource(t, ctx, alice.ID, "source-a", newsletters.SourceActive)
 	stopped := seedSource(t, ctx, alice.ID, "stopped", newsletters.SourceStopped)
@@ -228,7 +232,8 @@ func TestDigestBoundsIncludeFractionalMidnightAndExcludeNextDayAndStoppedSources
 }
 
 func TestCatchupEntriesCarryTheirSourcesRhythmAndTheOwnersOpens(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	bob := client.Create(factories.User)
 	start := testNow.Add(-7 * 24 * time.Hour)
@@ -268,7 +273,8 @@ func TestCatchupEntriesCarryTheirSourcesRhythmAndTheOwnersOpens(t *testing.T) {
 }
 
 func TestRemoteImagePermissionIsRememberedPerMessage(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	source := seedSource(t, ctx, alice.ID, "source-a", newsletters.SourceActive)
 	allowed := seedMessage(t, ctx, alice.ID, source, "images", testNow)
@@ -293,7 +299,8 @@ func TestRemoteImagePermissionIsRememberedPerMessage(t *testing.T) {
 }
 
 func TestSaveTagsStayWithTheOwnersSaveAndReachTheReader(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	bob := client.Create(factories.User)
 	source := seedSource(t, ctx, alice.ID, "source-a", newsletters.SourceActive)
@@ -340,7 +347,8 @@ func TestSaveTagsStayWithTheOwnersSaveAndReachTheReader(t *testing.T) {
 }
 
 func TestActiveSourcesByOwnerCountsEveryReader(t *testing.T) {
-	client, ctx := newClient(t)
+	client := newClient(t)
+	ctx := client.Context()
 	alice := client.Create(factories.User)
 	bob := client.Create(factories.User)
 	seedSource(t, ctx, alice.ID, "one", newsletters.SourceActive)
@@ -351,37 +359,5 @@ func TestActiveSourcesByOwnerCountsEveryReader(t *testing.T) {
 	counts, err := newsletters.ActiveSourcesByOwner(ctx)
 	if err != nil || counts[alice.ID] != 2 || counts[bob.ID] != 1 {
 		t.Fatalf("counts = %v, %v", counts, err)
-	}
-}
-
-func TestTagLimitsMatchTheSubscriptionAndSaveLexicons(t *testing.T) {
-	for _, record := range []string{"subscription", "save"} {
-		raw, err := os.ReadFile(filepath.Join("..", "lexicons", "blue", "morgen", "feed", record+".json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var lexicon struct {
-			Defs struct {
-				Main struct {
-					Record struct {
-						Properties struct {
-							Tags struct {
-								MaxLength int `json:"maxLength"`
-								Items     struct {
-									MaxGraphemes int `json:"maxGraphemes"`
-								} `json:"items"`
-							} `json:"tags"`
-						} `json:"properties"`
-					} `json:"record"`
-				} `json:"main"`
-			} `json:"defs"`
-		}
-		if err := json.Unmarshal(raw, &lexicon); err != nil {
-			t.Fatal(err)
-		}
-		tags := lexicon.Defs.Main.Record.Properties.Tags
-		if tags.MaxLength != newsletters.MaxSaveTags || tags.Items.MaxGraphemes != newsletters.MaxTagLength {
-			t.Errorf("%s tags allow %d of %d graphemes, newsletters allow %d of %d: newsletter sources and saves take the same tags as feed subscriptions and URL saves", record, tags.MaxLength, tags.Items.MaxGraphemes, newsletters.MaxSaveTags, newsletters.MaxTagLength)
-		}
 	}
 }

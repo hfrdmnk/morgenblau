@@ -9,9 +9,14 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/httpclient"
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/models"
 	"app/services"
 )
 
@@ -24,15 +29,16 @@ type lookup struct {
 	Feed string `json:"feed"`
 }
 
+func (f *lookup) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Feed, rule.Required))
+}
+
 func Show(r *web.Request) *web.Response {
 	query, err := r.Query[lookup]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	if query.Feed == "" {
-		return web.Abortf(http.StatusBadRequest, "feed is required")
-	}
-	icon, err := db.Table("feeds").WhereEq("feed_url", query.Feed).Value[*string](r, "icon_url")
+	icon, err := model.Query[models.Feed]().WhereEq("feed_url", query.Feed).Value[*string](r, "icon_url")
 	if db.IsNotFound(err) || err == nil && (icon == nil || *icon == "") {
 		return web.Abort(http.StatusNotFound)
 	}
@@ -40,7 +46,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	body, contentType, err := fetch(r, services.From(r).SafeClient, *icon)
+	body, contentType, err := fetch(r, services.From(r).SafeHTTP(), *icon)
 	if err != nil {
 		slog.WarnContext(r, "favicon: upstream failed", "url", *icon, "err", err)
 		return web.Abort(http.StatusBadGateway)
@@ -50,7 +56,7 @@ func Show(r *web.Request) *web.Response {
 		WithHeader("Cache-Control", "private, max-age=86400")
 }
 
-func fetch(ctx context.Context, client *http.Client, iconURL string) ([]byte, string, error) {
+func fetch(ctx context.Context, client *httpclient.Client, iconURL string) ([]byte, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	resp, err := actions.GetImage(ctx, client, iconURL)

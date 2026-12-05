@@ -10,6 +10,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/event"
 	"go.laravel.com/web"
 
@@ -40,6 +41,10 @@ func SignIn(r *web.Request, did syntax.DID, sessionID string) error {
 func SessionID(r *web.Request) string {
 	sessionID, _ := r.Session().Value[string](SessionKey)
 	return sessionID
+}
+
+func DevLoginEnabled(r *web.Request) bool {
+	return config.From(r).App.Env == "local" && services.From(r).Sessions.DevEnabled()
 }
 
 type Resume struct{}
@@ -109,7 +114,7 @@ type Guest struct{}
 
 func (Guest) Handle(r *web.Request, next web.Next) *web.Response {
 	if atsession.From(r) != nil {
-		return web.Redirect("/")
+		return web.RedirectRoute("digest")
 	}
 	return next(r)
 }
@@ -117,17 +122,25 @@ func (Guest) Handle(r *web.Request, next web.Next) *web.Response {
 type Admin struct{}
 
 func (Admin) Handle(r *web.Request, next web.Next) *web.Response {
-	sess := atsession.From(r)
-	switch {
-	case sess == nil:
+	if atsession.From(r) == nil {
 		return refuseGuest(r)
-	case !services.From(r).Admins.Includes(sess.Data.AccountDID):
+	}
+	if err := auth.Authorize(r, ViewAdmin()); err != nil {
 		if isAPI(r) {
 			return web.JSON(errorBody{Code: "not_found", Message: "not found"}).WithStatus(http.StatusNotFound)
 		}
-		return web.Abort(http.StatusNotFound)
+		return web.Fail(err)
 	}
 	return next(r.WithContext(context.WithValue(r.Context(), adminKey{}, true)))
+}
+
+func ViewAdmin() auth.Ability[models.User] {
+	return func(ctx context.Context, user *models.User) error {
+		if !services.From(ctx).Admins.Includes(syntax.DID(user.DID)) {
+			return auth.DenyAsNotFound()
+		}
+		return nil
+	}
 }
 
 type adminKey struct{}
@@ -157,22 +170,6 @@ func (HoldSession) Handle(r *web.Request, next web.Next) *web.Response {
 	return next(r.WithContext(atsession.With(r.Context(), fresh)))
 }
 
-type BodyLimit struct {
-	Bytes int64
-}
-
-var (
-	DefaultBodyLimit  = BodyLimit{Bytes: 1 << 20}
-	FeedbackBodyLimit = BodyLimit{Bytes: 13 << 20}
-)
-
-func (m BodyLimit) Handle(r *web.Request, next web.Next) *web.Response {
-	limits := r.Limits()
-	limits.Body, limits.Uploads = m.Bytes, m.Bytes
-	r.SetLimits(limits)
-	return next(r)
-}
-
 type errorBody struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -182,7 +179,7 @@ func refuseGuest(r *web.Request) *web.Response {
 	if isAPI(r) {
 		return web.JSON(errorBody{Code: "unauthenticated", Message: "Your session ended. Sign in again."}).WithStatus(http.StatusUnauthorized)
 	}
-	return web.Redirect("/login")
+	return web.RedirectRoute("login")
 }
 
 func isAPI(r *web.Request) bool {

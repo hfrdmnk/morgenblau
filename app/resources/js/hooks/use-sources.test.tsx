@@ -18,7 +18,7 @@ afterEach(() => {
 afterAll(() => GlobalRegistrator.unregister());
 
 function Probe() {
-    const state = useSources<{ fetchStatus: string }>('/sources/feeds', 10);
+    const state = useSources<{ fetchStatus: string }>('/sources/feeds');
     return <p>{state.status === 'loaded' ? state.data.fetchStatus : state.status}</p>;
 }
 
@@ -32,35 +32,6 @@ async function mount() {
     };
     return container;
 }
-
-test('health polling preserves the list through a network failure, observes recovery, and stops on unmount', async () => {
-    let calls = 0;
-    let recovered = false;
-    globalThis.fetch = Object.assign(
-        async () => {
-            if (++calls === 2) throw new TypeError('Network error');
-            return Response.json({ fetchStatus: recovered ? 'ready' : 'unavailable' });
-        },
-        { preconnect: realFetch.preconnect },
-    );
-    const container = await mount();
-    expect(container.textContent).toBe('unavailable');
-    await act(async () => {
-        await Bun.sleep(15);
-    });
-    expect(container.textContent).toBe('unavailable');
-    recovered = true;
-    await act(async () => {
-        await Bun.sleep(40);
-    });
-    expect(container.textContent).toBe('ready');
-    act(() => cleanup());
-    cleanup = () => {};
-    const completed = calls;
-    subscriptionChanges.dispatchEvent(new Event('change'));
-    await Bun.sleep(30);
-    expect(calls).toBe(completed);
-});
 
 test('subscription changes cancel old health requests and ignore their late responses', async () => {
     const requests: { signal: AbortSignal; resolve: (response: Response) => void }[] = [];

@@ -2,7 +2,7 @@ package webfeed
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,10 +30,10 @@ const (
 
 type InduceRecord struct {
 	Calls        int     `json:"calls"`
-	Failed       int     `json:"failed,omitempty"`
-	InputTokens  int     `json:"input_tokens,omitempty"`
-	OutputTokens int     `json:"output_tokens,omitempty"`
-	USD          float64 `json:"usd,omitempty"`
+	Failed       int     `json:"failed,omitzero"`
+	InputTokens  int     `json:"input_tokens,omitzero"`
+	OutputTokens int     `json:"output_tokens,omitzero"`
+	USD          float64 `json:"usd,omitzero"`
 	Items        int     `json:"items"`
 	Kept         bool    `json:"kept"`
 }

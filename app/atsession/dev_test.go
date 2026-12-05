@@ -14,6 +14,9 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/config"
+
+	"app/atxrpc"
 )
 
 func TestDevConfigRequiresExplicitLocalOptIn(t *testing.T) {
@@ -21,7 +24,7 @@ func TestDevConfigRequiresExplicitLocalOptIn(t *testing.T) {
 		for _, enabled := range []string{"", "false", "true"} {
 			t.Run(env+"/"+enabled, func(t *testing.T) {
 				values := map[string]string{"APP_ENV": env, "DEV_LOGIN_ENABLED": enabled, "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"}
-				cfg, err := LoadDevConfig(func(key string) string { return values[key] })
+				cfg, err := LoadDevConfig(config.NewEnv(values))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -33,13 +36,28 @@ func TestDevConfigRequiresExplicitLocalOptIn(t *testing.T) {
 	}
 	for _, host := range []string{"", "http://pds.example.com", "https://user:password@pds.example.com", "https://pds.example.com/?token=secret"} {
 		values := map[string]string{"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": host, "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"}
-		if _, err := LoadDevConfig(func(key string) string { return values[key] }); err == nil {
+		if _, err := LoadDevConfig(config.NewEnv(values)); err == nil {
 			t.Errorf("accepted invalid PDS")
 		}
 	}
 	values := map[string]string{"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "reader.example"}
-	if _, err := LoadDevConfig(func(key string) string { return values[key] }); err == nil {
+	if _, err := LoadDevConfig(config.NewEnv(values)); err == nil {
 		t.Fatal("accepted missing password")
+	}
+}
+
+func TestAMalformedDevLoginSettingRefusesToBoot(t *testing.T) {
+	for name, values := range map[string]map[string]string{
+		"opt-in":  {"APP_ENV": "local", "DEV_LOGIN_ENABLED": "maybe", "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"},
+		"PDS":     {"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": "http://pds.example.com", "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"},
+		"handle":  {"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "not a handle", "ATPROTO_PASSWORD": "example-app-password"},
+		"ignored": {"APP_ENV": "production", "DEV_LOGIN_ENABLED": "maybe"},
+	} {
+		env := config.NewEnv(values)
+		cfg, _ := LoadDevConfig(env)
+		if refused := env.Err() != nil; refused != (name != "ignored") || cfg != nil {
+			t.Errorf("%s: config %+v, boot error %v", name, cfg, env.Err())
+		}
 	}
 }
 
@@ -54,7 +72,7 @@ func TestDevConfigAcceptsPlainHTTPOnlyForALoopbackPDS(t *testing.T) {
 		"http://localhost:2583/xrpc": false,
 	} {
 		values := map[string]string{"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": host, "ATPROTO_HANDLE": "reader.test", "ATPROTO_PASSWORD": "example-app-password"}
-		cfg, err := LoadDevConfig(func(key string) string { return values[key] })
+		cfg, err := LoadDevConfig(config.NewEnv(values))
 		if (err == nil) != ok {
 			t.Errorf("%s: err = %v, want accepted %v", host, err, ok)
 		}
@@ -146,7 +164,7 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 	defer pds.Close()
 	store := newMemoryPasswordStore()
 	dev := &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}
-	m := NewManager(nil, dev, pds.Client(), store)
+	m := NewManager(nil, dev, pds.Client(), store, &atxrpc.HostCooldown{})
 	ctx := context.Background()
 	sess, err := m.LoginDev(ctx)
 	if err != nil {
@@ -196,7 +214,7 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 	if _, err := m.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("logged-out session resumed")
 	}
-	if _, err := NewManager(nil, nil, pds.Client(), store).LoginDev(ctx); err == nil {
+	if _, err := NewManager(nil, nil, pds.Client(), store, &atxrpc.HostCooldown{}).LoginDev(ctx); err == nil {
 		t.Fatal("disabled dev login succeeded")
 	}
 }
@@ -217,12 +235,12 @@ func TestDevSessionResumesInAnotherProcessFromTheStore(t *testing.T) {
 	dev := &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}
 	store := newMemoryPasswordStore()
 	ctx := context.Background()
-	sess, err := NewManager(nil, dev, pds.Client(), store).LoginDev(ctx)
+	sess, err := NewManager(nil, dev, pds.Client(), store, &atxrpc.HostCooldown{}).LoginDev(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	worker := NewManager(nil, dev, pds.Client(), store)
+	worker := NewManager(nil, dev, pds.Client(), store, &atxrpc.HostCooldown{})
 	resumed, err := worker.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID)
 	if err != nil {
 		t.Fatalf("a second process could not resume the stored development session: %v", err)
@@ -235,14 +253,14 @@ func TestDevSessionResumesInAnotherProcessFromTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := NewManager(nil, dev, pds.Client(), newMemoryPasswordStore()).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+	if _, err := NewManager(nil, dev, pds.Client(), newMemoryPasswordStore(), &atxrpc.HostCooldown{}).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("resumed a development session the store never held")
 	}
-	if _, err := NewManager(nil, nil, pds.Client(), store).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+	if _, err := NewManager(nil, nil, pds.Client(), store, &atxrpc.HostCooldown{}).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("resumed a development session with development login disabled")
 	}
 	other := &DevConfig{PDS: "https://pds.example.com", Handle: "reader.example", Password: "example-app-password"}
-	if _, err := NewManager(nil, other, pds.Client(), store).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+	if _, err := NewManager(nil, other, pds.Client(), store, &atxrpc.HostCooldown{}).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("resumed a development session against a PDS other than the configured one")
 	}
 }
@@ -264,7 +282,7 @@ func TestDevLoginDoesNotForwardCredentialsOnRedirect(t *testing.T) {
 		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
 	}))
 	defer pds.Close()
-	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore())
+	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore(), &atxrpc.HostCooldown{})
 	if _, err := m.LoginDev(context.Background()); err == nil {
 		t.Fatal("redirect login succeeded")
 	}
@@ -287,7 +305,7 @@ func TestDevLoginRecoversRevocationButNotTransientFailure(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":"InvalidToken"}`))
 	}))
 	defer pds.Close()
-	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore())
+	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore(), &atxrpc.HostCooldown{})
 	ctx := context.Background()
 	original, err := m.LoginDev(ctx)
 	if err != nil {

@@ -43,9 +43,5 @@ func document(value any) *web.Response {
 	}
 	return web.Text(body.String()).
 		WithHeader("Content-Type", "application/json").
-		WithHeader("Cache-Control", "public, max-age=300").
-		WithHeader("Access-Control-Allow-Origin", "*").
-		WithHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH").
-		WithHeader("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token").
-		WithHeader("Access-Control-Allow-Credentials", "false")
+		WithHeader("Cache-Control", "public, max-age=300")
 }

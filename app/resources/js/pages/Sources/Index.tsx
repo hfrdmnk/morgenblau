@@ -47,7 +47,7 @@ const IMPORT_ACTION = (
 
 export default function Sources({ sources, newsletters, pendingFetches }: SourcesProps) {
     const heading = useRef<HTMLHeadingElement>(null);
-    useSourcePolling(pendingFetches, FEED_PROPS);
+    useSourcePolling(pendingFetches, sources, FEED_PROPS);
     useDocumentTitle('Sources');
     return (
         <Frame

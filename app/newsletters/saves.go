@@ -66,7 +66,7 @@ func SetSaveTags(ctx context.Context, userID int64, saveID string, tags []string
 }
 
 func SaveTags(ctx context.Context, userID int64) ([]string, error) {
-	lists, err := owned("newsletter_saves", userID).WhereRaw("tags <> '[]'::jsonb").Pluck[db.JSON[[]string]](ctx, "tags")
+	lists, err := owned("newsletter_saves", userID).WhereJSONLength("tags", ">", 0).Pluck[db.JSON[[]string]](ctx, "tags")
 	if err != nil {
 		return nil, err
 	}

@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"context"
-	"io"
 	"net/url"
 	"testing"
 
@@ -81,8 +80,6 @@ func probes(route *routing.Router) {
 	reader := route.Middleware(readers.Authenticate{})
 	reader.Get("/__probe/reader", probeReader)
 	reader.Get("/api/probe", probeReader)
-	reader.Post("/api/probe/body", probeBody)
-	reader.Post("/api/feedback-probe", probeBody).Middleware(readers.FeedbackBodyLimit)
 	reader.Post("/api/probe/write", probeWrite).Middleware(readers.HoldSession{})
 	reader.Get("/api/probe/write", probeWrite)
 	admin := route.Middleware(readers.Admin{})
@@ -92,13 +89,6 @@ func probes(route *routing.Router) {
 
 func probeReader(r *web.Request) *web.Response {
 	return web.JSON(map[string]string{"did": atsession.From(r).Data.AccountDID.String()})
-}
-
-func probeBody(r *web.Request) *web.Response {
-	if _, err := io.ReadAll(r.Body); err != nil {
-		return web.Fail(err)
-	}
-	return web.NoContent()
 }
 
 func probeWrite(*web.Request) *web.Response {

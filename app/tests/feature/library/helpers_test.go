@@ -1,11 +1,7 @@
 package library_test
 
 import (
-	"bytes"
 	"encoding/json"
-	"maps"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -42,69 +38,12 @@ func signIn(t *testing.T) env {
 
 func send(t *testing.T, reader *laraveltest.Client, method, path string, body any) *webtest.Response {
 	t.Helper()
-	var payload []byte
-	if body != nil {
-		var err error
-		if payload, err = json.Marshal(body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	request := httptest.NewRequest(method, "http://localhost"+path, bytes.NewReader(payload))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "text/html, application/xhtml+xml")
-	request.Header.Set("X-Inertia", "true")
-	request.Header.Set("Referer", "http://localhost/library")
-	return reader.WithoutRedirects().Do(request)
-}
-
-func errorsOf(res *webtest.Response) map[string][]string {
-	if res.Request == nil || !res.Request.HasSession() {
-		return map[string][]string{}
-	}
-	return maps.Collect(res.Request.Session().Errors("default").All())
-}
-
-func assertRedirectedBack(t *testing.T, res *webtest.Response) {
-	t.Helper()
-	if res.Status != http.StatusSeeOther && res.Status != http.StatusFound {
-		t.Fatalf("status = %d, want a redirect back; body = %s", res.Status, res.Body)
-	}
-	if got := res.Header.Get("Location"); got != "http://localhost/library" && got != "/library" {
-		t.Fatalf("location = %q, want back to /library", got)
-	}
-}
-
-func assertNoErrors(t *testing.T, res *webtest.Response) {
-	t.Helper()
-	assertRedirectedBack(t, res)
-	if errs := errorsOf(res); len(errs) > 0 {
-		t.Fatalf("errors = %v, want none", errs)
-	}
-}
-
-func assertError(t *testing.T, res *webtest.Response, key, message string) {
-	t.Helper()
-	assertRedirectedBack(t, res)
-	got := errorsOf(res)[key]
-	if len(got) == 0 || (message != "" && got[0] != message) {
-		t.Fatalf("errors = %v, want %s: %q", errorsOf(res), key, message)
-	}
+	return tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/library"), method, path, body)
 }
 
 func follow(t *testing.T, reader *laraveltest.Client, method, path string, body any) *webtest.Response {
 	t.Helper()
-	payload, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	version := reader.WithoutRedirects().WithHeader("X-Inertia", "true").Get("/library").Header.Get("X-Inertia-Version")
-	request := httptest.NewRequest(method, "http://localhost"+path, bytes.NewReader(payload))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "text/html, application/xhtml+xml")
-	request.Header.Set("X-Inertia", "true")
-	request.Header.Set("X-Inertia-Version", version)
-	request.Header.Set("Referer", "http://localhost/library")
-	return reader.Do(request)
+	return tests.InertiaJSON(t, reader.From("http://localhost/library").WithHeader("X-Inertia-Version", tests.AssetVersion(reader, "/library")), method, path, body)
 }
 
 func at(value string) time.Time {
@@ -148,19 +87,12 @@ func newsletterSave(t *testing.T, e env, title, body string, savedAt time.Time, 
 		t.Fatal(err)
 	}
 	sourceID, messageID := str.ULID(), str.ULID()
-	now := e.client.Now()
-	if err := db.Table("newsletter_sources").Insert(ctx, db.Values{
-		"id": sourceID, "user_id": e.user.ID, "source_key": "list:" + sourceID, "identity_kind": "list_id",
-		"title": "Example Weekly", "created_at": now, "updated_at": now,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("newsletter_messages").Insert(ctx, db.Values{
-		"id": messageID, "user_id": e.user.ID, "source_id": sourceID, "slug": "issue-" + messageID, "dedupe_key": messageID,
-		"title": title, "body_text": body, "received_at": savedAt, "created_at": now, "updated_at": now,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	source := e.client.Create(factories.NewsletterSource, func(s *models.NewsletterSource) {
+		s.ID, s.UserID, s.SourceKey, s.Title = sourceID, e.user.ID, "list:"+sourceID, "Example Weekly"
+	})
+	e.client.Create(factories.NewsletterMessage.State(factories.InSource(source)), func(m *models.NewsletterMessage) {
+		m.ID, m.Slug, m.DedupeKey, m.Title, m.BodyText, m.ReceivedAt = messageID, "issue-"+messageID, messageID, &title, &body, savedAt
+	})
 	saveID, err := newsletters.SaveMessage(ctx, e.user.ID, messageID)
 	if err != nil {
 		t.Fatal(err)

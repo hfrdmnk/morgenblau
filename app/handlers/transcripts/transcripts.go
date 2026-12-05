@@ -2,17 +2,17 @@ package transcripts
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"log/slog"
-	"net/http"
 	"strconv"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
-	"go.laravel.com/web"
 	"golang.org/x/sync/singleflight"
 
 	"app/actions"
@@ -27,43 +27,42 @@ const (
 	recheck         = 7 * 24 * time.Hour
 )
 
-type transcript struct {
+type Transcript struct {
 	Status   string        `json:"status"`
 	Language string        `json:"language,omitempty"`
 	Kind     string        `json:"kind,omitempty"`
 	Cues     []youtube.Cue `json:"cues,omitempty"`
 }
 
+const unavailable = "unavailable"
+
 var flight singleflight.Group
 
-func Store(r *web.Request) *web.Response {
-	post, err := actions.FindFollowedPost(r, models.CurrentUser(r).ID, r.PathValue("slug"))
-	if err != nil {
-		return private(web.Fail(err))
-	}
+func Find(ctx context.Context, userID int64, slug string) (Transcript, error) {
+	post, err := actions.FindFollowedPost(ctx, userID, slug)
 	if post == nil {
-		return private(web.Abort(http.StatusNotFound))
+		return Transcript{Status: models.TranscriptNone}, err
 	}
 	videoID := youtube.VideoID(post.URL)
 	if videoID == "" {
-		return private(web.JSON(transcript{Status: models.TranscriptNone}))
+		return Transcript{Status: models.TranscriptNone}, nil
 	}
 
-	row, err := model.Find[models.VideoTranscript](r, post.ID)
+	row, err := model.Find[models.VideoTranscript](ctx, post.ID)
 	switch {
-	case err == nil && row.VideoID == videoID && !stale(row, post.PublishedAt, date.Now(r)):
+	case err == nil && row.VideoID == videoID && !stale(row, post.PublishedAt, date.Now(ctx)):
 		return answer(row)
 	case err != nil && !db.IsNotFound(err):
-		return private(web.Fail(err))
+		return Transcript{}, err
 	}
 
-	ctx := context.WithoutCancel(r)
+	detached := context.WithoutCancel(ctx)
 	fetched, err, _ := flight.Do(strconv.FormatInt(post.ID, 10), func() (any, error) {
-		return fetch(ctx, post.ID, videoID)
+		return fetch(detached, post.ID, videoID)
 	})
 	if err != nil {
-		slog.WarnContext(r, "transcript fetch failed", "video", videoID, "err", err)
-		return private(web.Abortf(http.StatusBadGateway, "transcript unavailable"))
+		slog.WarnContext(ctx, "transcript fetch failed", "video", videoID, "err", err)
+		return Transcript{Status: unavailable}, nil
 	}
 	return answer(fetched.(models.VideoTranscript))
 }
@@ -83,7 +82,7 @@ func fetch(ctx context.Context, postID int64, videoID string) (models.VideoTrans
 		row.Status, row.Transcript = models.TranscriptReady, new(string(raw))
 	}
 	if _, err := model.Upsert[models.VideoTranscript](ctx, []models.VideoTranscript{row}, []string{"feed_entry_id"}); err != nil {
-		slog.WarnContext(ctx, "transcript store failed", "video", videoID, "err", err)
+		laravel.Report(ctx, fmt.Errorf("store transcript for video %s: %w", videoID, err))
 	}
 	return row, nil
 }
@@ -99,17 +98,13 @@ func stale(row models.VideoTranscript, publishedAt *time.Time, now time.Time) bo
 	return now.Sub(row.CheckedAt) >= window
 }
 
-func answer(row models.VideoTranscript) *web.Response {
+func answer(row models.VideoTranscript) (Transcript, error) {
 	if row.Status != models.TranscriptReady || row.Transcript == nil {
-		return private(web.JSON(transcript{Status: models.TranscriptNone}))
+		return Transcript{Status: models.TranscriptNone}, nil
 	}
 	var stored youtube.Transcript
 	if err := json.Unmarshal([]byte(*row.Transcript), &stored); err != nil {
-		return private(web.Fail(err))
+		return Transcript{}, err
 	}
-	return private(web.JSON(transcript{Status: models.TranscriptReady, Language: stored.Language, Kind: stored.Kind, Cues: stored.Cues}))
-}
-
-func private(res *web.Response) *web.Response {
-	return res.WithHeader("Cache-Control", "private, no-store")
+	return Transcript{Status: models.TranscriptReady, Language: stored.Language, Kind: stored.Kind, Cues: stored.Cues}, nil
 }

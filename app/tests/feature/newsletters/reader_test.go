@@ -218,6 +218,9 @@ func TestUnsubscribeDeletesTheNewsletterOnlyAfterTheSenderConfirms(t *testing.T)
 	if got := sender.lastBody(); got != "List-Unsubscribe=One-Click" {
 		t.Fatalf("unsubscribe body = %q, want the RFC 8058 one-click body", got)
 	}
+	if sender.agent != safehttp.UserAgent {
+		t.Fatalf("unsubscribe User-Agent = %q, want Morgenblau's", sender.agent)
+	}
 	reader.Get(page).AssertNotFound()
 }
 
@@ -411,6 +414,7 @@ type recordingSender struct {
 	*httptest.Server
 	mu     sync.Mutex
 	bodies []string
+	agent  string
 }
 
 func (s *recordingSender) calls() int {
@@ -435,6 +439,7 @@ func unsubscribeServer(t *testing.T, client interface{ Context() context.Context
 		body, _ := io.ReadAll(r.Body)
 		sender.mu.Lock()
 		sender.bodies = append(sender.bodies, string(body))
+		sender.agent = r.UserAgent()
 		sender.mu.Unlock()
 		if status == http.StatusFound {
 			http.Redirect(w, r, "/confirmed", status)

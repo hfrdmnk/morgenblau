@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 
 	"app/models"
@@ -77,22 +79,22 @@ func feedHandler(public bool) http.Handler {
 			return
 		}
 		if err != nil {
-			slog.ErrorContext(ctx, "web feed: load source", "id", id, "err", err)
+			laravel.Report(ctx, fmt.Errorf("web feed %s: load source: %w", id, err))
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		if public {
 			markServed(ctx, src)
 		}
-		rows, err := feedRows(ctx, id, feedItems)
+		rows, err := feedRows(ctx, &src, feedItems)
 		if err != nil {
-			slog.ErrorContext(ctx, "web feed: load items", "id", id, "err", err)
+			laravel.Report(ctx, fmt.Errorf("web feed %s: load items: %w", id, err))
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		body, lastModified, err := renderRSS(src, rows)
 		if err != nil {
-			slog.ErrorContext(ctx, "web feed: render", "id", id, "err", err)
+			laravel.Report(ctx, fmt.Errorf("web feed %s: render: %w", id, err))
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
