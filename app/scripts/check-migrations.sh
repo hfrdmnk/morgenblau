@@ -7,7 +7,11 @@ if ! git rev-parse --verify "${base}^{commit}" >/dev/null 2>&1; then
     exit 1
 fi
 
-changed="$(git diff --name-status --no-renames --diff-filter=a "$base" HEAD -- database/migrations)"
+registry=database/migrations/migrations.go
+changed="$(git diff --name-status --no-renames --diff-filter=a "$base" HEAD -- database/migrations ":(exclude)$registry")"
+if [[ "$(git diff --numstat "$base" HEAD -- "$registry" | cut -f2)" =~ ^[1-9] ]]; then
+    changed="${changed:+$changed$'\n'}$(git diff --name-status "$base" HEAD -- "$registry") (a registered migration was removed or changed)"
+fi
 if [[ -n "$changed" ]]; then
     printf '%s\n' "$changed" >&2
     printf 'Add a new migration instead: the migrations table records applied migrations by name, so production never reruns an edited, renamed or deleted one.\n' >&2
