@@ -1,4 +1,3 @@
-import { http } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import { PostList } from '@/components/ui/post-list';
@@ -9,6 +8,7 @@ import { Text } from '@/design/text';
 import { useHeightProperty } from '@/hooks/use-height-property';
 import { useReaderFont } from '@/hooks/use-reader-font';
 import { useYouTubePlayer, youtubeEmbedURL, type YouTubePlayer } from '@/hooks/use-youtube-player';
+import { api } from '@/lib/api';
 import { PATHS } from '@/lib/paths';
 import { activeIndex, formatTimestamp, groupCues, type Transcript, type TranscriptParagraph } from '@/lib/transcript';
 
@@ -46,17 +46,10 @@ function useTranscript(entrySlug: string): Transcript | null {
     const [transcript, setTranscript] = useState<Transcript | null>(null);
     useEffect(() => {
         const controller = new AbortController();
-        http.getClient()
-            .request({
-                method: 'post',
-                url: `${PATHS.entry}/${encodeURIComponent(entrySlug)}/transcript`,
-                headers: { Accept: 'application/json' },
-                signal: controller.signal,
-            })
-            .then(
-                (response) => setTranscript(JSON.parse(response.data) as Transcript),
-                () => undefined,
-            );
+        api<Transcript>(`${PATHS.entry}/${encodeURIComponent(entrySlug)}/transcript`, {
+            method: 'POST',
+            signal: controller.signal,
+        }).then(setTranscript, () => undefined);
         return () => controller.abort();
     }, [entrySlug]);
     return transcript;

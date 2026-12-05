@@ -3,9 +3,12 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { api, ApiError, classifyMutationError, connection, describeMutationError, OFFLINE_IMAGES } from './api';
 
 const realFetch = globalThis.fetch;
+const cookies = { cookie: '' };
+Object.assign(globalThis, { document: cookies });
 
 afterEach(() => {
     globalThis.fetch = realFetch;
+    cookies.cookie = '';
 });
 
 function stubFetch(status: number, body?: unknown, capture?: { url?: string; init?: RequestInit }) {
@@ -50,6 +53,17 @@ describe('api', () => {
             'content-type': 'application/json',
         });
         expect(capture.init?.body).toBe('{"feedUrl":"https://feed.example.test/rss"}');
+    });
+
+    test('sends the session’s XSRF token on every method but GET, as Inertia’s client does', async () => {
+        cookies.cookie = 'theme=dark; XSRF-TOKEN=eyJ2YWx1ZSI6ImV4YW1wbGUifQ%3D%3D';
+        const capture: { url?: string; init?: RequestInit } = {};
+        stubFetch(204, undefined, capture);
+        await api('/entry/first/open', { method: 'POST' });
+        expect(capture.init?.headers).toEqual({ 'X-XSRF-TOKEN': 'eyJ2YWx1ZSI6ImV4YW1wbGUifQ==' });
+        stubFetch(200, {}, capture);
+        await api('/sources/feeds');
+        expect(capture.init?.headers).toBeUndefined();
     });
 
     test('omits content-type header when there is no body', async () => {
