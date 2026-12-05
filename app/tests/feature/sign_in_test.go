@@ -92,6 +92,17 @@ func TestTheCallbackCreatesTheReaderOnFirstSignIn(t *testing.T) {
 	client.AssertDatabaseHas("users", db.Values{"did": "did:plc:firstvisit"})
 }
 
+func TestASignedInReaderStaysSignedInAcrossAMonthOfVisits(t *testing.T) {
+	client := tests.New(t)
+	signInThroughCallback(t, client)
+
+	client.Travel(29 * 24 * time.Hour)
+	client.WithoutRedirects().Get("/login").AssertRedirect("/")
+
+	client.Travel(31 * 24 * time.Hour)
+	client.WithoutRedirects().Get("/login").AssertOK().AssertGuest()
+}
+
 func TestAFailedCallbackGoesBackToTheLoginPageSignedOut(t *testing.T) {
 	client := tests.New(t)
 	installSignIn(client, &fakeSignIn{callbackErr: errors.New("invalid state")})

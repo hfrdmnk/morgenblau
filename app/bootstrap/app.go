@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"os"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -48,7 +49,8 @@ func Options() laravel.Options {
 				ErrorPage: "Error",
 			})
 		},
-		Views: resources.Views,
+		Configure: configure,
+		Views:     resources.Views,
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,
@@ -63,6 +65,10 @@ func Options() laravel.Options {
 
 		Services: laravel.BuildServices(services.New),
 	}
+}
+
+func configure(cfg *config.Config, _ *config.Env) {
+	cfg.Session.Lifetime = 30 * 24 * time.Hour
 }
 
 func register(app *laravel.Registrar) error {
