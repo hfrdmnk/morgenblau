@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { router } from '@inertiajs/react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 
 import { PostList } from '@/components/ui/post-list';
 import { TranscriptList, TranscriptPassage } from '@/components/ui/transcript';
@@ -8,16 +9,22 @@ import { Text } from '@/design/text';
 import { useHeightProperty } from '@/hooks/use-height-property';
 import { useReaderFont } from '@/hooks/use-reader-font';
 import { useYouTubePlayer, youtubeEmbedURL, type YouTubePlayer } from '@/hooks/use-youtube-player';
-import { api } from '@/lib/api';
-import { PATHS } from '@/lib/paths';
 import { activeIndex, formatTimestamp, groupCues, type Transcript, type TranscriptParagraph } from '@/lib/transcript';
 
-export function ReaderYouTube({ entrySlug, videoID, title }: { entrySlug: string; videoID: string; title: string }) {
+export function ReaderYouTube({
+    videoID,
+    title,
+    transcript,
+}: {
+    videoID: string;
+    title: string;
+    transcript?: Transcript;
+}) {
     const frame = useRef<HTMLIFrameElement>(null);
     const playerBox = useRef<HTMLDivElement>(null);
     const player = useYouTubePlayer(frame);
     useHeightProperty(playerBox, '--reader-player-height');
-    const transcript = useTranscript(entrySlug);
+    useTranscriptReload();
     return (
         <Frame gap="4xl" paddingBottom="4xl">
             <PlayerSlot playing={player.playing} ref={playerBox}>
@@ -42,17 +49,18 @@ export function ReaderYouTube({ entrySlug, videoID, title }: { entrySlug: string
     );
 }
 
-function useTranscript(entrySlug: string): Transcript | null {
-    const [transcript, setTranscript] = useState<Transcript | null>(null);
+function useTranscriptReload() {
     useEffect(() => {
-        const controller = new AbortController();
-        api<Transcript>(`${PATHS.entry}/${encodeURIComponent(entrySlug)}/transcript`, {
-            method: 'POST',
-            signal: controller.signal,
-        }).then(setTranscript, () => undefined);
-        return () => controller.abort();
-    }, [entrySlug]);
-    return transcript;
+        let cancel = () => {};
+        router.reload({
+            only: ['transcript'],
+            async: true,
+            onCancelToken: (token) => {
+                cancel = token.cancel;
+            },
+        });
+        return () => cancel();
+    }, []);
 }
 
 function ReaderTranscript({

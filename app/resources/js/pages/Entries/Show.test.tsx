@@ -1,7 +1,10 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, expect, test } from 'bun:test';
 
-GlobalRegistrator.register({ url: 'http://app.example.com/entry/first?from=2026-10-14' });
+GlobalRegistrator.register({
+    url: 'http://app.example.com/entry/first?from=2026-10-14',
+    settings: { disableIframePageLoading: true },
+});
 const { act } = await import('react');
 const { default: Entry } = await import('./Show');
 const { answerVisits, renderPage, settle, visits } = await import('../../test/inertia');
@@ -84,4 +87,24 @@ test('removing a newsletter save keeps the reader on the entry it already has', 
 
     expect(visits.map(({ method, url }) => `${method} ${url}`)).toEqual(['delete /newsletter-saves/save-1']);
     expect(page.container.querySelector('h1')?.textContent).toBe('Example issue');
+});
+
+test('a YouTube video asks for its transcript with a partial reload and shows it', async () => {
+    const video = { ...post, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', contentType: 'video', body: null };
+    const transcript = {
+        status: 'ready',
+        language: 'en',
+        kind: 'manual',
+        cues: [{ start: 4220, duration: 1180, text: 'This is a 3.' }],
+    };
+    const page = await renderPage((props) => <Entry {...(props as Parameters<typeof Entry>[0])} />, {
+        url: '/entry/first?from=2026-10-14',
+        props: { slug: 'first', entry: video },
+        answer: (current) => ({ ...current, props: { ...current.props, transcript } }),
+    });
+    cleanup = page.unmount;
+    await settle();
+
+    expect(visits).toEqual([{ method: 'get', url: '/entry/first?from=2026-10-14', data: null }]);
+    expect(page.container.textContent).toContain('This is a 3.');
 });

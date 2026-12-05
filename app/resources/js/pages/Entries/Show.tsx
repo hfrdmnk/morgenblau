@@ -37,8 +37,11 @@ import {
     type ReaderEntry,
 } from '@/lib/reader';
 import { announceRemove, announceSave } from '@/lib/save-announce';
+import type { Transcript } from '@/lib/transcript';
 
-export default function Entry({ slug, entry }: { slug: string; entry?: ReaderEntry | null }) {
+type EntryProps = { slug: string; entry?: ReaderEntry | null; transcript?: Transcript };
+
+export default function Entry({ slug, entry, transcript }: EntryProps) {
     const from = new URLSearchParams(useSearch()).get('from');
     const { href: back, label: backLabel } = readerBack(from);
     const [, navigate] = useAppLocation();
@@ -73,7 +76,7 @@ export default function Entry({ slug, entry }: { slug: string; entry?: ReaderEnt
                 paddingX={{ base: 'xl', sm: '3xl' }}
                 width="full"
             >
-                <EntryLoader entry={entry} key={slug} navigation={navigation} slug={slug} />
+                <EntryLoader entry={entry} key={slug} navigation={navigation} slug={slug} transcript={transcript} />
             </Frame>
         </Frame>
     );
@@ -87,10 +90,12 @@ function EntryLoader({
     slug,
     entry,
     navigation,
+    transcript,
 }: {
     slug: string;
     entry: ReaderEntry | null | undefined;
     navigation: Command[];
+    transcript?: Transcript;
 }) {
     const loaded = entry === null || entry?.entrySlug === slug ? entry : undefined;
     useDocumentTitle(loaded ? entryTitle(loaded) : 'Reader');
@@ -101,7 +106,14 @@ function EntryLoader({
             label="Loading post"
             sample={SAMPLE_ENTRY}
         >
-            {(item) => <Reader initialEntry={item} live={item !== SAMPLE_ENTRY} navigation={navigation} />}
+            {(item) => (
+                <Reader
+                    initialEntry={item}
+                    live={item !== SAMPLE_ENTRY}
+                    navigation={navigation}
+                    transcript={transcript}
+                />
+            )}
         </Skeleton>
     );
 }
@@ -133,10 +145,12 @@ function Reader({
     initialEntry,
     live,
     navigation,
+    transcript,
 }: {
     initialEntry: ReaderEntry;
     live: boolean;
     navigation: Command[];
+    transcript?: Transcript;
 }) {
     const [entry, setEntry] = useState(initialEntry);
     const save = useEntrySave(initialEntry);
@@ -144,7 +158,7 @@ function Reader({
     return (
         <Frame aria-labelledby="entry-title" as="article">
             <ReaderHeader entry={entry} />
-            <ReaderMedia entry={entry} onChange={setEntry} />
+            <ReaderMedia entry={entry} onChange={setEntry} transcript={transcript} />
             <ReaderBody entry={entry} />
             {canExtractArticle(entry) ? <ArticleExtraction entry={entry} live={live} onChange={setEntry} /> : null}
             <ReaderEnd save={save} />
@@ -269,15 +283,23 @@ async function applied(change: Promise<boolean>) {
     if (!(await change)) throw new CommandProblem('');
 }
 
-function ReaderMedia({ entry, onChange }: { entry: ReaderEntry; onChange: (entry: ReaderEntry) => void }) {
+function ReaderMedia({
+    entry,
+    onChange,
+    transcript,
+}: {
+    entry: ReaderEntry;
+    onChange: (entry: ReaderEntry) => void;
+    transcript?: Transcript;
+}) {
     if (entry.newsletter) return <NewsletterImages newsletter={entry.newsletter} onChange={onChange} />;
-    return entry.contentType === 'video' ? <EntryVideo entry={entry} /> : null;
+    return entry.contentType === 'video' ? <EntryVideo entry={entry} transcript={transcript} /> : null;
 }
 
-function EntryVideo({ entry }: { entry: ReaderEntry }) {
+function EntryVideo({ entry, transcript }: { entry: ReaderEntry; transcript?: Transcript }) {
     const youtube = youtubeID(entry.url);
     const title = entry.title || 'Video';
-    if (youtube) return <ReaderYouTube entrySlug={entry.entrySlug} title={title} videoID={youtube} />;
+    if (youtube) return <ReaderYouTube title={title} transcript={transcript} videoID={youtube} />;
     return <ReaderVideo video={readerMetadata(entry.metadata).video} title={title} />;
 }
 

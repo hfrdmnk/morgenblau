@@ -15,7 +15,13 @@ export const reader: AppProfile = {
     newsletterAddress: null,
 };
 
-type PageOptions = { url?: string; user?: AppProfile | null; props?: PageProps; strict?: boolean };
+type PageOptions = {
+    url?: string;
+    user?: AppProfile | null;
+    props?: PageProps;
+    strict?: boolean;
+    answer?: (page: Page, visit: Visit) => Page;
+};
 
 const TEST_COMPONENT = 'Test';
 let component: ResolvedComponent = () => null;
@@ -69,7 +75,7 @@ export async function settle() {
 
 export async function renderPage(
     ui: (props: PageProps) => ReactNode,
-    { url, user = null, props = {}, strict = false }: PageOptions = {},
+    { url, user = null, props = {}, strict = false, answer: answerWith = (page) => page }: PageOptions = {},
 ) {
     if (url) window.history.replaceState(null, '', url);
     shared = { user, props };
@@ -77,18 +83,18 @@ export async function renderPage(
         return ui(props);
     };
     visits.length = 0;
-    answer = (page) => page;
+    answer = answerWith;
     const page = pageAt(pathOf(window.location.href));
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
     const app = <App initialPage={page} initialComponent={component} resolveComponent={() => component} />;
-    await act(async () => root.render(strict ? <StrictMode>{app}</StrictMode> : app));
     if (initialized) {
         const fresh = { ...page, preserveState: true };
         await act(async () => router.replace(fresh));
         await settle();
     }
+    await act(async () => root.render(strict ? <StrictMode>{app}</StrictMode> : app));
     initialized = true;
     const unmount = () => {
         act(() => root.unmount());

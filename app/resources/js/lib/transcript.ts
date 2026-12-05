@@ -1,7 +1,8 @@
 export type TranscriptCue = { start: number; duration: number; text: string };
 
 export type Transcript =
-    { status: 'none' } | { status: 'ready'; language: string; kind: 'manual' | 'asr'; cues: TranscriptCue[] };
+    | { status: 'none' | 'unavailable' }
+    | { status: 'ready'; language: string; kind: 'manual' | 'asr'; cues: TranscriptCue[] };
 
 export type TranscriptParagraph = { start: number; text: string };
 
