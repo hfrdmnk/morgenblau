@@ -9,11 +9,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/mmcdole/gofeed"
+	"go.laravel.com/task"
 
 	"app/postkey"
 	"app/safehttp"
@@ -169,8 +169,7 @@ func anchorLabel(a *goquery.Selection) string {
 
 func (f *Finder) probeAll(ctx context.Context, probes []probe, lang string, probed map[string]*probedFeed) []*probedFeed {
 	results := make([]*probedFeed, len(probes))
-	sem := make(chan struct{}, probeConcurrency)
-	var wg sync.WaitGroup
+	var fresh []int
 	for i, p := range probes {
 		if prev, done := probed[p.url]; done {
 			if prev != nil {
@@ -180,13 +179,12 @@ func (f *Finder) probeAll(ctx context.Context, probes []probe, lang string, prob
 			}
 			continue
 		}
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			results[i] = f.probeFeed(ctx, p, lang)
-		})
+		fresh = append(fresh, i)
 	}
-	wg.Wait()
+	_ = task.Each(ctx, fresh, probeConcurrency, func(ctx context.Context, i int) error {
+		results[i] = f.probeFeed(ctx, probes[i], lang)
+		return nil
+	})
 	for i, p := range probes {
 		if _, done := probed[p.url]; !done {
 			probed[p.url] = results[i]

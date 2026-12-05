@@ -13,11 +13,11 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/mmcdole/gofeed"
+	"go.laravel.com/task"
 
 	"app/atidentity"
 	"app/claude"
@@ -158,19 +158,14 @@ func (m claudeModel) Complete(ctx context.Context, p webfeed.Prompt) (string, we
 }
 
 func run(ctx context.Context, sites []site, opts Options, e env, w io.Writer) error {
-	results := make([]result, len(sites))
-	sem := make(chan struct{}, opts.Concurrency)
-	var wg sync.WaitGroup
-	for i, s := range sites {
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			sctx, cancel := context.WithTimeout(ctx, opts.Timeout)
-			defer cancel()
-			results[i] = evalSite(sctx, s, opts, e)
-		})
+	results, err := task.Map(ctx, sites, opts.Concurrency, func(ctx context.Context, s site) (result, error) {
+		ctx, cancel := context.WithTimeout(ctx, opts.Timeout)
+		defer cancel()
+		return evalSite(ctx, s, opts, e), nil
+	})
+	if err != nil {
+		return err
 	}
-	wg.Wait()
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", " ")
 	return enc.Encode(output{Results: results})
