@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 
 import { BackLink } from '@/components/back-link';
 import { NewsletterImages } from '@/components/newsletter-images';
@@ -6,6 +7,7 @@ import { ReaderEnd } from '@/components/reader-end';
 import { ReaderNotice } from '@/components/reader-notice';
 import { ReaderRail } from '@/components/reader-rail';
 import { ReaderYouTube } from '@/components/reader-youtube';
+import { AppHeaderBar } from '@/components/ui/app-chrome';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/components/ui/link';
@@ -23,15 +25,15 @@ import { useEntrySteps } from '@/hooks/use-entry-steps';
 import { useReaderFont } from '@/hooks/use-reader-font';
 import { useModeShortcuts, useShortcuts } from '@/hooks/use-shortcuts';
 import { ACTIONS, CommandProblem, copied, openInTab, type Command } from '@/lib/commands';
-import { submit } from '@/lib/inertia-submit';
-import { PATHS, readerBack, readerSourceHref } from '@/lib/paths';
+import { readerBack, readerSourceHref } from '@/lib/paths';
 import type { EntrySave } from '@/lib/entry-save';
 import {
     allowRemoteImages,
-    hasNewReaderContent,
     httpURL,
+    loadFullArticle,
     readerBody,
     readerMetadata,
+    shownEntry,
     sourceActionLabel,
     youtubeID,
     type ReaderEntry,
@@ -51,46 +53,68 @@ export default function Entry({ slug, entry }: { slug: string; entry?: ReaderEnt
         { id: 'entry:back', group: ACTIONS, label: backLabel, shortcut: 'Escape', run: () => navigate(back) },
     ];
 
+    const [articleView, setArticleView] = useState<HTMLElement | null>(null);
+    const header = useRef<HTMLElement>(null);
+    const tucked = useTuckOnScroll(header);
+
     return (
-        <Frame align="center" background="background" minHeight="screen">
-            <Frame
-                align="start"
-                aria-label="Reader"
-                as="nav"
-                maxWidth="3xl"
-                paddingTop={{ base: '2xl', sm: '4xl' }}
-                paddingX={{ base: 'xl', sm: '3xl' }}
-                width="full"
-            >
+        <Frame background="background" minHeight="screen">
+            <AppHeaderBar data-fade="long" data-tucked={tucked || undefined} ref={header}>
                 <BackLink href={back} keyShortcut="Escape" label={backLabel} />
-            </Frame>
+                <Frame
+                    align="center"
+                    colStart={2}
+                    direction="row"
+                    justifySelf={{ base: 'end', md: 'center' }}
+                    minHeight="touch"
+                    ref={setArticleView}
+                    rowStart={1}
+                />
+            </AppHeaderBar>
             <Frame
+                alignSelf="center"
                 as="main"
                 id="reader"
                 maxWidth="3xl"
                 paddingBottom="8xl"
-                paddingTop={{ base: '5xl', sm: '6xl' }}
+                paddingTop={{ base: '4xl', sm: '5xl' }}
                 paddingX={{ base: 'xl', sm: '3xl' }}
                 width="full"
             >
-                <EntryLoader entry={entry} key={slug} navigation={navigation} slug={slug} />
+                <EntryLoader articleView={articleView} entry={entry} key={slug} navigation={navigation} slug={slug} />
             </Frame>
         </Frame>
     );
 }
 
-function canExtractArticle(entry: ReaderEntry): boolean {
-    return entry.contentType === 'blogpost' && Boolean(httpURL(entry.url));
+const TUCK_TOLERANCE = 8;
+
+function useTuckOnScroll(header: RefObject<HTMLElement | null>): boolean {
+    const [tucked, setTucked] = useState(false);
+    useEffect(() => {
+        let last = window.scrollY;
+        const update = () => {
+            const y = window.scrollY;
+            if (Math.abs(y - last) < TUCK_TOLERANCE) return;
+            setTucked(y > Math.max(last, header.current!.offsetHeight));
+            last = y;
+        };
+        window.addEventListener('scroll', update, { passive: true });
+        return () => window.removeEventListener('scroll', update);
+    }, [header]);
+    return tucked;
 }
 
 function EntryLoader({
     slug,
     entry,
     navigation,
+    articleView,
 }: {
     slug: string;
     entry: ReaderEntry | null | undefined;
     navigation: Command[];
+    articleView: HTMLElement | null;
 }) {
     const loaded = entry === null || entry?.entrySlug === slug ? entry : undefined;
     useDocumentTitle(loaded ? entryTitle(loaded) : 'Reader');
@@ -101,7 +125,14 @@ function EntryLoader({
             label="Loading post"
             sample={SAMPLE_ENTRY}
         >
-            {(item) => <Reader initialEntry={item} live={item !== SAMPLE_ENTRY} navigation={navigation} />}
+            {(item) => (
+                <Reader
+                    articleView={item === SAMPLE_ENTRY ? null : articleView}
+                    initialEntry={item}
+                    live={item !== SAMPLE_ENTRY}
+                    navigation={navigation}
+                />
+            )}
         </Skeleton>
     );
 }
@@ -133,23 +164,117 @@ function Reader({
     initialEntry,
     live,
     navigation,
+    articleView,
 }: {
     initialEntry: ReaderEntry;
     live: boolean;
     navigation: Command[];
+    articleView: HTMLElement | null;
 }) {
     const [entry, setEntry] = useState(initialEntry);
+    const [full, setFull] = useState(Boolean(initialEntry.article?.preferred));
+    const [pending, setPending] = useState(live && Boolean(initialEntry.article?.check));
+    const [notice, setNotice] = useState('');
     const save = useEntrySave(initialEntry);
     useEntryOpen(initialEntry, live);
+
+    const checkArticle = useEffectEvent(() => {
+        if (!pending) return;
+        void loadFullArticle(entry).then((result) => {
+            if ('entry' in result) {
+                setEntry(result.entry);
+                setFull(Boolean(result.entry.article?.preferred));
+            }
+            setPending(false);
+        });
+    });
+    useEffect(() => checkArticle(), []);
+
+    async function showFull() {
+        setNotice('');
+        setFull(true);
+        if (entry.article?.body) return;
+        setPending(true);
+        const result = await loadFullArticle(entry);
+        setPending(false);
+        if ('entry' in result) {
+            setEntry(result.entry);
+        } else {
+            setFull(false);
+            setNotice(result.notice);
+        }
+    }
+
+    function showOptimized() {
+        setNotice('');
+        setFull(false);
+    }
+
     return (
         <Frame aria-labelledby="entry-title" as="article">
+            <ArticleViewSlot entry={entry} target={articleView}>
+                <ArticleViewChoice
+                    full={full}
+                    onFull={() => void showFull()}
+                    onOptimized={showOptimized}
+                    pending={pending}
+                />
+            </ArticleViewSlot>
             <ReaderHeader entry={entry} />
             <ReaderMedia entry={entry} onChange={setEntry} />
-            <ReaderBody entry={entry} />
-            {canExtractArticle(entry) ? <ArticleExtraction entry={entry} live={live} onChange={setEntry} /> : null}
+            <ArticleText entry={shownEntry(entry, full)} notice={notice} pending={pending} />
             <ReaderEnd save={save} />
             <ReaderRail entry={entry} save={save} />
             {live ? <ReaderCommands entry={entry} navigation={navigation} onChange={setEntry} save={save} /> : null}
+        </Frame>
+    );
+}
+
+function ArticleViewSlot({
+    entry,
+    target,
+    children,
+}: {
+    entry: ReaderEntry;
+    target: HTMLElement | null;
+    children: ReactNode;
+}) {
+    if (!target || !entry.article) return null;
+    return createPortal(children, target);
+}
+
+function ArticleText({ entry, pending, notice }: { entry: ReaderEntry; pending: boolean; notice: string }) {
+    return (
+        <>
+            <Skeleton data={pending ? null : entry} label="Loading the full article" sample={entry}>
+                {(ready) => <ReaderBody entry={ready} />}
+            </Skeleton>
+            <Frame paddingTop={notice ? '5xl' : undefined}>
+                <ReaderNotice notice={notice} />
+            </Frame>
+        </>
+    );
+}
+
+function ArticleViewChoice({
+    full,
+    pending,
+    onOptimized,
+    onFull,
+}: {
+    full: boolean;
+    pending: boolean;
+    onOptimized: () => void;
+    onFull: () => void;
+}) {
+    return (
+        <Frame align="center" aria-label="Article view" direction="row" gap="2xl" role="group">
+            <Button aria-pressed={!full} onClick={onOptimized} size="bare" variant="nav">
+                Optimized
+            </Button>
+            <Button aria-busy={pending} aria-pressed={full} onClick={onFull} size="bare" variant="nav">
+                Full article
+            </Button>
         </Frame>
     );
 }
@@ -279,76 +404,6 @@ function EntryVideo({ entry }: { entry: ReaderEntry }) {
     const title = entry.title || 'Video';
     if (youtube) return <ReaderYouTube entrySlug={entry.entrySlug} title={title} videoID={youtube} />;
     return <ReaderVideo video={readerMetadata(entry.metadata).video} title={title} />;
-}
-
-const EXTRACTION_FAILED = 'Morgenblau couldn’t load the full article. Try again or open the original.';
-const NOTHING_MORE = 'Morgenblau couldn’t find more of this article. Read the original or try again.';
-
-async function fullArticle(slug: string): Promise<ReaderEntry | null> {
-    const page = await submit('post', `${PATHS.entry}/${encodeURIComponent(slug)}/extract`, { only: ['entry'] });
-    return (page.props.entry as ReaderEntry | null | undefined) ?? null;
-}
-
-function ArticleExtraction({
-    entry,
-    live,
-    onChange,
-}: {
-    entry: ReaderEntry;
-    live: boolean;
-    onChange: (entry: ReaderEntry) => void;
-}) {
-    const needsArticle = live && !entry.body?.trim();
-    const [extracted, setExtracted] = useState(false);
-    const [pending, setPending] = useState(needsArticle);
-    const [notice, setNotice] = useState('');
-
-    function request(automatic: boolean) {
-        fullArticle(entry.entrySlug)
-            .then(
-                (updated) => {
-                    if (updated && hasNewReaderContent(entry.body, updated.body)) {
-                        onChange(updated);
-                        setExtracted(true);
-                    } else {
-                        setNotice(automatic ? EXTRACTION_FAILED : NOTHING_MORE);
-                    }
-                },
-                () => setNotice(EXTRACTION_FAILED),
-            )
-            .finally(() => setPending(false));
-    }
-
-    function extract() {
-        setPending(true);
-        setNotice('');
-        request(false);
-    }
-
-    const extractEmptyArticle = useEffectEvent(() => {
-        if (needsArticle) request(true);
-    });
-    useEffect(() => extractEmptyArticle(), []);
-
-    return (
-        <Frame gap="xl">
-            {extracted ? null : <ExtractPrompt onExtract={extract} pending={pending} />}
-            <ReaderNotice notice={notice} />
-        </Frame>
-    );
-}
-
-function ExtractPrompt({ pending, onExtract }: { pending: boolean; onExtract: () => void }) {
-    return (
-        <Frame paddingTop="5xl">
-            <Text size="sm" tone="muted">
-                Only seeing part of the article?{' '}
-                <Button disabled={pending} onClick={onExtract} size="bare" variant="link">
-                    {pending ? 'Loading the full article…' : 'Load the full article'}
-                </Button>
-            </Text>
-        </Frame>
-    );
 }
 
 function ReaderBody({ entry }: { entry: ReaderEntry }) {
