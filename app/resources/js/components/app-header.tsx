@@ -82,7 +82,7 @@ export function AppHeader() {
 
     return (
         <>
-            <AppHeaderBar ref={headerRef}>
+            <AppHeaderBar data-fade={location === PATHS.digest ? 'long' : undefined} ref={headerRef}>
                 {current ? (
                     <Link aria-label="Morgenblau" href={PATHS.digest} variant="brand">
                         <MorgenblauMark size="2xl" />
