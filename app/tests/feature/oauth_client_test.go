@@ -126,14 +126,6 @@ func TestWithOnlyAScopeAndKeyTheAppSignsInAsALoopbackClient(t *testing.T) {
 		AssertJSONMissingPath("jwks_uri")
 }
 
-func TestHealthReportsTheDatabase(t *testing.T) {
-	client := tests.New(t)
-
-	client.Get("/api/health").AssertOK().AssertExactJSON(map[string]string{"status": "up"}).AssertHeaderMissing("Set-Cookie")
-	client.Post("/api/health", nil).AssertMethodNotAllowed()
-	client.Get("/up").AssertOK()
-}
-
 func TestOutsideLocalOnlyCloudflareReachesTheApp(t *testing.T) {
 	const secret = "0123456789abcdef0123456789abcdef"
 	t.Setenv("CLOUDFLARE_ORIGIN_SECRET", secret)
@@ -149,9 +141,8 @@ func TestOutsideLocalOnlyCloudflareReachesTheApp(t *testing.T) {
 		{"wrong secret", "GET", "/login", "0123456789abcdef0123456789abcdeX", 403},
 		{"secret with a suffix", "GET", "/login", secret + "0", 403},
 		{"secret prefix", "GET", "/login", secret[:16], 403},
-		{"Fly health check", "GET", "/api/health", "", 200},
-		{"health path on another verb", "POST", "/api/health", "", 403},
-		{"health path prefix", "GET", "/api/healthz", "", 403},
+		{"health check", "GET", "/up", "", 200},
+		{"retired health path", "GET", "/api/health", "", 403},
 		{"ACME HTTP-01 challenge", "GET", "/.well-known/acme-challenge/token-value", "", 404},
 		{"other well-known path", "GET", "/.well-known/oauth-protected-resource", "", 403},
 	} {
@@ -175,5 +166,5 @@ func TestWithoutAnOriginSecretNothingButTheHealthCheckIsServed(t *testing.T) {
 
 	client.Get("/login").AssertForbidden()
 	client.WithHeader("X-Morgenblau-Origin-Secret", "").Get("/login").AssertForbidden()
-	client.Get("/api/health").AssertOK()
+	client.Get("/up").AssertOK()
 }

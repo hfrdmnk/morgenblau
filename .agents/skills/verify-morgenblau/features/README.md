@@ -25,7 +25,7 @@ What Morgenblau does, how a user reaches each feature, and what proves it works.
 UI and public:
 
 - [Sign in and out](./sign-in.md): `/login`, OAuth sign-in with the run's handle, the dev `Log me in` button, anonymous redirects, the account menu and `Log out`.
-- [Public pages](./public-pages.md): `/about`, `/up` and `/api/health`, OAuth client metadata, `/__dev/login` availability.
+- [Public pages](./public-pages.md): `/about`, `/up`, OAuth client metadata, `/__dev/login` availability.
 - [Daily digest](./digest.md): `/` and `/?date=`, the header date navigation, the `Digest/Index` and `Entries/Show` page props.
 - [From the past week](./catchup.md): `/catchup`, its page props, and the reader's ten-second opens.
 - [Entry reader](./entry-reader.md): `/entry/<slug>`, `Load the full article` (extract), newsletter inline assets and `Load images`, `Back to digest`.

@@ -7,14 +7,14 @@ Help article: none
 ## Sub-features
 
 - `about` `/about` is a server-rendered page describing Morgenblau (`handlers/about`, `resources/views/about.html`).
-- `health` `/up` is the framework's health check (`Routes.Health` in `bootstrap/app.go`): `200` before any middleware runs, and what `verify:up` waits for. `/api/health` checks the database: `200` with `{"status":"up"}`, or `503` with `{"status":"down"}` and no error detail when the ping fails (`handlers/health`; not drivable on a live instance, covered by `TestHealthReportsTheDatabase` in `tests/feature/oauth_client_test.go`).
+- `health` `/up` is the framework's health check (`Routes.Health` in `bootstrap/app.go`): `200` before any middleware runs, and what `verify:up` waits for. Laravel Cloud probes it.
 - `web-feed` `GET /feed/<id>`, and its legacy alias `GET /web/<id>`, serve a generated feed as RSS without a session, so other feed readers can follow it too; an unknown id is `404` ([generated-feeds](./generated-feeds.md)).
 - `oauth-metadata` `/oauth-client-metadata.json` and `/oauth-jwks.json` serve the OAuth client documents (`handlers/oauthclient`).
 - `dev-routes-local-only` `/__dev/*` is served only when `APP_ENV=local`; `/__dev/login` also needs `DEV_LOGIN_ENABLED=true` and a valid account (`DevLoginEnabled` in `handlers/sessions`, `LoadDevConfig` in `atsession/dev.go`), which `up` creates on the run's PDS.
 
 ## How to reach it
 
-- Browser or HTTP: `/about`, `/up`, `/api/health`, `/feed/<id>`, `/web/<id>`, `/oauth-client-metadata.json`, `/oauth-jwks.json` (`routes/bare.go`, `routes/public.go`).
+- Browser or HTTP: `/about`, `/up`, `/feed/<id>`, `/web/<id>`, `/oauth-client-metadata.json`, `/oauth-jwks.json` (`routes/bare.go`, `routes/public.go`).
 
 ## Drive and prove
 
@@ -23,7 +23,7 @@ Preconditions:
 - Instance up. No login.
 
 - **About.** `$V verify:visit $S GET /about --anon --out about`: `200`, HTML with `<h1>Morgenblau</h1>`. `$V verify:browser $S -- open /about` and `screenshot --filename=about.png`.
-- **Health.** `GET /up --anon --out up`: `200`. `GET /api/health --anon --out health`: `200`, `{"status":"up"}`.
+- **Health.** `GET /up --anon --out up`: `200`.
 - **OAuth documents.** `GET /oauth-client-metadata.json --anon --out client-metadata` and `GET /oauth-jwks.json --anon --out jwks`: `200` JSON each. The JWKS must hold only public key members (no `d`): `jq '[.keys[] | has("d")] | any' $E/jwks.json` is `false`. On an instance the client is in loopback mode and `keys` is usually empty, which makes that check vacuous; record the key count.
 - **Generated feed.** With a `web_sources` row arranged as in [generated-feeds](./generated-feeds.md), `GET /feed/<id> --anon --out web-feed-anon`: `200`, `<rss version="2.0">` with one `<item>` per stored post; `GET /web/<id> --anon` serves the same body. `GET /feed/unknown --anon` and `GET /web/unknown --anon`: `404`.
 - **Dev login availability.** `GET /__dev/login --anon --out dev-login`: `{"enabled":true}` on a doctor-exit-0 run, `404` otherwise. `GET /dev/login --anon` matches no route: `404`, never the dev login.
@@ -33,7 +33,7 @@ Preconditions:
 
 - `about.json` + `.status`, `about.png`
 - `web-feed-anon.json`
-- `up.status`, `health.json`, `client-metadata.json`, `jwks.json`, `dev-login.json`
+- `up.status`, `client-metadata.json`, `jwks.json`, `dev-login.json`
 
 ## Gotchas
 
