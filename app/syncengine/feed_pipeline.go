@@ -75,7 +75,7 @@ func (p Pipeline) withDefaults(ctx context.Context) Pipeline {
 		p.Fetcher = svc.Fetcher
 	}
 	if p.Standard == nil {
-		p.Standard = standardfeed.NewClient(svc.Identity, svc.SafeClient)
+		p.Standard = svc.Publications
 	}
 	if p.Favicon == nil {
 		p.Favicon = func(ctx context.Context, siteURL string) (string, error) {
