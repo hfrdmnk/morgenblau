@@ -30,7 +30,11 @@ type ProcessReceipt struct {
 func (ProcessReceipt) JobName() string { return "newsletters.process-receipt" }
 
 func (ProcessReceipt) JobOptions() queue.Options {
-	return queue.Options{Tries: receiptRetries + 1}
+	backoff := make([]time.Duration, receiptRetries)
+	for i := range backoff {
+		backoff[i] = receiptBackoff(int64(i + 1))
+	}
+	return queue.Options{Tries: receiptRetries + 1, Backoff: backoff}
 }
 
 func (j ProcessReceipt) Handle(ctx context.Context) error {
@@ -38,13 +42,10 @@ func (j ProcessReceipt) Handle(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
-	laravel.Report(ctx, fmt.Errorf("newsletter receipt %s processing failed: %w", j.ReceiptID, err))
-	delay, markErr := markReceiptFailed(ctx, j.UserID, j.ReceiptID)
-	if markErr != nil {
+	if markErr := markReceiptFailed(ctx, j.UserID, j.ReceiptID, queue.AttemptOf(ctx).Number()); markErr != nil {
 		laravel.Report(ctx, fmt.Errorf("newsletter receipt %s retry state update failed: %w", j.ReceiptID, markErr))
-		return err
 	}
-	return queue.Release(delay)
+	return fmt.Errorf("newsletter receipt %s processing failed: %w", j.ReceiptID, err)
 }
 
 func SweepReceipts(ctx context.Context) (int, error) {
@@ -228,16 +229,15 @@ func deleteReceipt(ctx context.Context, userID int64, id string) error {
 	return err
 }
 
-func markReceiptFailed(ctx context.Context, userID int64, id string) (time.Duration, error) {
+func markReceiptFailed(ctx context.Context, userID int64, id string, attempt int) error {
 	attempts, err := owned("newsletter_receipts", userID).WhereEq("id", id).Value[int64](ctx, "attempts")
 	if err != nil {
-		return 0, err
+		return err
 	}
-	delay := receiptBackoff(attempts + 1)
 	_, err = owned("newsletter_receipts", userID).WhereEq("id", id).Update(ctx, db.Values{
-		"attempts": attempts + 1, "last_error": "processing failed", "next_attempt_at": date.Now(ctx).Add(delay),
+		"attempts": attempts + 1, "last_error": "processing failed", "next_attempt_at": date.Now(ctx).Add(sweepDelay(attempt)),
 	})
-	return delay, err
+	return err
 }
 
 func globalStorageBytes(ctx context.Context) (int64, error) {
@@ -307,6 +307,15 @@ func fitNormalizedMail(message normalizedMail) normalizedMail {
 func receiptBackoff(attempt int64) time.Duration {
 	attempt = min(max(attempt, 1), receiptRetries)
 	return time.Duration(1<<(attempt-1)) * time.Minute
+}
+
+func sweepDelay(attempt int) time.Duration {
+	backoff := ProcessReceipt{}.JobOptions().Backoff
+	delay := receiptBackoff(receiptRetries)
+	for _, wait := range backoff[min(max(attempt, 1), receiptRetries+1)-1:] {
+		delay += wait
+	}
+	return delay
 }
 
 func optionalString(value string) *string {
