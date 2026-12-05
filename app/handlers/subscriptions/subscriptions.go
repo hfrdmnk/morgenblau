@@ -28,7 +28,8 @@ type subscribe struct {
 
 func (f *subscribe) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.FeedURL, rule.Max(2048)),
+		rule.Field(&f.FeedURL, rule.When(f.Publication == "", rule.Required.Message("Feed URL is required")), rule.Max(2048)),
+		rule.Field(&f.Publication, rule.When(f.FeedURL != "", rule.Prohibited.Message("feedUrl and publication are mutually exclusive"))),
 		rule.Field(&f.SiteURL, rule.Max(2048)),
 	)
 }

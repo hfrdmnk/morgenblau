@@ -2,6 +2,8 @@ package importplans
 
 import (
 	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -14,8 +16,16 @@ type source struct {
 	CSV      string `json:"csv"`
 }
 
+func (f *source) Rules() validation.Rules {
+	const choose = "Choose OPML, YouTube, Skyreader, or Glean"
+	return validation.For(f, rule.Field(&f.Provider,
+		rule.Required.Message(choose),
+		rule.In("opml", "youtube", "skyreader", "glean").Message(choose),
+	))
+}
+
 func Store(r *web.Request) *web.Response {
-	form, err := r.Bind[source]()
+	form, err := r.Validate[source]()
 	if err != nil {
 		return web.Fail(err)
 	}

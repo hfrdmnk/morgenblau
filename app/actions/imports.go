@@ -140,7 +140,7 @@ func PrepareImport(ctx context.Context, sess *atsession.Session, provider, opmlD
 	}
 	collection, ok := importProviders[provider]
 	if !ok {
-		return ImportPlan{}, invalid("provider", "Choose OPML, YouTube, Skyreader, or Glean")
+		return ImportPlan{}, fmt.Errorf("import: unknown provider %q", provider)
 	}
 	records, err := atprepo.SessionWriter{}.ListRecords(ctx, sess, syntax.NSID(collection))
 	if err != nil {
@@ -171,9 +171,6 @@ func PrepareImport(ctx context.Context, sess *atsession.Session, provider, opmlD
 }
 
 func ImportSources(ctx context.Context, reader *models.User, sess *atsession.Session, repo pds.ConditionalRepo, sources []ImportSource) (ImportResult, error) {
-	if len(sources) == 0 || len(sources) > MaxImportBatch {
-		return ImportResult{}, invalid("sources", fmt.Sprintf("Import between 1 and %d sources per batch", MaxImportBatch))
-	}
 	plan := prepareImportSources(sources)
 	if len(plan.Warnings) != 0 {
 		return ImportResult{}, invalid("sources", strings.Join(plan.Warnings, "; "))

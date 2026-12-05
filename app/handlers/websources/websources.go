@@ -13,6 +13,8 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -53,15 +55,16 @@ type sourceWire struct {
 	AnchorRejected websource.AnchorRejection `json:"anchorRejected,omitempty"`
 }
 
+func (f *generate) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.URL, rule.Required.Message("url is required")))
+}
+
 func Store(r *web.Request) *web.Response {
-	body, err := r.Bind[generate]()
+	body, err := r.Validate[generate]()
 	if err != nil {
 		return web.Fail(err)
 	}
 	body.URL = strings.TrimSpace(body.URL)
-	if body.URL == "" {
-		return fail(r, failure{status: http.StatusBadRequest, code: "invalid_request", field: "url", message: "url is required"})
-	}
 	ctx := context.WithoutCancel(r.Context())
 	preview, err := services.From(r).WebSources.Create(ctx, models.CurrentUser(r).ID, body.URL, strings.TrimSpace(body.AnchorURL))
 	if err != nil {

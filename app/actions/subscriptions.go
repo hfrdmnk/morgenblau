@@ -74,12 +74,7 @@ type createdSubscription struct {
 func Subscribe(ctx context.Context, reader *models.User, sess *atsession.Session, repo pds.Repo, in NewSubscription) (Subscribed, error) {
 	in.FeedURL = strings.TrimSpace(in.FeedURL)
 	in.Publication = strings.TrimSpace(in.Publication)
-	switch {
-	case in.FeedURL == "" && in.Publication == "":
-		return Subscribed{}, invalid("feedUrl", "Feed URL is required")
-	case in.FeedURL != "" && in.Publication != "":
-		return Subscribed{}, invalid("publication", "feedUrl and publication are mutually exclusive")
-	case in.Publication != "":
+	if in.Publication != "" {
 		if _, err := syntax.ParseATURI(in.Publication); err != nil {
 			return Subscribed{}, invalid("publication", "publication must be an at:// URI")
 		}

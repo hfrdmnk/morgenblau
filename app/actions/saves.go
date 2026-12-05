@@ -61,9 +61,6 @@ type SaveSource struct {
 
 func SaveURL(ctx context.Context, reader *models.User, sess *atsession.Session, repo pds.Repo, itemURL, feedURL string) (Saved, error) {
 	itemURL, feedURL = strings.TrimSpace(itemURL), strings.TrimSpace(feedURL)
-	if itemURL == "" {
-		return Saved{}, invalid("itemUrl", "itemUrl is required")
-	}
 	existing, err := saveBy(ctx, reader.ID, "item_url", itemURL)
 	if err != nil || existing != nil {
 		return savedOf(existing), err

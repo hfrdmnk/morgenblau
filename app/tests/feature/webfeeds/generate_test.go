@@ -148,7 +148,6 @@ func TestGenerationFailuresComeBackAsErrorsKeyedByCode(t *testing.T) {
 		message     string
 		retryAfter  string
 	}{
-		{"missing url", "  ", nil, http.StatusBadRequest, "invalid_request", "url", "url is required", ""},
 		{"invalid url", "ftp://news.example.com/", nil, http.StatusBadRequest, "invalid_request", "url", "Enter a web address that starts with http:// or https://", ""},
 		{"unreachable", "https://news.example.com/", fmt.Errorf("%w: dial tcp: connection refused", websource.ErrUnreachable), http.StatusBadGateway, "upstream_error", "upstream_error", "Couldn't reach that site", ""},
 		{"browser built", "https://news.example.com/", websource.ErrBrowserBuilt, http.StatusUnprocessableEntity, "browser_built", "browser_built", "This site builds its post list in the browser, so Morgenblau can't follow it yet.", ""},
@@ -169,6 +168,14 @@ func TestGenerationFailuresComeBackAsErrorsKeyedByCode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGeneratingWithoutAURLIsInvalid(t *testing.T) {
+	reader, _ := generateFrom(t, &generator{generated: exampleGenerated()}, 0)
+
+	postSource(reader, url.Values{"url": {"  "}}).AssertOK().AssertInvalidMessage("url", "url is required")
+	reader.PostJSON("/web-sources", map[string]string{"url": "  "}).AssertUnprocessable().
+		AssertExactJSON(map[string]any{"message": "url is required", "errors": map[string]any{"url": []any{"url is required"}}})
 }
 
 func TestGeneratingWithoutAGeneratorIsUnavailable(t *testing.T) {

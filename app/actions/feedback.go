@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -25,15 +24,12 @@ import (
 
 const (
 	maxFeedbackMessageRunes = 5000
-	maxFeedbackImages       = 5
 	maxFeedbackImageBytes   = 12 << 20
 	maxFeedbackContext      = 40
 	maxFeedbackKeyRunes     = 40
 	maxFeedbackValueRunes   = 500
 	feedbackPerReaderHour   = 10
 )
-
-var feedbackImageTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 type Feedback struct {
 	Message   string
@@ -104,15 +100,9 @@ func feedbackImages(uploads []*web.Upload) ([]mail.Attachment, error) {
 	var images []mail.Attachment
 	var total int64
 	for _, upload := range uploads {
-		if len(images) == maxFeedbackImages {
-			return nil, invalid("images", fmt.Sprintf("Attach up to %d images.", maxFeedbackImages))
-		}
 		total += upload.Size
 		if total > maxFeedbackImageBytes {
 			return nil, &Failure{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large", Field: "images", Message: fmt.Sprintf("Images can add up to %d MB.", maxFeedbackImageBytes>>20)}
-		}
-		if !slices.Contains(feedbackImageTypes, upload.ContentType()) {
-			return nil, invalid("images", "Attach images as PNG, JPEG, GIF or WebP.")
 		}
 		images = append(images, mail.AttachUpload(upload, upload.Name))
 	}
@@ -121,9 +111,6 @@ func feedbackImages(uploads []*web.Upload) ([]mail.Attachment, error) {
 
 func feedbackMessage(raw string) (string, error) {
 	message := strings.TrimSpace(strings.ReplaceAll(raw, "\r\n", "\n"))
-	if message == "" {
-		return "", invalid("message", "Write a message.")
-	}
 	if utf8.RuneCountInString(message) > maxFeedbackMessageRunes {
 		return "", invalid("message", fmt.Sprintf("Keep your message under %d characters.", maxFeedbackMessageRunes))
 	}

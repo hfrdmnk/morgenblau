@@ -1,6 +1,8 @@
 package feedback
 
 import (
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -13,8 +15,22 @@ type submission struct {
 	Images  []*web.Upload `json:"images"`
 }
 
+const maxImages = 5
+
+var imageTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
+
+func (f *submission) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Message, rule.Required.Message("Write a message.")),
+		rule.Field(&f.Images,
+			rule.Max(maxImages).Message("Attach up to :max images."),
+			rule.Each(rule.Mimes(imageTypes...).Message("Attach images as PNG, JPEG, GIF or WebP.")),
+		),
+	)
+}
+
 func Store(r *web.Request) *web.Response {
-	form, err := r.Bind[submission]()
+	form, err := r.Validate[submission]()
 	if err != nil {
 		return web.Fail(err)
 	}

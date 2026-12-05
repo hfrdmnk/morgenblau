@@ -119,8 +119,8 @@ func TestWithOnlyAScopeAndKeyTheAppSignsInAsALoopbackClient(t *testing.T) {
 	}))
 
 	client.Get("/login").AssertOK().AssertInertia("Auth/Login")
-	client.WithoutRedirects().Post("/oauth/login", map[string][]string{"handle": {"reader.example"}}).
-		AssertStatus(303).AssertRedirect("/login?error=handle&handle=reader.example")
+	client.WithoutRedirects().From("/login").Post("/oauth/login", map[string][]string{"handle": {"reader.example"}}).
+		AssertFound().AssertRedirect("/login").AssertInvalid("handle")
 	client.Get("/oauth-client-metadata.json").AssertOK().
 		AssertJSONPath("redirect_uris", []any{"http://127.0.0.1:8000/oauth/callback"}).
 		AssertJSONPath("token_endpoint_auth_method", "none").

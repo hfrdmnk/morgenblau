@@ -45,24 +45,25 @@ func TestSignInStartsTheFlowAtTheHandlesAuthorizationServer(t *testing.T) {
 		AssertConflict().AssertHeader("X-Inertia-Location", signIn.authorize)
 }
 
-func TestSignInWithoutAHandleIsABadRequest(t *testing.T) {
+func TestSignInWithoutAHandleIsInvalid(t *testing.T) {
 	client := tests.New(t)
 	installSignIn(client, &fakeSignIn{})
 
-	client.Post("/oauth/login", url.Values{"handle": {"  "}}).AssertBadRequest().AssertSee("handle is required")
+	client.WithoutRedirects().From("/login").Post("/oauth/login", url.Values{"handle": {"  "}}).
+		AssertRedirect("/login").AssertInvalidMessage("handle", "The handle field is required.")
 }
 
 func TestAHandleThatCannotStartSignInGoesBackToTheLoginPage(t *testing.T) {
 	client := tests.New(t)
-	installSignIn(client, &fakeSignIn{startErr: errors.New("bad handle")})
+	signIn := &fakeSignIn{startErr: errors.New("bad handle")}
+	installSignIn(client, signIn)
 
-	res := client.WithoutRedirects().Post("/oauth/login", url.Values{"handle": {" someone&else.example "}}).AssertStatus(303)
-	location, err := url.Parse(res.Header.Get("Location"))
-	if err != nil || location.Path != "/login" {
-		t.Fatalf("Location = %q", res.Header.Get("Location"))
-	}
-	if query := location.Query(); query.Get("error") != "handle" || query.Get("handle") != "someone&else.example" {
-		t.Errorf("query = %v", query)
+	client.WithoutRedirects().From("/login").Post("/oauth/login", url.Values{"handle": {" someone&else.example "}}).
+		AssertFound().AssertRedirect("/login").
+		AssertInvalidMessage("handle", "Couldn’t start sign-in with that handle. Check the spelling and try again.").
+		AssertSessionHasInput("handle", "someone&else.example")
+	if signIn.startedWith != "someone&else.example" {
+		t.Errorf("StartAuthFlow called with %q", signIn.startedWith)
 	}
 }
 
@@ -121,14 +122,14 @@ func TestSignInRoutesShareOneBudgetPerClient(t *testing.T) {
 	installSignIn(client, &fakeSignIn{})
 
 	for i := range 10 {
-		client.Post("/oauth/login", nil).AssertBadRequest()
+		client.WithoutRedirects().Post("/oauth/login", nil).AssertInvalid("handle")
 		_ = i
 	}
 	client.Get("/oauth/callback").AssertTooManyRequests()
-	client.WithIP("198.51.100.7").Post("/oauth/login", nil).AssertBadRequest()
+	client.WithIP("198.51.100.7").WithoutRedirects().Post("/oauth/login", nil).AssertInvalid("handle")
 
 	client.Travel(time.Minute)
-	client.Post("/oauth/login", nil).AssertBadRequest()
+	client.WithoutRedirects().Post("/oauth/login", nil).AssertInvalid("handle")
 }
 
 func TestLogoutEndsThePDSSessionAndSignsTheReaderOut(t *testing.T) {

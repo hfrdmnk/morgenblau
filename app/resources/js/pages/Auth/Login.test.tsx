@@ -29,12 +29,21 @@ test('opening the sign-in page clears the previous reader’s offline copies', a
     expect(await api('/api/digest', { offline: true }).catch((e: unknown) => e)).toBeInstanceOf(TypeError);
 });
 
-test('the server’s error code and handle come back as an inline error and a prefilled field', async () => {
-    const page = await renderPage(() => <Login error="handle" handle="reader.example" />);
+test('the handle’s validation error shows inline under the field', async () => {
+    const page = await renderPage(() => <Login />, {
+        props: { errors: { handle: 'Couldn’t start sign-in with that handle. Check the spelling and try again.' } },
+    });
+    cleanup = page.unmount;
+
+    expect(page.container.querySelector('[role="alert"]')!.textContent).toContain('Couldn’t start sign-in');
+});
+
+test('a failed callback’s error code and the handle come back as an inline error and a prefilled field', async () => {
+    const page = await renderPage(() => <Login error="callback" handle="reader.example" />);
     cleanup = page.unmount;
 
     expect(page.container.querySelector<HTMLInputElement>('#handle')!.value).toBe('reader.example');
-    expect(page.container.querySelector('[role="alert"]')!.textContent).toContain('Couldn’t start sign-in');
+    expect(page.container.querySelector('[role="alert"]')!.textContent).toContain('Sign-in didn’t finish');
 });
 
 test('the handle form posts to the OAuth login route through Inertia', async () => {

@@ -11,6 +11,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/httpclient"
 	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -27,13 +29,14 @@ type lookup struct {
 	Feed string `json:"feed"`
 }
 
+func (f *lookup) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Feed, rule.Required))
+}
+
 func Show(r *web.Request) *web.Response {
 	query, err := r.Query[lookup]()
 	if err != nil {
 		return web.Fail(err)
-	}
-	if query.Feed == "" {
-		return web.Abortf(http.StatusBadRequest, "feed is required")
 	}
 	icon, err := model.Query[models.Feed]().WhereEq("feed_url", query.Feed).Value[*string](r, "icon_url")
 	if db.IsNotFound(err) || err == nil && (icon == nil || *icon == "") {

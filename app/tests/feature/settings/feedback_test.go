@@ -222,7 +222,7 @@ func TestFeedbackRejectsWhatItCannotSend(t *testing.T) {
 	}{
 		"blank message":     {feedbackForm{message: "  \n "}, "message", "Write a message."},
 		"message too long":  {feedbackForm{message: strings.Repeat("a", 5001)}, "message", "Keep your message under 5000 characters."},
-		"not an image":      {feedbackForm{message: "Hi", images: []feedbackImage{{"notes.png", []byte("plain text pretending")}}}, "images", "Attach images as PNG, JPEG, GIF or WebP."},
+		"not an image":      {feedbackForm{message: "Hi", images: []feedbackImage{{"notes.png", []byte("plain text pretending")}}}, "images.0", "Attach images as PNG, JPEG, GIF or WebP."},
 		"too many images":   {feedbackForm{message: "Hi", images: sixImages}, "images", "Attach up to 5 images."},
 		"images too large":  {feedbackForm{message: "Hi", images: []feedbackImage{{"a.png", half}, {"b.png", half}}}, "images", "Images can add up to 12 MB."},
 		"malformed context": {feedbackForm{message: "Hi", context: "{not json"}, "context", "The browser details are malformed."},
