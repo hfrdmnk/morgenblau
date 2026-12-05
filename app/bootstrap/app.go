@@ -38,7 +38,6 @@ func Options() laravel.Options {
 				m.Global.Prepend(web.WrapMiddleware(origin.Cloudflare(os.Getenv("CLOUDFLARE_ORIGIN_SECRET"))))
 			}
 			m.Web.Append(auth.Session[models.User]{})
-			m.Web.Append(readers.DefaultBodyLimit)
 			m.Web.Append(readers.Resume{})
 
 			m.Web.Append(inertia.Middleware{

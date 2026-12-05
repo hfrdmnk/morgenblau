@@ -170,22 +170,6 @@ func (HoldSession) Handle(r *web.Request, next web.Next) *web.Response {
 	return next(r.WithContext(atsession.With(r.Context(), fresh)))
 }
 
-type BodyLimit struct {
-	Bytes int64
-}
-
-var (
-	DefaultBodyLimit  = BodyLimit{Bytes: 1 << 20}
-	FeedbackBodyLimit = BodyLimit{Bytes: 13 << 20}
-)
-
-func (m BodyLimit) Handle(r *web.Request, next web.Next) *web.Response {
-	limits := r.Limits()
-	limits.Body, limits.Uploads = m.Bytes, m.Bytes
-	r.SetLimits(limits)
-	return next(r)
-}
-
 type errorBody struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`

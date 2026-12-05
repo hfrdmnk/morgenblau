@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 
 	"app/handlers/exports"
 	"app/handlers/feedback"
@@ -14,6 +15,8 @@ import (
 	"app/readers"
 )
 
+const feedbackBodyLimit = 13 << 20
+
 func settings(route *routing.Router, cfg *config.Config) {
 	reader := route.Middleware(readers.Authenticate{})
 	reader.Inertia("/settings", "Settings/General")
@@ -22,7 +25,7 @@ func settings(route *routing.Router, cfg *config.Config) {
 	reader.Get("/settings/import", imports.Show)
 
 	reader.Put("/settings/public-following", followinglists.Update)
-	reader.Post("/feedback", feedback.Store).Middleware(readers.FeedbackBodyLimit)
+	reader.Post("/feedback", feedback.Store).Limits(web.Limits{Body: feedbackBodyLimit, Uploads: feedbackBodyLimit})
 
 	session := reader.Middleware(readers.HoldSession{})
 	session.Get("/settings/export.opml", exports.Show)

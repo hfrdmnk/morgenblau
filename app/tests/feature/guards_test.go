@@ -18,6 +18,8 @@ import (
 	"app/tests"
 )
 
+const formContent = "application/x-www-form-urlencoded"
+
 const unauthenticatedBody = `{"code":"unauthenticated","message":"Your session ended. Sign in again."}`
 
 func TestGuestsAreSentToTheLoginPageAndAPICallsGetTheSessionEndedEnvelope(t *testing.T) {
@@ -89,10 +91,15 @@ func TestRequestBodiesAreCappedAtOneMiBAndFeedbackAtThirteen(t *testing.T) {
 	client := tests.New(t, withProbeRoutes())
 	reader, _, _ := tests.SignIn(t, client)
 
-	reader.PostBody("/api/probe/body", "application/octet-stream", bytes.Repeat([]byte("a"), 1<<20)).AssertNoContent()
-	reader.PostBody("/api/probe/body", "application/octet-stream", bytes.Repeat([]byte("a"), 1<<20+1)).AssertStatus(413)
-	reader.PostBody("/api/feedback-probe", "application/octet-stream", bytes.Repeat([]byte("a"), 13<<20)).AssertNoContent()
-	reader.PostBody("/api/feedback-probe", "application/octet-stream", bytes.Repeat([]byte("a"), 13<<20+1)).AssertStatus(413)
+	reader = reader.WithoutRedirects()
+	form := func(field string, size int) []byte {
+		return append([]byte(field+"="), bytes.Repeat([]byte("a"), size-len(field)-1)...)
+	}
+
+	reader.PostBody("/sources", formContent, form("feedUrl", 1<<20)).AssertFound().AssertInvalid("feedUrl")
+	reader.PostBody("/sources", formContent, form("feedUrl", 1<<20+1)).AssertStatus(413)
+	reader.PostBody("/feedback", formContent, form("message", 13<<20)).AssertFound()
+	reader.PostBody("/feedback", formContent, form("message", 13<<20+1)).AssertStatus(413)
 }
 
 func TestPDSWritesWaitForTheReadersSessionLock(t *testing.T) {
