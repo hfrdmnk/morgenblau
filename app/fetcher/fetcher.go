@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	WorkerPoolSize = 16
+	WorkerPoolSize = 48
 	PerHostCap     = 2
 	MaxRedirects   = 5
 	MaxBodyBytes   = 5 << 20
