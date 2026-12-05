@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"go.laravel.com/queue"
-
 	"app/actions"
 	"app/events"
 	"app/jobs"
@@ -32,9 +30,6 @@ func SyncOnRequest(ctx context.Context, e events.ReaderNeedsSync) error {
 	return nil
 }
 
-func FetchRequestedFeed(ctx context.Context, e events.FeedNeedsFetch) error {
-	if _, err := queue.Dispatch(ctx, jobs.FetchFeed{RunID: e.RunID}); err != nil {
-		return fmt.Errorf("queue the fetch for run %s: %w", e.RunID, err)
-	}
-	return nil
+func FetchRequestedFeed(e events.FeedNeedsFetch) jobs.FetchFeed {
+	return jobs.FetchFeed{RunID: e.RunID}
 }

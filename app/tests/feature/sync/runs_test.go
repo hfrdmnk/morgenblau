@@ -3,6 +3,7 @@ package sync_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"go.laravel.com/event"
 	"go.laravel.com/inertia"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/queue"
 	"go.laravel.com/queuetest"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -241,6 +243,31 @@ func TestTheFeedNeedsFetchListenerQueuesTheFetchForItsRun(t *testing.T) {
 	}
 
 	queue.AssertPushed(func(job queuetest.Job[jobs.FetchFeed]) bool { return job.Job.RunID == "01JEXAMPLERUN" })
+}
+
+func TestAFetchFeedJobQueuedBeforeTheListenerWasQueuedStillRuns(t *testing.T) {
+	client := tests.New(t, laraveltest.Queue("database"))
+	user := client.Create(factories.User)
+	feed := newFeedServer(t, "")
+	feed.serve(http.StatusOK, rssLinked(feed.URL+"/", `<item><title>Post</title><link>https://site.example.com/post</link><guid>post</guid></item>`))
+	allowFeeds(client, feed)
+	stored := catalogFeed(client, feed.URL+"/feed.xml")
+	run := client.Create(factories.SyncRun, func(r *models.SyncRun) {
+		r.UserID, r.FeedID, r.Kind, r.Status = &user.ID, &stored.ID, models.SyncRunFetchFeed, models.SyncRunPending
+	})
+
+	if _, err := queue.Dispatch(client.Context(), jobs.FetchFeed{RunID: run.ID}); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := db.Table("jobs").Value[string](client.Context(), "payload")
+	if err != nil || !strings.Contains(payload, `"job":"app/jobs.FetchFeed"`) {
+		t.Fatalf("payload = %s, %v, want the job stored under the name existing queued fetches carry", payload, err)
+	}
+	client.Command("queue:work --stop-when-empty").AssertSuccessful()
+
+	if got := runOf(t, client.Context(), run.ID); got.Status != models.SyncRunDone {
+		t.Errorf("run = %s, want done", got.Status)
+	}
 }
 
 func TestActiveRunAndRunForAreScopedToTheReader(t *testing.T) {
