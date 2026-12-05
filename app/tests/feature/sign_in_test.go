@@ -118,7 +118,7 @@ func TestTheCallbackAdmitsOnlyInvitedAccountsDuringTheAlpha(t *testing.T) {
 	installSignIn(client, denied)
 
 	client.WithoutRedirects().Get("/oauth/callback?did=did:plc:allowed&state=s&code=c").
-		AssertForbidden().AssertSee("This account is not invited to the Morgenblau alpha.").AssertHeaderMissing("Location").AssertGuest()
+		AssertStatus(303).AssertRedirect("/login?error=alpha").AssertGuest()
 	if len(denied.loggedOut) != 1 || denied.loggedOut[0] != "did:plc:other|sid-1" {
 		t.Errorf("denied OAuth session cleanup = %v", denied.loggedOut)
 	}

@@ -28,7 +28,8 @@ func Show(r *web.Request) *web.Response {
 		if err := svc.SignIn.Logout(r, sess.AccountDID, sess.SessionID); err != nil {
 			slog.WarnContext(r, "denied alpha session cleanup failed", "err", err)
 		}
-		return web.Abortf(http.StatusForbidden, "This account is not invited to the Morgenblau alpha.")
+		slog.InfoContext(r, "alpha sign-in denied", "did", sess.AccountDID)
+		return web.RedirectRoute("login").WithQuery(url.Values{"error": {"alpha"}}).WithStatus(http.StatusSeeOther)
 	}
 	if err := readers.SignIn(r, sess.AccountDID, sess.SessionID); err != nil {
 		return web.Fail(err)

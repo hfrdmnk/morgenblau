@@ -1,19 +1,26 @@
 import { Form, router, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { AlertIcon } from '@/components/icons';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Button } from '@/components/ui/button';
 import { Autocomplete, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
+import { Link } from '@/components/ui/link';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { api, clearOfflineCopies } from '@/lib/api';
 import { PATHS } from '@/lib/paths';
 
-const LOGIN_ERRORS: Record<string, string> = {
+const LOGIN_ERRORS: Record<string, ReactNode> = {
     callback: 'Sign-in didn’t finish. Try again.',
+    alpha: (
+        <>
+            Morgenblau is in an invite-only alpha while I finish the essentials. Sign up to my newsletter on{' '}
+            <Link href="https://morgen.blue">morgen.blue</Link> to follow the progress and hear when it opens up.
+        </>
+    ),
 };
 
 const TYPEAHEAD_SEARCH = 'https://typeahead.waow.tech/xrpc/tech.waow.typeahead.searchActors';
@@ -66,7 +73,7 @@ export default function Login({ error = null, handle = '', devLoginEnabled = fal
     );
 }
 
-function HandleField({ error, handle }: { error?: string; handle: string }) {
+function HandleField({ error, handle }: { error?: ReactNode; handle: string }) {
     const [value, setValue] = useState(handle);
     const [search, setSearch] = useState('');
     const [open, setOpen] = useState(false);
@@ -96,7 +103,7 @@ function HandleField({ error, handle }: { error?: string; handle: string }) {
                     autoComplete="username"
                     autoCapitalize="none"
                     autoFocus={!window.matchMedia('(pointer: coarse)').matches}
-                    aria-describedby={error && 'handle-error'}
+                    aria-describedby={error ? 'handle-error' : undefined}
                     aria-invalid={Boolean(error)}
                     onBlur={() => setOpen(false)}
                     onKeyDown={(event) => {
@@ -175,7 +182,6 @@ function DevelopmentLogin() {
     function login() {
         const fail = () => {
             setError(true);
-            setPending(false);
             return false;
         };
         router.post(PATHS.devLogin, undefined, {
@@ -183,6 +189,7 @@ function DevelopmentLogin() {
                 setPending(true);
                 setError(false);
             },
+            onFinish: () => setPending(false),
             onHttpException: fail,
             onNetworkError: fail,
         });

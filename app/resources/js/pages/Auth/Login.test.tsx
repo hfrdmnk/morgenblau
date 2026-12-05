@@ -46,6 +46,15 @@ test('a failed callback’s error code and the handle come back as an inline err
     expect(page.container.querySelector('[role="alert"]')!.textContent).toContain('Sign-in didn’t finish');
 });
 
+test('an account outside the alpha is pointed to the newsletter on morgen.blue', async () => {
+    const page = await renderPage(() => <Login error="alpha" />);
+    cleanup = page.unmount;
+
+    const alert = page.container.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('invite-only alpha');
+    expect(alert.querySelector('a')!.getAttribute('href')).toBe('https://morgen.blue');
+});
+
 test('the handle form posts to the OAuth login route through Inertia', async () => {
     const page = await renderPage(() => <Login handle="reader.example" />);
     cleanup = page.unmount;

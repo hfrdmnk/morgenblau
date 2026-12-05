@@ -1,7 +1,9 @@
 package devlogins
 
 import (
+	"log/slog"
 	"net/http"
+	"net/url"
 
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
@@ -27,7 +29,8 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusBadGateway, "Could not sign in to the development account. Check the server credentials and try again.").WithHeader("Cache-Control", "no-store")
 	}
 	if !svc.Allowlist.Allows(sess.Data.AccountDID) {
-		return web.Abortf(http.StatusForbidden, "This account is not invited to the Morgenblau alpha.").WithHeader("Cache-Control", "no-store")
+		slog.InfoContext(r, "alpha sign-in denied", "did", sess.Data.AccountDID)
+		return web.RedirectRoute("login").WithQuery(url.Values{"error": {"alpha"}}).WithStatus(http.StatusSeeOther).WithHeader("Cache-Control", "no-store")
 	}
 	if err := readers.SignIn(r, sess.Data.AccountDID, sess.Data.SessionID); err != nil {
 		return web.Fail(err)

@@ -125,5 +125,5 @@ func TestAFailedDevLoginDoesNotLeakTheUpstreamError(t *testing.T) {
 func TestDevLoginCannotBypassTheAlpha(t *testing.T) {
 	client, _ := devLoginClient(t, map[string]string{"ALPHA_ENABLED": "true", "ALPHA_ALLOWED_DIDS": "did:plc:someoneelse"})
 
-	client.Post("/__dev/login", nil).AssertForbidden().AssertSee("This account is not invited to the Morgenblau alpha.").AssertGuest()
+	client.WithoutRedirects().Post("/__dev/login", nil).AssertStatus(303).AssertRedirect("/login?error=alpha").AssertGuest()
 }
