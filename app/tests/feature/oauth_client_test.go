@@ -89,11 +89,10 @@ func TestTheOAuthClientDocumentsAllowAnyOrigin(t *testing.T) {
 	client := tests.New(t, oauthClientEnv(t, true))
 
 	for _, path := range []string{"/oauth-client-metadata.json", "/oauth-jwks.json"} {
-		client.Get(path).AssertOK().
+		client.WithHeader("Origin", "https://client.example.com").Get(path).AssertOK().
 			AssertHeader("Access-Control-Allow-Origin", "*").
-			AssertHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH").
-			AssertHeader("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token").
-			AssertHeader("Access-Control-Allow-Credentials", "false")
+			AssertHeaderMissing("Access-Control-Allow-Credentials")
+		client.Get(path).AssertOK().AssertHeaderMissing("Access-Control-Allow-Origin")
 	}
 }
 

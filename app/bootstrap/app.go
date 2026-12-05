@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"net/http"
 	"os"
 
 	laravel "go.laravel.com"
@@ -9,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -37,6 +39,12 @@ func Options() laravel.Options {
 			if origin.Guarded(cfg.App.Env) {
 				m.Global.Prepend(web.WrapMiddleware(origin.Cloudflare(os.Getenv("CLOUDFLARE_ORIGIN_SECRET"))))
 			}
+			m.Replace(middleware.HandleCORS{
+				Paths:          []string{"user/*/following.json", "user/*/following.opml", "oauth-client-metadata.json", "oauth-jwks.json", "feed/*", "web/*"},
+				AllowedOrigins: []string{"*"},
+				AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions, http.MethodPatch},
+				AllowedHeaders: []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
+			})
 			m.Web.Append(auth.Session[models.User]{})
 			m.Web.Append(readers.Resume{})
 

@@ -23,11 +23,6 @@ import (
 )
 
 func Feed(w http.ResponseWriter, r *http.Request) {
-	h := w.Header()
-	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
-	h.Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-CSRF-Token")
-	h.Set("Access-Control-Allow-Credentials", "false")
 	services.From(r.Context()).WebSources.PublicFeedHandler().ServeHTTP(w, r)
 }
 

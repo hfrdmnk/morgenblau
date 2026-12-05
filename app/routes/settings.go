@@ -1,8 +1,6 @@
 package routes
 
 import (
-	"net/http"
-
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -36,7 +34,6 @@ func settings(route *routing.Router, cfg *config.Config) {
 func publicFollowing(route *routing.Router) {
 	for _, format := range []string{followinglists.JSON, followinglists.OPML} {
 		path := "/user/{did}/following." + format
-		route.Handle("GET "+path, followinglists.Show(format))
-		route.Handle("OPTIONS "+path, http.HandlerFunc(followinglists.Preflight))
+		route.Get(path, followinglists.Show(format))
 	}
 }
