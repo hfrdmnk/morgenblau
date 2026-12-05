@@ -114,7 +114,7 @@ type Guest struct{}
 
 func (Guest) Handle(r *web.Request, next web.Next) *web.Response {
 	if atsession.From(r) != nil {
-		return web.Redirect("/")
+		return web.RedirectRoute("digest")
 	}
 	return next(r)
 }
@@ -195,7 +195,7 @@ func refuseGuest(r *web.Request) *web.Response {
 	if isAPI(r) {
 		return web.JSON(errorBody{Code: "unauthenticated", Message: "Your session ended. Sign in again."}).WithStatus(http.StatusUnauthorized)
 	}
-	return web.Redirect("/login")
+	return web.RedirectRoute("login")
 }
 
 func isAPI(r *web.Request) bool {

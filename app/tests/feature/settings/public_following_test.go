@@ -213,7 +213,8 @@ func TestGuestsCannotToggleAList(t *testing.T) {
 	client := newClient(t)
 	client.WithoutRedirects().Get("/settings/export").AssertRedirect("/login")
 	res := visit(t, client, http.MethodPut, "/settings/public-following", map[string]any{"enabled": true})
-	if !slices.Contains([]int{http.StatusFound, http.StatusSeeOther}, res.Status) || res.Header.Get("Location") != "/login" {
-		t.Errorf("guest toggle = %d %q, want a redirect to /login", res.Status, res.Header.Get("Location"))
+	if !slices.Contains([]int{http.StatusFound, http.StatusSeeOther}, res.Status) {
+		t.Errorf("guest toggle = %d, want a redirect to the login route", res.Status)
 	}
+	res.AssertRedirectToRoute("login")
 }

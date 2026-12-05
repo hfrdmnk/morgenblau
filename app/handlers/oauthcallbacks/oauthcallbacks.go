@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"go.laravel.com/web"
@@ -21,7 +22,7 @@ func Show(r *web.Request) *web.Response {
 		} else {
 			slog.WarnContext(r, "ProcessCallback failed", "err", err)
 		}
-		return web.Redirect("/login?error=callback").WithStatus(http.StatusSeeOther)
+		return web.RedirectRoute("login").WithQuery(url.Values{"error": {"callback"}}).WithStatus(http.StatusSeeOther)
 	}
 	if !svc.Allowlist.Allows(sess.AccountDID) {
 		if err := svc.SignIn.Logout(r, sess.AccountDID, sess.SessionID); err != nil {
@@ -32,5 +33,5 @@ func Show(r *web.Request) *web.Response {
 	if err := readers.SignIn(r, sess.AccountDID, sess.SessionID); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/")
+	return web.RedirectRoute("digest")
 }

@@ -67,7 +67,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	inertia.ClearHistory(r)
-	return web.Redirect("/login")
+	return web.RedirectRoute("login")
 }
 
 func endPDSSession(r *web.Request, user *models.User) {

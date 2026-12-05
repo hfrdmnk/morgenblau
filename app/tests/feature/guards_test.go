@@ -7,6 +7,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/eventtest"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"app/access"
@@ -28,6 +29,14 @@ func TestGuestsAreSentToTheLoginPageAndAPICallsGetTheSessionEndedEnvelope(t *tes
 		"code": "unauthenticated", "message": "Your session ended. Sign in again.",
 	})
 	client.Get("/api/probe").AssertSee(unauthenticatedBody)
+}
+
+func TestRedirectsOnLaravelCloudPointAtTheForwardedHTTPSHost(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"LARAVEL_CLOUD": "true"})).WithoutRedirects().
+		WithHeader("X-Forwarded-Proto", "https").WithHeader("X-Forwarded-Host", "app.example.com")
+
+	client.Get("/library").AssertFound().AssertHeader("Location", "https://app.example.com/login")
+	client.Post("/oauth/logout", nil).AssertHeader("Location", "https://app.example.com/login")
 }
 
 func TestGuestsGetTheSessionEndedEnvelopeFromJSONLookups(t *testing.T) {

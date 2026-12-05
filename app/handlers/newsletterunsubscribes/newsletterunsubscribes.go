@@ -20,5 +20,5 @@ func Store(r *web.Request) *web.Response {
 	case err != nil:
 		return web.Fail(err)
 	}
-	return web.Redirect("/sources")
+	return web.RedirectRoute("sources.index")
 }
