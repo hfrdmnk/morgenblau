@@ -84,13 +84,11 @@ type Services struct {
 	Claude         claude.Config
 	EntryPreviews  *lru.Cache[string, []byte]
 	PreviewDecodes chan struct{}
-	AvatarThumbs   *lru.Cache[string, []byte]
 }
 
 const (
 	entryPreviewCapacity = 256
 	maxPreviewDecodes    = 2
-	avatarThumbCapacity  = 2048
 )
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -145,7 +143,6 @@ func New(env *config.Env, app *laravel.App) Services {
 		Claude:         claudeConfig,
 		EntryPreviews:  imageCache(entryPreviewCapacity),
 		PreviewDecodes: make(chan struct{}, maxPreviewDecodes),
-		AvatarThumbs:   imageCache(avatarThumbCapacity),
 	}
 }
 

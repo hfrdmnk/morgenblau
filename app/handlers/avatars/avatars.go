@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/cache"
 	"go.laravel.com/httpclient"
 	"go.laravel.com/web"
 	_ "golang.org/x/image/webp"
@@ -30,6 +31,7 @@ const (
 	fetchTimeout  = 10 * time.Second
 	maxBytes      = 4 * 1024 * 1024
 	maxSide       = 4096
+	thumbTTL      = 30 * 24 * time.Hour
 )
 
 func Show(r *web.Request) *web.Response {
@@ -39,7 +41,11 @@ func Show(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 	svc := services.From(r)
-	thumb, ok := svc.AvatarThumbs.Get(cid)
+	key := "avatar-thumbs:" + cid
+	thumb, ok, err := cache.Get[[]byte](r, key)
+	if err != nil {
+		return web.Fail(err)
+	}
 	if !ok {
 		profile, err := svc.Profiles.Get(r, did)
 		if err != nil || profiles.AvatarCID(profile) != cid {
@@ -50,7 +56,9 @@ func Show(r *web.Request) *web.Response {
 			slog.WarnContext(r, "avatar: thumbnail failed", "did", did, "err", err)
 			return web.Abort(http.StatusBadGateway)
 		}
-		svc.AvatarThumbs.Add(cid, thumb)
+		if err := cache.Put(r, key, thumb, thumbTTL); err != nil {
+			return web.Fail(err)
+		}
 	}
 	return web.Text(string(thumb)).
 		WithHeader("Content-Type", "image/jpeg").
