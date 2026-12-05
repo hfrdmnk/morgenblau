@@ -363,3 +363,72 @@ func TestPruningFailsRunsNoWorkerFinished(t *testing.T) {
 		t.Errorf("stuck run = %s, want failed", got.Status)
 	}
 }
+
+func TestASlowFeedFinishesAfterTheSyncWhileTheDigestKeepsWaitingForIt(t *testing.T) {
+	client := tests.New(t)
+	reader, user, pds := tests.SignIn(t, client)
+	pds.Put(lexicon.Subscription, "3fast", rssRecord("https://fast.example.com/feed.xml"))
+	pds.Put(lexicon.Subscription, "3slow", rssRecord("https://slow.example.com/feed.xml"))
+	release := make(chan struct{})
+	engine := syncengine.Engine{FetchWindow: 50 * time.Millisecond, Fetch: func(ctx context.Context, url string) error {
+		if url == "https://slow.example.com/feed.xml" {
+			<-release
+		}
+		return nil
+	}}
+	hasActiveJob := func() any {
+		return reader.Get("/").AssertDeferred("digest").LoadDeferredProps().Prop[map[string]any]("digest")["hasActiveJob"]
+	}
+
+	run := pendingRun(t, client, user.ID)
+	synced := make(chan error, 1)
+	go func() { synced <- engine.SyncReader(client.Context(), run) }()
+	ctx := client.Context()
+	for deadline := time.Now().Add(5 * time.Second); runOf(t, ctx, run).Status != models.SyncRunDone; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatalf("sync status = %s, want done while the slow feed is still fetching", runOf(t, ctx, run).Status)
+		}
+	}
+
+	slow := readerSubscriptions(t, ctx, user.ID)["3slow"]
+	client.AssertDatabaseHas("sync_runs", db.Values{"user_id": user.ID, "feed_id": slow.FeedID, "kind": models.SyncRunFetchFeed, "status": models.SyncRunRunning})
+	client.AssertDatabaseCount("sync_runs", 2)
+	if got := hasActiveJob(); got != true {
+		t.Errorf("hasActiveJob = %v after the sync, want true while the slow feed fetches", got)
+	}
+
+	close(release)
+	if err := <-synced; err != nil {
+		t.Fatal(err)
+	}
+	client.AssertDatabaseHas("sync_runs", db.Values{"feed_id": slow.FeedID, "kind": models.SyncRunFetchFeed, "status": models.SyncRunDone})
+	if got := hasActiveJob(); got != false {
+		t.Errorf("hasActiveJob = %v once the slow feed landed, want false", got)
+	}
+}
+
+func TestTheSyncSkipsFeedsFetchedInTheLastFewMinutes(t *testing.T) {
+	client := tests.New(t).TravelTo(pipelineNow)
+	_, user, pds := tests.SignIn(t, client)
+	for rkey, ago := range map[string]time.Duration{"3fresh": 4 * time.Minute, "3stale": 6 * time.Minute} {
+		feedURL := "https://" + rkey[1:] + ".example.com/feed.xml"
+		fetchedAt := pipelineNow.Add(-ago)
+		catalogFeed(client, feedURL, func(f *models.Feed) { f.LastFetchedAt = &fetchedAt })
+		pds.Put(lexicon.Subscription, rkey, rssRecord(feedURL))
+	}
+	syncWith(t, client, user, syncengine.Engine{})
+	var mu sync.Mutex
+	var fetched []string
+
+	syncWith(t, client, user, syncengine.Engine{Fetch: func(_ context.Context, url string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		fetched = append(fetched, url)
+		return nil
+	}})
+
+	if len(fetched) != 1 || fetched[0] != "https://stale.example.com/feed.xml" {
+		t.Errorf("fetched = %v, want only the feed last fetched over five minutes ago", fetched)
+	}
+}

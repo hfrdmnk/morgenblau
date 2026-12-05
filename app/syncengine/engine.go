@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -16,17 +15,21 @@ import (
 
 	"app/atprepo"
 	"app/atsession"
-	"app/fetcher"
 	"app/models"
 	"app/services"
 )
 
-const passTimeout = 5 * time.Minute
+const (
+	passTimeout = 5 * time.Minute
+	fetchWindow = 3 * time.Second
+	freshFor    = 5 * time.Minute
+)
 
 type Engine struct {
 	PDS         Repo
 	Fetch       func(ctx context.Context, feedURL string) error
 	Transaction func(ctx context.Context, fn func(ctx context.Context) error) error
+	FetchWindow time.Duration
 }
 
 type syncReceipt struct {
@@ -62,11 +65,19 @@ func (e Engine) SyncReader(ctx context.Context, runID string) error {
 		if started == 0 {
 			return nil
 		}
-		receipt, err := e.pass(ctx, user)
+		began := time.Now()
+		passCtx, cancel := context.WithTimeout(ctx, passTimeout)
+		fetches := e.startFetches(passCtx, user.ID)
+		receipt, err := e.pass(passCtx, user, fetches)
 		if err != nil {
 			slog.WarnContext(ctx, "sync_user: failed", "user", user.ID, "err", err)
 		}
+		reconciled := time.Since(began)
+		late := fetches.settle(e.fetchWindow())
 		finished, err := e.finishSync(ctx, runID, receipt, err)
+		slog.InfoContext(ctx, "sync_user: pass finished", "user", user.ID, "reconciled", reconciled, "finished", time.Since(began), "late_fetches", late)
+		fetches.wait()
+		cancel()
 		if err != nil {
 			return fmt.Errorf("close sync run: %w", err)
 		}
@@ -95,14 +106,32 @@ func isFinished(status string) bool {
 	return status == models.SyncRunDone || status == models.SyncRunFailed
 }
 
-func (e Engine) pass(ctx context.Context, user models.User) (syncReceipt, error) {
-	ctx, cancel := context.WithTimeout(ctx, passTimeout)
-	defer cancel()
+func (e Engine) pass(ctx context.Context, user models.User, fetches *feedFetches) (syncReceipt, error) {
+	due, err := feedsDue(ctx, user.ID)
+	if err != nil {
+		return syncReceipt{}, err
+	}
+	fetches.add(due...)
 	sess, err := resumeReaderSession(ctx, user)
 	if err != nil {
 		return syncReceipt{}, fmt.Errorf("resume session: %w", err)
 	}
-	return e.reconcileAndFetch(ctx, user, sess)
+	return e.reconcileAndFetch(ctx, user, sess, fetches)
+}
+
+func feedsDue(ctx context.Context, userID int64) ([]string, error) {
+	now := date.Now(ctx)
+	return db.Table("feeds").
+		WhereIn("id", db.Table("subscriptions").Select("feed_id").WhereEq("user_id", userID)).
+		WhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereNull("last_fetched_at").OrWhereLt("last_fetched_at", now.Add(-freshFor))
+		}).
+		WhereNotIn("id", db.Table("sync_runs").Select("feed_id").
+			WhereEq("kind", models.SyncRunFetchFeed).
+			WhereIn("status", activeStatuses).
+			WhereNotNull("feed_id").
+			WhereGe("updated_at", now.Add(-passTimeout))).
+		Pluck[string](ctx, "feed_url")
 }
 
 func resumeReaderSession(ctx context.Context, user models.User) (*atsession.Session, error) {
@@ -134,58 +163,38 @@ func resumeReaderSession(ctx context.Context, user models.User) (*atsession.Sess
 	return sess, nil
 }
 
-func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *atsession.Session) (syncReceipt, error) {
-	snapURLs, err := db.Table("feeds").
-		WhereIn("id", db.Table("subscriptions").Select("feed_id").WhereEq("user_id", user.ID)).
-		Pluck[string](ctx, "feed_url")
+func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *atsession.Session, fetches *feedFetches) (syncReceipt, error) {
+	moved, err := e.upgradeToHTTPS(ctx, user, sess)
+	if err != nil {
+		slog.WarnContext(ctx, "sync_user: https upgrade failed, the next sync retries", "user", user.ID, "err", err)
+	}
+	fetches.add(moved...)
+
+	snapshotAt := date.Now(ctx)
+	snapshot, err := readerSubscriptions(ctx, user.ID)
 	if err != nil {
 		return syncReceipt{}, err
 	}
-
 	var (
-		addedMu       sync.Mutex
-		addedFeedURLs []string
-		receipt       syncReceipt
-		subsErr       error
-		savesErr      error
+		receipt  syncReceipt
+		added    []string
+		subsErr  error
+		savesErr error
 	)
 	err = task.Run(ctx,
 		func(ctx context.Context) error {
-			moved, err := e.upgradeToHTTPS(ctx, user, sess)
-			if err != nil {
-				slog.WarnContext(ctx, "sync_user: https upgrade failed, the next sync retries", "user", user.ID, "err", err)
-			}
-			addedFeedURLs = append(addedFeedURLs, moved...)
-			snapshotAt := date.Now(ctx)
-			snapshot, err := readerSubscriptions(ctx, user.ID)
-			if err != nil {
-				return err
-			}
-			return task.Run(ctx,
-				func(ctx context.Context) error {
-					receipt.rss, receipt.standardfeed, subsErr = e.reconcileSubscriptions(ctx, user, sess, snapshot, snapshotAt, func(url string) {
-						addedMu.Lock()
-						addedFeedURLs = append(addedFeedURLs, url)
-						addedMu.Unlock()
-					})
-					return nil
-				},
-				func(ctx context.Context) error {
-					receipt.saves, savesErr = e.reconcileSaves(ctx, user, sess)
-					return nil
-				},
-			)
+			receipt.rss, receipt.standardfeed, subsErr = e.reconcileSubscriptions(ctx, user, sess, snapshot, snapshotAt, func(url string) { added = append(added, url) })
+			return nil
 		},
 		func(ctx context.Context) error {
-			e.fetchAll(ctx, snapURLs)
+			receipt.saves, savesErr = e.reconcileSaves(ctx, user, sess)
 			return nil
 		},
 	)
 	if err != nil {
 		return receipt, err
 	}
-
-	e.fetchAll(ctx, notAlreadyFetched(addedFeedURLs, snapURLs))
+	fetches.add(added...)
 
 	var reconcileErrs []error
 	if subsErr != nil {
@@ -197,30 +206,11 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 	return receipt, errors.Join(reconcileErrs...)
 }
 
-func notAlreadyFetched(added, fetched []string) []string {
-	already := make(map[string]struct{}, len(fetched))
-	for _, u := range fetched {
-		already[u] = struct{}{}
+func (e Engine) fetchWindow() time.Duration {
+	if e.FetchWindow == 0 {
+		return fetchWindow
 	}
-	var topUp []string
-	for _, u := range added {
-		if _, ok := already[u]; !ok {
-			topUp = append(topUp, u)
-		}
-	}
-	return topUp
-}
-
-func (e Engine) fetchAll(ctx context.Context, urls []string) {
-	if len(urls) == 0 {
-		return
-	}
-	_ = task.Each(ctx, urls, fetcher.WorkerPoolSize, func(ctx context.Context, url string) error {
-		if err := e.fetch(ctx, url); err != nil {
-			slog.DebugContext(ctx, "sync_user: fetch failed", "url", url, "err", err)
-		}
-		return nil
-	})
+	return e.FetchWindow
 }
 
 func (e Engine) repo() Repo {
