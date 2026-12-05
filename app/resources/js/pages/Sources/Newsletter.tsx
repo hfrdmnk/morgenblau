@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 
 import { EditNewsletterSheet } from '@/components/add-source-dialog';
 import { SourceDetailPage, SourceEntries, SourceHeader } from '@/components/source-detail';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/design/text';
 import { useAppLocation } from '@/hooks/use-app-location';
 import { useDocumentTitle } from '@/hooks/use-document-title';
@@ -10,23 +11,23 @@ import type { NewsletterSourceDetail, SourceEntry } from '@/hooks/use-sources';
 import { newsletterSourceHref, PATHS } from '@/lib/paths';
 import { newsletterFacts, newsletterTitle } from '@/lib/source-display';
 
-type Props = { id: string; source: NewsletterSourceDetail; entries: SourceEntry[] };
+type Props = { id: string; source?: NewsletterSourceDetail; entries?: SourceEntry[] };
 
 export default function NewsletterSource({ id, source, entries }: Props) {
     const [, navigate] = useAppLocation();
     const refresh = () => router.reload({ only: ['source', 'entries'] });
-    useDocumentTitle(newsletterTitle(source));
-    useNewsletterCommands(source, refresh);
+    useDocumentTitle(source ? newsletterTitle(source) : 'Newsletter');
+    useNewsletterCommands(source ?? null, refresh);
 
     return (
         <SourceDetailPage>
-            <NewsletterHeader onChanged={refresh} onRemoved={() => navigate(PATHS.sources)} source={source} />
+            <Skeleton data={source} label="Loading this newsletter" sample={SAMPLE_NEWSLETTER}>
+                {(data) => (
+                    <NewsletterHeader onChanged={refresh} onRemoved={() => navigate(PATHS.sources)} source={data} />
+                )}
+            </Skeleton>
             <SourceEntries
-                empty={
-                    source.status === 'stopped'
-                        ? 'Unsaved issues were removed when this newsletter stopped.'
-                        : 'No issues have arrived yet.'
-                }
+                empty={emptyIssues(source)}
                 entries={entries}
                 from={newsletterSourceHref(id)}
                 title="Issues"
@@ -34,6 +35,26 @@ export default function NewsletterSource({ id, source, entries }: Props) {
         </SourceDetailPage>
     );
 }
+
+function emptyIssues(source?: NewsletterSourceDetail): string {
+    return source?.status === 'stopped'
+        ? 'Unsaved issues were removed when this newsletter stopped.'
+        : 'No issues have arrived yet.';
+}
+
+const SAMPLE_NEWSLETTER: NewsletterSourceDetail = {
+    id: 'sample',
+    title: 'Example Newsletter',
+    senderAddress: 'hello@example.com',
+    senderName: null,
+    primary: false,
+    canUnsubscribe: false,
+    tags: [],
+    status: 'active',
+    lastReceivedAt: '2026-01-01T00:00:00Z',
+    frequency: 'weekly',
+    issueCount: 12,
+};
 
 function NewsletterHeader({
     source,

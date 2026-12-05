@@ -1,8 +1,8 @@
-import type { Page, VisitCallbacks } from '@inertiajs/core';
+import type { Page, VisitCallbacks, VisitOptions } from '@inertiajs/core';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 
-import { isAccountMenuPath } from '@/lib/paths';
+import { isAccountMenuPath, pageAt } from '@/lib/paths';
 
 export type AppNavigationState = {
     settingsReturn?: { href: string; scrollY: number };
@@ -50,8 +50,13 @@ export function navigationCallbacks(
     };
 }
 
-export function keepsPage(component: string) {
-    return (next: Page) => next.component === component;
+export function pageVisit(
+    href: string,
+    component: string,
+): Pick<VisitOptions, 'preserveState' | 'component' | 'pageProps'> {
+    const next = pageAt(new URL(href, window.location.href).pathname);
+    if (!next || next.component === component) return { preserveState: (page: Page) => page.component === component };
+    return { component: next.component, pageProps: (_, shared) => ({ ...shared, ...next.params }) };
 }
 
 export function useAppLocation() {
@@ -60,7 +65,7 @@ export function useAppLocation() {
     const navigate = (to: string, options: NavigateOptions = {}) =>
         router.visit(to, {
             replace: options.replace,
-            preserveState: keepsPage(component),
+            ...pageVisit(to, component),
             preserveScroll: Boolean(options.state?.scrollY),
             ...navigationCallbacks(to, options.state),
         });

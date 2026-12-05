@@ -3,6 +3,7 @@ import { App, http, router, type ResolvedComponent } from '@inertiajs/react';
 import { act, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { pageAt } from '@/lib/paths';
 import type { AppProfile } from '@/types/inertia';
 
 export const reader: AppProfile = {
@@ -31,16 +32,20 @@ let initialized = false;
 export const visits: { method: string; url: string; data: unknown }[] = [];
 
 type Visit = (typeof visits)[number];
-let answer: (page: Page, visit: Visit) => Page = (page) => page;
+type Answer = (page: Page, visit: Visit) => Page | Promise<Page>;
+let answer: Answer = (page) => page;
 
-export function answerVisits(next: (page: Page, visit: Visit) => Page) {
+export function answerVisits(next: Answer) {
     answer = next;
 }
 
-function pageAt(url: string): Page {
+function pageFor(url: string): Page {
     return {
-        component: TEST_COMPONENT,
+        component:
+            (pageAt(new URL(url, window.location.href).pathname) ?? pageAt(window.location.pathname))?.component ??
+            TEST_COMPONENT,
         props: { errors: {}, name: 'Morgenblau', auth: { user: shared.user }, ...shared.props },
+        sharedProps: ['auth', 'name', 'publicFollowing', 'status'],
         url,
         version: null,
         flash: {},
@@ -61,7 +66,7 @@ http.setClient({
         visits.push(visit);
         return {
             status: 200,
-            data: JSON.stringify(answer(pageAt(url), visit)),
+            data: JSON.stringify(await answer(pageFor(url), visit)),
             headers: { 'x-inertia': 'true', 'content-type': 'application/json' },
         };
     },
@@ -84,7 +89,7 @@ export async function renderPage(
     };
     visits.length = 0;
     answer = answerWith;
-    const page = pageAt(pathOf(window.location.href));
+    const page = pageFor(pathOf(window.location.href));
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);

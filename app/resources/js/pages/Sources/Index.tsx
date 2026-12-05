@@ -24,9 +24,9 @@ type RemovedFocus = RefObject<HTMLHeadingElement | null>;
 type Newsletters = { active: NewsletterSource[]; stopped: NewsletterSource[] };
 
 type SourcesProps = {
-    sources: FeedSource[];
-    newsletters: Newsletters;
-    pendingFetches: number;
+    sources?: FeedSource[];
+    newsletters?: Newsletters;
+    pendingFetches?: number;
 };
 
 const FEED_PROPS = ['sources', 'pendingFetches'];
@@ -45,9 +45,9 @@ const IMPORT_ACTION = (
     </Button>
 );
 
-export default function Sources({ sources, newsletters, pendingFetches }: SourcesProps) {
+export default function Sources({ sources, newsletters, pendingFetches = 0 }: SourcesProps) {
     const heading = useRef<HTMLHeadingElement>(null);
-    useSourcePolling(pendingFetches, sources, FEED_PROPS);
+    useSourcePolling(pendingFetches, sources ?? [], FEED_PROPS);
     useDocumentTitle('Sources');
     return (
         <Frame
@@ -62,7 +62,7 @@ export default function Sources({ sources, newsletters, pendingFetches }: Source
             <Text as="h1" visuallyHidden ref={heading} tabIndex={-1}>
                 Sources
             </Text>
-            {sources.length + newsletters.active.length + newsletters.stopped.length === 0 ? (
+            {sources && newsletters && sources.length + newsletters.active.length + newsletters.stopped.length === 0 ? (
                 <EmptyState
                     symbol="streams"
                     title="No sources yet."
@@ -102,7 +102,7 @@ const SAMPLE_NEWSLETTERS: NewsletterSource[] = ['Example Newsletter', 'Sample Di
     tags: [],
 }));
 
-function FeedList({ feeds, removedFocus }: { feeds: FeedSource[]; removedFocus: RemovedFocus }) {
+function FeedList({ feeds, removedFocus }: { feeds?: FeedSource[]; removedFocus: RemovedFocus }) {
     return (
         <PageSection title="Feeds">
             <Skeleton data={feeds} label="Loading feeds" sample={SAMPLE_FEEDS}>
@@ -152,7 +152,7 @@ function FeedList({ feeds, removedFocus }: { feeds: FeedSource[]; removedFocus: 
     );
 }
 
-function NewsletterList({ newsletters, removedFocus }: { newsletters: Newsletters; removedFocus: RemovedFocus }) {
+function NewsletterList({ newsletters, removedFocus }: { newsletters?: Newsletters; removedFocus: RemovedFocus }) {
     return (
         <>
             <PageSection title="Newsletters">
@@ -173,7 +173,7 @@ function NewsletterList({ newsletters, removedFocus }: { newsletters: Newsletter
             <StoppedNewsletters
                 onChanged={reloadNewsletters}
                 removedFocus={removedFocus}
-                sources={newsletters.stopped}
+                sources={newsletters?.stopped ?? []}
             />
         </>
     );

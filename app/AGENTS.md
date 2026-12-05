@@ -84,7 +84,7 @@ Morgenblau's product. The root `SPEC.md` owns product rules; `LAWS.md` here owns
 ## Frontend
 
 - Bun owns installs (`bun install`, `bun run <script>`); never npm. Inertia v3 + React in `resources/js/`, pages in `resources/js/pages/<Area>/<Page>.tsx`. [`resources/js/AGENTS.md`](resources/js/AGENTS.md) owns the design system, components, icons, motion and ESLint rules.
-- `resources/js/app.tsx` resolves pages and wraps each in `AppRoot` (command menu, toaster, flash toasts) and, unless the page is in `PAGES_WITHOUT_SHELL`, `AppShell`. Navigate with `Link` from `@/components/ui/link` or `navigate` from `useAppLocation()`, never Inertia's `Link` or `router.visit` directly: they carry the settings return state and keep a page mounted when the next visit renders the same component.
+- `resources/js/app.tsx` resolves pages and wraps each in `AppRoot` (command menu, toaster, flash toasts) and, unless the page is in `PAGES_WITHOUT_SHELL`, `AppShell`. Navigate with `Link` from `@/components/ui/link` or `navigate` from `useAppLocation()`, never Inertia's `Link` or `router.visit` directly: they carry the settings return state and keep a page mounted when the next visit renders the same component. A visit to another page renders it at once with only the shared props and the route parameters, from `pageAt` in `resources/js/lib/paths.ts`, before the server answers: a new page gets a line there, and every page shows its `Skeleton` while its own props are `undefined`.
 - Component tests render inside Inertia with `renderPage` from `resources/js/test/inertia.tsx`; its fake server records every visit in `visits`.
 
 ### How a page gets its data

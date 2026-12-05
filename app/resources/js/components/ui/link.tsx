@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Link as InertiaLink, usePage } from '@inertiajs/react';
 import type { ComponentProps, MouseEvent } from 'react';
-import { keepsPage, navigationCallbacks, type AppNavigationState } from '@/hooks/use-app-location';
+import { navigationCallbacks, pageVisit, type AppNavigationState } from '@/hooks/use-app-location';
 
 const linkVariants = cva('', {
     variants: {
@@ -38,7 +38,7 @@ function RouterLink({ href, state, onClick, ...props }: RouterLinkProps) {
             href={href}
             onClick={onClick && ((event) => onClick(event as MouseEvent<HTMLAnchorElement>))}
             preserveScroll={Boolean(state?.scrollY)}
-            preserveState={keepsPage(component)}
+            {...pageVisit(href, component)}
             {...navigationCallbacks(href, state)}
             {...props}
         />

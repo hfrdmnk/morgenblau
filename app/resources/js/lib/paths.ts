@@ -48,6 +48,30 @@ export const SETTINGS_PAGES = [
     { label: 'Export', href: PATHS.export, shortcut: 'Shift+E' },
 ] as const;
 
+const PAGES: Array<[RegExp, string]> = [
+    [/^\/$/, 'Digest/Index'],
+    [/^\/catchup$/, 'Digest/Catchup'],
+    [/^\/library$/, 'Library/Index'],
+    [/^\/sources$/, 'Sources/Index'],
+    [/^\/sources\/newsletters\/(?<id>[^/]+)$/, 'Sources/Newsletter'],
+    [/^\/sources\/(?<rkey>[^/]+)$/, 'Sources/Show'],
+    [/^\/entry\/(?<slug>[^/]+)$/, 'Entries/Show'],
+    [/^\/settings(?:\/general)?$/, 'Settings/General'],
+    [/^\/settings\/import$/, 'Settings/Import'],
+    [/^\/settings\/export$/, 'Settings/Export'],
+    [/^\/admin$/, 'Admin/Index'],
+];
+
+export function pageAt(path: string): { component: string; params: Record<string, string> } | null {
+    for (const [pattern, component] of PAGES) {
+        const match = pattern.exec(path);
+        if (!match) continue;
+        const params = Object.entries(match.groups ?? {}).map(([key, value]) => [key, decodeURIComponent(value)]);
+        return { component, params: Object.fromEntries(params) };
+    }
+    return null;
+}
+
 export function appMode(path: string) {
     return APP_MODES.find(({ href }) =>
         href === PATHS.digest ? path === href || path === PATHS.catchup : path === href || path.startsWith(`${href}/`),

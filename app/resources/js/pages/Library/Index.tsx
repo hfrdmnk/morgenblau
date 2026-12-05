@@ -50,7 +50,7 @@ const HEADINGS = { recent: 'Recent saves', everything: 'Everything in your Libra
 
 const reloadSaves = () => router.reload({ only: LIBRARY_PROPS });
 
-export default function Library({ saves }: { saves: LibrarySave[] }) {
+export default function Library({ saves }: { saves?: LibrarySave[] }) {
     const search = useSearch();
     const view = libraryView(search);
     const sort = librarySort(search);

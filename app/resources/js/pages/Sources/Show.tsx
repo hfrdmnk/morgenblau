@@ -18,9 +18,9 @@ import { displayURL, feedFacts, feedSite, feedTitle } from '@/lib/source-display
 
 type SourceProps = {
     rkey: string;
-    source: FeedSourceDetail | null;
+    source?: FeedSourceDetail | null;
     entries?: SourceEntry[];
-    pendingFetches: number;
+    pendingFetches?: number;
 };
 
 const SOURCE_PROPS = ['source', 'entries', 'pendingFetches'];
@@ -29,17 +29,17 @@ function reload() {
     router.reload({ only: SOURCE_PROPS });
 }
 
-export default function Source({ rkey, source, entries, pendingFetches }: SourceProps) {
+export default function Source({ rkey, source, entries, pendingFetches = 0 }: SourceProps) {
     const [, navigate] = useAppLocation();
     useSourcePolling(pendingFetches, source ? [source] : [], SOURCE_PROPS);
     useDocumentTitle(source ? feedTitle(source) : 'Source');
-    useFeedSourceCommands(source, entries);
+    useFeedSourceCommands(source ?? null, entries);
 
     return (
         <SourceDetailPage>
             <Skeleton
                 data={source}
-                error={source ? undefined : <SourceUnavailable />}
+                error={source === null ? <SourceUnavailable /> : undefined}
                 label="Loading this source"
                 sample={SAMPLE_SOURCE}
             >
