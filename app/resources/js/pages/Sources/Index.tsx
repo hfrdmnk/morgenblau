@@ -31,8 +31,6 @@ type SourcesProps = {
 
 const FEED_PROPS = ['sources', 'pendingFetches'];
 
-const retrying = (source: FeedSource) => source.fetchStatus === 'unavailable';
-
 function reloadFeeds() {
     router.reload({ only: FEED_PROPS });
 }
@@ -49,7 +47,7 @@ const IMPORT_ACTION = (
 
 export default function Sources({ sources, newsletters, pendingFetches }: SourcesProps) {
     const heading = useRef<HTMLHeadingElement>(null);
-    useSourcePolling(pendingFetches, sources.some(retrying), FEED_PROPS);
+    useSourcePolling(pendingFetches, sources, FEED_PROPS);
     useDocumentTitle('Sources');
     return (
         <Frame
