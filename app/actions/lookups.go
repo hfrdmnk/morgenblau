@@ -20,7 +20,6 @@ import (
 
 	"app/feedfinder"
 	"app/fetcher"
-	"app/safehttp"
 	"app/services"
 	"app/socialspec"
 )
@@ -195,7 +194,7 @@ func PreviewArticle(ctx context.Context, rawURL string) (string, error) {
 func extractReadable(ctx context.Context, client *httpclient.Client, u *url.URL) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, articleTimeout)
 	defer cancel()
-	resp, err := client.UserAgent(safehttp.UserAgent).Stream(ctx, http.MethodGet, u.String())
+	resp, err := client.Stream(ctx, http.MethodGet, u.String())
 	if err != nil {
 		return "", err
 	}
