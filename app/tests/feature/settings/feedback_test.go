@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/mailtest"
 	"go.laravel.com/webtest"
 
+	"app/atxrpc"
 	"app/mails"
 	"app/models"
 	"app/profiles"
@@ -197,7 +198,7 @@ func (unreachableDirectory) LookupDID(context.Context, syntax.DID) (*identity.Id
 
 func TestFeedbackSendsWithTheDIDWhenTheProfileIsUnavailable(t *testing.T) {
 	env := feedbackReady(t, nil)
-	services.From(env.client.Context()).Profiles = profiles.New(unreachableDirectory{}, profiles.PDSFetcher{})
+	services.From(env.client.Context()).Profiles = profiles.New(unreachableDirectory{}, profiles.PDSFetcher{Cooldown: &atxrpc.HostCooldown{}})
 
 	submit(t, env.reader, "/feedback", map[string]any{"message": "Hello", "context": "[]"}).AssertOK().AssertValid()
 

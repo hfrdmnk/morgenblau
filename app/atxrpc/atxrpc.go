@@ -8,11 +8,9 @@ import (
 	"app/safehttp"
 )
 
-var defaultCooldown = &HostCooldown{}
-
-func New(host string, httpClient *http.Client) *atclient.APIClient {
+func New(host string, httpClient *http.Client, cooldown *HostCooldown) *atclient.APIClient {
 	c := atclient.NewAPIClient(host)
-	c.Client = withCooldown(httpClient, defaultCooldown)
+	c.Client = withCooldown(httpClient, cooldown)
 	c.Headers.Set("User-Agent", safehttp.UserAgent)
 	return c
 }

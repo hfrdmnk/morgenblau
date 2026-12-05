@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/task"
 
 	"app/atidentity"
+	"app/atxrpc"
 	"app/claude"
 	"app/feedfinder"
 	"app/safehttp"
@@ -117,7 +118,7 @@ func Main(ctx context.Context, input string, opts Options, apiKey string, w io.W
 		return err
 	}
 	safe := safehttp.NewClient(opts.Timeout, 5)
-	e := env{client: safe, standard: standardfeed.NewClient(atidentity.Guarded(safe), safe)}
+	e := env{client: safe, standard: standardfeed.NewClient(atidentity.Guarded(safe), safe, &atxrpc.HostCooldown{})}
 	if opts.CacheDir != "" {
 		if err := os.MkdirAll(opts.CacheDir, 0o700); err != nil {
 			return err

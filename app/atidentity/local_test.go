@@ -11,6 +11,8 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+
+	"app/atxrpc"
 )
 
 const (
@@ -63,7 +65,7 @@ func newLocalNetwork(t *testing.T) *localNetwork {
 }
 
 func (n *localNetwork) directory(public identity.Resolver) identity.Directory {
-	return newLocalDirectory(public, n.plc.Client(), n.plc.URL, n.pds.URL)
+	return newLocalDirectory(public, n.plc.Client(), n.plc.URL, n.pds.URL, &atxrpc.HostCooldown{})
 }
 
 func publicResolver() *identity.MockDirectory {

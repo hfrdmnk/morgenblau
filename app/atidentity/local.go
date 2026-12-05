@@ -19,15 +19,15 @@ import (
 // https://www.rfc-editor.org/rfc/rfc2606#section-2
 const localHandleTLD = "test"
 
-func Local(client *http.Client, plcURL, pdsURL string) identity.Directory {
-	return cached(newLocalDirectory(guardedBase(client), client, plcURL, pdsURL))
+func Local(client *http.Client, plcURL, pdsURL string, cooldown *atxrpc.HostCooldown) identity.Directory {
+	return cached(newLocalDirectory(guardedBase(client), client, plcURL, pdsURL, cooldown))
 }
 
-func newLocalDirectory(public identity.Resolver, client *http.Client, plcURL, pdsURL string) *localDirectory {
+func newLocalDirectory(public identity.Resolver, client *http.Client, plcURL, pdsURL string, cooldown *atxrpc.HostCooldown) *localDirectory {
 	return &localDirectory{
 		public: public,
 		plc:    &identity.BaseDirectory{PLCURL: plcURL, HTTPClient: *client, UserAgent: "morgenblau-identity"},
-		pds:    atxrpc.New(pdsURL, client),
+		pds:    atxrpc.New(pdsURL, client, cooldown),
 	}
 }
 

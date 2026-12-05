@@ -108,9 +108,9 @@ func (p *PDS) Install(client *laraveltest.Client) {
 	config := oauth.NewLocalhostConfig("http://127.0.0.1/oauth/callback", ReaderScopes)
 	svc.SafeClient = httpClient
 	svc.Identity = directory
-	svc.Publications = standardfeed.NewClient(directory, httpClient)
-	svc.Sessions = atsession.NewManager(services.NewOAuthApp(&config, httpClient, directory), nil, httpClient, store.Store{})
-	svc.Profiles = profiles.New(directory, profiles.PDSFetcher{Client: httpClient})
+	svc.Publications = standardfeed.NewClient(directory, httpClient, svc.XRPCCooldown)
+	svc.Sessions = atsession.NewManager(services.NewOAuthApp(&config, httpClient, directory), nil, httpClient, store.Store{}, svc.XRPCCooldown)
+	svc.Profiles = profiles.New(directory, profiles.PDSFetcher{Client: httpClient, Cooldown: svc.XRPCCooldown})
 }
 
 func (p *PDS) SignIn(t testing.TB, client *laraveltest.Client, user models.User) *laraveltest.Client {

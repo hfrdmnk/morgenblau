@@ -16,6 +16,7 @@ import (
 
 	"app/atidentity"
 	"app/atsession"
+	"app/atxrpc"
 	"app/fetcher"
 	"app/safehttp"
 )
@@ -92,7 +93,7 @@ func TestLocalAccountsResolveThroughTheSafeClient(t *testing.T) {
 	}
 	client := safehttp.NewClient(5*time.Second, 5, n.SafeHTTPOptions()...)
 
-	ident, err := atidentity.Local(client, n.PLC, n.PDS).LookupHandle(context.Background(), "reader.test")
+	ident, err := atidentity.Local(client, n.PLC, n.PDS, &atxrpc.HostCooldown{}).LookupHandle(context.Background(), "reader.test")
 	if err != nil {
 		t.Fatalf("LookupHandle: %v", err)
 	}

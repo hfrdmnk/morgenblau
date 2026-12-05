@@ -53,7 +53,7 @@ func (c *Client) resolveRepo(ctx context.Context, rawURI, wantCollection string)
 }
 
 func (c *Client) apiClient(endpoint string) *atclient.APIClient {
-	return atxrpc.New(endpoint, c.http)
+	return atxrpc.New(endpoint, c.http, c.cooldown)
 }
 
 func (c *Client) GetPublication(ctx context.Context, rawURI string) (*Publication, error) {

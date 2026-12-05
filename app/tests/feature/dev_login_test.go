@@ -91,7 +91,7 @@ func TestADevSessionResumesInAProcessThatDidNotSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := services.From(client.Context())
-	svc.Sessions = atsession.NewManager(nil, dev, svc.SafeClient, store.Store{})
+	svc.Sessions = atsession.NewManager(nil, dev, svc.SafeClient, store.Store{}, svc.XRPCCooldown)
 
 	client.WithoutRedirects().Get("/login").AssertRedirect("/").AssertAuthenticated()
 }

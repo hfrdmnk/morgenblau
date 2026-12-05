@@ -22,7 +22,7 @@ func TestNew_SetsMorgenblauUserAgent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := New(srv.URL, nil)
+	client := New(srv.URL, nil, &HostCooldown{})
 	var out map[string]any
 	if err := client.Get(context.Background(), syntax.NSID("com.atproto.repo.listRecords"), nil, &out); err != nil {
 		t.Fatalf("Get: %v", err)
@@ -33,7 +33,7 @@ func TestNew_SetsMorgenblauUserAgent(t *testing.T) {
 }
 
 func TestNew_NilHTTPClientWrapsDefaultTransport(t *testing.T) {
-	client := New("https://example.test", nil)
+	client := New("https://example.test", nil, &HostCooldown{})
 
 	if client.Client == http.DefaultClient {
 		t.Fatal("Client = http.DefaultClient, want a private clone so wrapping never mutates the shared default")
@@ -51,7 +51,7 @@ func TestNew_ClonesCallerClient(t *testing.T) {
 	caller := &http.Client{Transport: &http.Transport{}, Timeout: 7 * time.Second}
 	callerTransport := caller.Transport
 
-	client := New("https://example.test", caller)
+	client := New("https://example.test", caller, &HostCooldown{})
 
 	if client.Client == caller {
 		t.Fatal("Client is the caller's client, want a clone")
@@ -72,9 +72,7 @@ func TestNew_ClonesCallerClient(t *testing.T) {
 }
 
 func TestNew_CooldownIsSharedAcrossClients(t *testing.T) {
-	orig := defaultCooldown
-	defaultCooldown = &HostCooldown{}
-	t.Cleanup(func() { defaultCooldown = orig })
+	cooldown := &HostCooldown{}
 
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -86,11 +84,11 @@ func TestNew_CooldownIsSharedAcrossClients(t *testing.T) {
 
 	var out map[string]any
 	listRecords := syntax.NSID("com.atproto.repo.listRecords")
-	if err := New(srv.URL, nil).Get(context.Background(), listRecords, nil, &out); err == nil {
+	if err := New(srv.URL, nil, cooldown).Get(context.Background(), listRecords, nil, &out); err == nil {
 		t.Fatal("first Get succeeded, want the upstream 429 surfaced")
 	}
 
-	err := New(srv.URL, nil).Get(context.Background(), listRecords, nil, &out)
+	err := New(srv.URL, nil, cooldown).Get(context.Background(), listRecords, nil, &out)
 	if !IsHostCooling(err) {
 		t.Fatalf("IsHostCooling(%v) = false, want a separately constructed client to share the cooldown", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
+	"app/atxrpc"
 	"app/safehttp"
 )
 
@@ -29,7 +30,7 @@ func TestFetchProfile_SendsMorgenblauUserAgent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseDID: %v", err)
 	}
-	f := PDSFetcher{Client: srv.Client()}
+	f := PDSFetcher{Client: srv.Client(), Cooldown: &atxrpc.HostCooldown{}}
 	if _, err := f.FetchProfile(context.Background(), did, srv.URL); err != nil {
 		t.Fatalf("FetchProfile: %v", err)
 	}
@@ -51,7 +52,7 @@ func TestFetchProfile_ParsesDescription(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseDID: %v", err)
 	}
-	f := PDSFetcher{Client: srv.Client()}
+	f := PDSFetcher{Client: srv.Client(), Cooldown: &atxrpc.HostCooldown{}}
 	record, err := f.FetchProfile(context.Background(), did, srv.URL)
 	if err != nil {
 		t.Fatalf("FetchProfile: %v", err)
@@ -74,7 +75,7 @@ func TestFetchProfile_MissingDescription_StaysNil(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseDID: %v", err)
 	}
-	f := PDSFetcher{Client: srv.Client()}
+	f := PDSFetcher{Client: srv.Client(), Cooldown: &atxrpc.HostCooldown{}}
 	record, err := f.FetchProfile(context.Background(), did, srv.URL)
 	if err != nil {
 		t.Fatalf("FetchProfile: %v", err)
@@ -97,7 +98,7 @@ func TestCache_AnAccountWithoutAProfileRecordIsCachedLikeAFoundOne(t *testing.T)
 	}))
 	defer srv.Close()
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", srv.URL)
-	c := New(&fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}, PDSFetcher{Client: srv.Client()})
+	c := New(&fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}, PDSFetcher{Client: srv.Client(), Cooldown: &atxrpc.HostCooldown{}})
 
 	p, err := c.Get(ctx, did)
 	if err != nil || p.Handle != "user.example.com" || p.DisplayName != nil {
@@ -125,7 +126,7 @@ func TestFetchProfile_AServerErrorIsStillAnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (PDSFetcher{Client: srv.Client()}).FetchProfile(context.Background(), did, srv.URL); err == nil {
+	if _, err := (PDSFetcher{Client: srv.Client(), Cooldown: &atxrpc.HostCooldown{}}).FetchProfile(context.Background(), did, srv.URL); err == nil {
 		t.Fatal("FetchProfile on a 500 = nil error, want an error so the cache retries soon")
 	}
 }

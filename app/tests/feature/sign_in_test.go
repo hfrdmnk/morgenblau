@@ -149,7 +149,7 @@ func TestLogoutHoldsTheSessionLockWhileItRevokes(t *testing.T) {
 	signInThroughCallback(t, client)
 	spy := &lockSpy{}
 	svc := services.From(client.Context())
-	svc.Sessions = atsession.NewManager(spy, nil, svc.SafeClient, store.Store{})
+	svc.Sessions = atsession.NewManager(spy, nil, svc.SafeClient, store.Store{}, svc.XRPCCooldown)
 
 	client.WithoutRedirects().Post("/oauth/logout", nil).AssertRedirect("/login")
 
@@ -226,7 +226,7 @@ func TestATransientResumeFailureKeepsTheReaderSignedIn(t *testing.T) {
 	client := tests.New(t, withProbeRoutes())
 	signInThroughCallback(t, client)
 	svc := services.From(client.Context())
-	svc.Sessions = atsession.NewManager(cancelledResume{}, nil, svc.SafeClient, store.Store{})
+	svc.Sessions = atsession.NewManager(cancelledResume{}, nil, svc.SafeClient, store.Store{}, svc.XRPCCooldown)
 
 	client.WithoutRedirects().Get("/__probe/reader").AssertRedirect("/login").AssertAuthenticated()
 }

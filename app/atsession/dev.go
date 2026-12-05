@@ -78,17 +78,18 @@ type PasswordStore interface {
 }
 
 type Manager struct {
-	app    OAuthApp
-	dev    *DevConfig
-	client *http.Client
-	store  PasswordStore
+	app      OAuthApp
+	dev      *DevConfig
+	client   *http.Client
+	store    PasswordStore
+	cooldown *atxrpc.HostCooldown
 
 	mu     sync.Mutex
 	active *Data
 }
 
-func NewManager(app OAuthApp, dev *DevConfig, client *http.Client, store PasswordStore) *Manager {
-	return &Manager{app: app, dev: dev, client: client, store: store}
+func NewManager(app OAuthApp, dev *DevConfig, client *http.Client, store PasswordStore, cooldown *atxrpc.HostCooldown) *Manager {
+	return &Manager{app: app, dev: dev, client: client, store: store, cooldown: cooldown}
 }
 
 func (m *Manager) DevEnabled() bool { return m != nil && m.dev != nil }
@@ -218,7 +219,7 @@ func (m *Manager) passwordSession(data atclient.PasswordSessionData, sid string)
 }
 
 func (m *Manager) devClient() *atclient.APIClient {
-	client := atxrpc.New(m.dev.PDS, m.client)
+	client := atxrpc.New(m.dev.PDS, m.client, m.cooldown)
 	client.Client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}

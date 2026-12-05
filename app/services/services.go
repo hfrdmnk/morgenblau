@@ -21,6 +21,7 @@ import (
 	"app/access"
 	"app/atidentity"
 	"app/atsession"
+	"app/atxrpc"
 	"app/claude"
 	"app/feedfinder"
 	"app/fetcher"
@@ -61,6 +62,7 @@ type Captions interface {
 
 type Services struct {
 	SafeClient     *http.Client
+	XRPCCooldown   *atxrpc.HostCooldown
 	Identity       identity.Directory
 	LocalNetwork   *localnet.Network
 	OAuthClient    *oauthconfig.Config
@@ -98,9 +100,10 @@ func New(env *config.Env, app *laravel.App) Services {
 		localNetwork = nil
 	}
 	safeClient := safehttp.NewClient(30*time.Second, 5, localNetwork.SafeHTTPOptions()...)
+	cooldown := &atxrpc.HostCooldown{}
 	directory := atidentity.Guarded(safeClient)
 	if localNetwork != nil {
-		directory = atidentity.Local(safeClient, localNetwork.PLC, localNetwork.PDS)
+		directory = atidentity.Local(safeClient, localNetwork.PLC, localNetwork.PDS, cooldown)
 	}
 
 	oauthClient, oauthErr := oauthconfig.Load(oauthEnv(env), app.Config().Server.Port)
@@ -117,17 +120,18 @@ func New(env *config.Env, app *laravel.App) Services {
 	claudeConfig := claude.Config{APIKey: env.String("ANTHROPIC_API_KEY", "")}
 	web := webSources(env, safeClient, app.Config().Server.Port, claudeConfig)
 	feeds := fetcher.New(append(localNetwork.FeedFetchOptions(), fetcher.WithLocalFeeds(func(u *url.URL) bool { return web.IsFeedURL(u.String()) }, web.FeedHandler()))...)
-	publications := standardfeed.NewClient(directory, safeClient)
+	publications := standardfeed.NewClient(directory, safeClient, cooldown)
 
 	return Services{
 		SafeClient:     safeClient,
+		XRPCCooldown:   cooldown,
 		Identity:       directory,
 		LocalNetwork:   localNetwork,
 		OAuthClient:    oauthClient,
 		OAuthErr:       oauthErr,
 		SignIn:         signIn,
-		Sessions:       atsession.NewManager(oauthApp, devConfig(env, localNetwork), safeClient, store.Store{}),
-		Profiles:       profiles.New(directory, profiles.PDSFetcher{Client: safeClient}),
+		Sessions:       atsession.NewManager(oauthApp, devConfig(env, localNetwork), safeClient, store.Store{}, cooldown),
+		Profiles:       profiles.New(directory, profiles.PDSFetcher{Client: safeClient, Cooldown: cooldown}),
 		Admins:         env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
 		Allowlist:      allowlist(env),
 		FeedbackTo:     env.String("FEEDBACK_EMAIL", ""),

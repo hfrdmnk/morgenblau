@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"app/access"
+	"app/atxrpc"
 	"app/database/factories"
 	"app/models"
 	"app/profiles"
@@ -178,7 +179,7 @@ func TestAdminUsageListsUnresolvedProfilesByDIDWithinTheBudget(t *testing.T) {
 		subscribe(env, slow, fmt.Sprintf("https://example.com/slow/%d", i))
 	}
 	directory := hangingDirectory{syntax.DID(fast.DID): "fast.example", syntax.DID(env.user.DID): "admin.example"}
-	profileCache := profiles.New(directory, profiles.PDSFetcher{})
+	profileCache := profiles.New(directory, profiles.PDSFetcher{Cooldown: &atxrpc.HostCooldown{}})
 	if _, err := profileCache.Lookup(env.client.Context(), syntax.DID(fast.DID)); err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,8 @@ import (
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/config"
+
+	"app/atxrpc"
 )
 
 func TestDevConfigRequiresExplicitLocalOptIn(t *testing.T) {
@@ -162,7 +164,7 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 	defer pds.Close()
 	store := newMemoryPasswordStore()
 	dev := &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}
-	m := NewManager(nil, dev, pds.Client(), store)
+	m := NewManager(nil, dev, pds.Client(), store, &atxrpc.HostCooldown{})
 	ctx := context.Background()
 	sess, err := m.LoginDev(ctx)
 	if err != nil {
@@ -212,7 +214,7 @@ func TestDevSessionLoginRefreshLogout(t *testing.T) {
 	if _, err := m.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("logged-out session resumed")
 	}
-	if _, err := NewManager(nil, nil, pds.Client(), store).LoginDev(ctx); err == nil {
+	if _, err := NewManager(nil, nil, pds.Client(), store, &atxrpc.HostCooldown{}).LoginDev(ctx); err == nil {
 		t.Fatal("disabled dev login succeeded")
 	}
 }
@@ -233,12 +235,12 @@ func TestDevSessionResumesInAnotherProcessFromTheStore(t *testing.T) {
 	dev := &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}
 	store := newMemoryPasswordStore()
 	ctx := context.Background()
-	sess, err := NewManager(nil, dev, pds.Client(), store).LoginDev(ctx)
+	sess, err := NewManager(nil, dev, pds.Client(), store, &atxrpc.HostCooldown{}).LoginDev(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	worker := NewManager(nil, dev, pds.Client(), store)
+	worker := NewManager(nil, dev, pds.Client(), store, &atxrpc.HostCooldown{})
 	resumed, err := worker.ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID)
 	if err != nil {
 		t.Fatalf("a second process could not resume the stored development session: %v", err)
@@ -251,14 +253,14 @@ func TestDevSessionResumesInAnotherProcessFromTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := NewManager(nil, dev, pds.Client(), newMemoryPasswordStore()).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+	if _, err := NewManager(nil, dev, pds.Client(), newMemoryPasswordStore(), &atxrpc.HostCooldown{}).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("resumed a development session the store never held")
 	}
-	if _, err := NewManager(nil, nil, pds.Client(), store).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+	if _, err := NewManager(nil, nil, pds.Client(), store, &atxrpc.HostCooldown{}).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("resumed a development session with development login disabled")
 	}
 	other := &DevConfig{PDS: "https://pds.example.com", Handle: "reader.example", Password: "example-app-password"}
-	if _, err := NewManager(nil, other, pds.Client(), store).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
+	if _, err := NewManager(nil, other, pds.Client(), store, &atxrpc.HostCooldown{}).ResumeSession(ctx, sess.Data.AccountDID, sess.Data.SessionID); err == nil {
 		t.Fatal("resumed a development session against a PDS other than the configured one")
 	}
 }
@@ -280,7 +282,7 @@ func TestDevLoginDoesNotForwardCredentialsOnRedirect(t *testing.T) {
 		http.Redirect(w, r, destination.URL, http.StatusTemporaryRedirect)
 	}))
 	defer pds.Close()
-	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore())
+	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore(), &atxrpc.HostCooldown{})
 	if _, err := m.LoginDev(context.Background()); err == nil {
 		t.Fatal("redirect login succeeded")
 	}
@@ -303,7 +305,7 @@ func TestDevLoginRecoversRevocationButNotTransientFailure(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":"InvalidToken"}`))
 	}))
 	defer pds.Close()
-	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore())
+	m := NewManager(nil, &DevConfig{PDS: pds.URL, Handle: "reader.example", Password: "example-app-password"}, pds.Client(), newMemoryPasswordStore(), &atxrpc.HostCooldown{})
 	ctx := context.Background()
 	original, err := m.LoginDev(ctx)
 	if err != nil {

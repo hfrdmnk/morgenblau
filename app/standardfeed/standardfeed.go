@@ -8,6 +8,8 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+
+	"app/atxrpc"
 )
 
 const (
@@ -47,10 +49,11 @@ type Resolver interface {
 type Client struct {
 	resolver Resolver
 	http     *http.Client
+	cooldown *atxrpc.HostCooldown
 }
 
-func NewClient(resolver Resolver, httpClient *http.Client) *Client {
-	return &Client{resolver: resolver, http: httpClient}
+func NewClient(resolver Resolver, httpClient *http.Client, cooldown *atxrpc.HostCooldown) *Client {
+	return &Client{resolver: resolver, http: httpClient, cooldown: cooldown}
 }
 
 func blobURL(pdsEndpoint string, did syntax.DID, cid string) string {

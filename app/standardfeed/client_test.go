@@ -11,6 +11,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
+	"app/atxrpc"
 	"app/safehttp"
 )
 
@@ -50,7 +51,7 @@ func newClientAgainst(t *testing.T, handler http.Handler, extraIDs ...string) (*
 	for _, id := range extraIDs {
 		byID[id] = ident
 	}
-	return NewClient(&fakeResolver{byID: byID}, srv.Client()), srv.URL
+	return NewClient(&fakeResolver{byID: byID}, srv.Client(), &atxrpc.HostCooldown{}), srv.URL
 }
 
 func TestGetPublication_MapsFields(t *testing.T) {
