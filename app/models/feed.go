@@ -25,7 +25,8 @@ type Feed struct {
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
 
-	Entries []FeedEntry `json:"entries,omitzero" model:"has_many"`
+	Entries       []FeedEntry    `json:"entries,omitzero" model:"has_many"`
+	Subscriptions []Subscription `json:"subscriptions,omitzero" model:"has_many"`
 }
 
 type FeedEntry struct {

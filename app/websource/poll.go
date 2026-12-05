@@ -164,7 +164,7 @@ func (s *Service) storePoll(ctx context.Context, src models.WebSource, out PollO
 			}
 		}
 		if r := out.Repair; r != nil && r.UsedModel {
-			n, err := modelRepairs(src.ID).WhereGe("attempted_at", at.Add(-checkEvery)).Count(ctx)
+			n, err := modelRepairs(&src).WhereGe("attempted_at", at.Add(-checkEvery)).Count(ctx)
 			if err != nil {
 				return err
 			}
@@ -188,7 +188,7 @@ func (s *Service) storePoll(ctx context.Context, src models.WebSource, out PollO
 			}); err != nil {
 				return err
 			}
-			if _, err := db.Table("web_source_repairs").WhereEq("web_source_id", src.ID).WhereLt("attempted_at", at.Add(-keepRepairs)).Delete(ctx); err != nil {
+			if _, err := model.Related[models.WebSourceRepair](&src, "repairs").WhereLt("attempted_at", at.Add(-keepRepairs)).Delete(ctx); err != nil {
 				return err
 			}
 		}
@@ -196,7 +196,7 @@ func (s *Service) storePoll(ctx context.Context, src models.WebSource, out PollO
 			return nil
 		}
 		items := dedupeItems(out.Items)
-		fresh, moved, err := unpublished(ctx, src.ID, items)
+		fresh, moved, err := unpublished(ctx, &src, items)
 		if err != nil {
 			return err
 		}
@@ -210,8 +210,8 @@ func (s *Service) storePoll(ctx context.Context, src models.WebSource, out PollO
 	})
 }
 
-func modelRepairs(sourceID string) *db.Query {
-	return db.Table("web_source_repairs").WhereEq("web_source_id", sourceID).WhereEq("used_model", true)
+func modelRepairs(src *models.WebSource) *model.Builder[models.WebSourceRepair] {
+	return model.Related[models.WebSourceRepair](src, "repairs").WhereEq("used_model", true)
 }
 
 func answersAlarm(r *RepairReport) bool {
@@ -225,16 +225,16 @@ func joinReasons(a, b string) string {
 	return a + "; " + b
 }
 
-func recentPolls(ctx context.Context, sourceID string) ([]models.WebSourcePoll, error) {
-	return model.Query[models.WebSourcePoll]().WhereEq("web_source_id", sourceID).OrderByDesc("id").Limit(historyPolls).Get(ctx)
+func recentPolls(ctx context.Context, src *models.WebSource) ([]models.WebSourcePoll, error) {
+	return model.Related[models.WebSourcePoll](src, "polls").OrderByDesc("id").Limit(historyPolls).Get(ctx)
 }
 
-func storedItems(ctx context.Context, sourceID string) ([]models.WebSourceItem, error) {
-	return model.Query[models.WebSourceItem]().WhereEq("web_source_id", sourceID).Get(ctx)
+func storedItems(ctx context.Context, src *models.WebSource) ([]models.WebSourceItem, error) {
+	return model.Related[models.WebSourceItem](src, "items").Get(ctx)
 }
 
 func (s *Service) pollState(ctx context.Context, src models.WebSource, at time.Time) (PollState, error) {
-	rows, err := recentPolls(ctx, src.ID)
+	rows, err := recentPolls(ctx, &src)
 	if err != nil {
 		return PollState{}, err
 	}
@@ -245,7 +245,7 @@ func (s *Service) pollState(ctx context.Context, src models.WebSource, at time.T
 			Fingerprint: Fingerprint{URLTemplate: r.URLTemplate, DateFrac: r.DateFrac, TitleShape: r.TitleShape},
 		})
 	}
-	known, err := storedItems(ctx, src.ID)
+	known, err := storedItems(ctx, &src)
 	if err != nil {
 		return PollState{}, err
 	}
@@ -262,7 +262,7 @@ func (s *Service) pollState(ctx context.Context, src models.WebSource, at time.T
 		return PollState{}, err
 	}
 	state.AllowModelRepair = modelLeft
-	switch last, err := modelRepairs(src.ID).OrderByDesc("attempted_at").Value[time.Time](ctx, "attempted_at"); {
+	switch last, err := modelRepairs(&src).OrderByDesc("attempted_at").Value[time.Time](ctx, "attempted_at"); {
 	case err == nil:
 		state.AllowModelRepair = modelLeft && at.Sub(last) >= modelRepairGap
 	case !db.IsNotFound(err):
@@ -285,8 +285,8 @@ func (s *Service) pollState(ctx context.Context, src models.WebSource, at time.T
 }
 
 func weeklyAlarmOpen(ctx context.Context, src models.WebSource) (bool, error) {
-	last, err := model.Query[models.WebSourceRepair]().
-		WhereEq("web_source_id", src.ID).WhereEq("cause", string(RepairCauseWeeklyCheck)).
+	last, err := model.Related[models.WebSourceRepair](&src, "repairs").
+		WhereEq("cause", string(RepairCauseWeeklyCheck)).
 		OrderByDesc("id").First(ctx)
 	if db.IsNotFound(err) {
 		return false, nil
@@ -298,8 +298,8 @@ func weeklyAlarmOpen(ctx context.Context, src models.WebSource) (bool, error) {
 		!last.AttemptedAt.Before(*src.LastCheckedAt) && !last.AttemptedAt.Before(src.SetupAt), nil
 }
 
-func unpublished(ctx context.Context, sourceID string, items []Item) (fresh, moved []Item, err error) {
-	known, err := storedItems(ctx, sourceID)
+func unpublished(ctx context.Context, src *models.WebSource, items []Item) (fresh, moved []Item, err error) {
+	known, err := storedItems(ctx, src)
 	if err != nil {
 		return nil, nil, err
 	}

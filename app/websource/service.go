@@ -291,10 +291,11 @@ func (s *Service) vetAnchor(ctx context.Context, userID int64, existing models.W
 
 func (s *Service) followedByOthers(ctx context.Context, id string, userID int64) (bool, error) {
 	p := s.FeedURLPrefixes()
-	return db.Table("subscriptions as s").
-		Join("feeds as f", "f.id", "=", "s.feed_id").
-		WhereIn("f.feed_url", []string{p.Current + id, p.Legacy + id}).
-		WhereNe("s.user_id", userID).
+	return model.Query[models.Subscription]().
+		WhereHas("feed", func(q *model.Builder[models.Feed]) *model.Builder[models.Feed] {
+			return q.WhereIn("feed_url", []string{p.Current + id, p.Legacy + id})
+		}).
+		WhereNe("user_id", userID).
 		Exists(ctx)
 }
 
@@ -372,7 +373,7 @@ func (s *Service) storeSetup(ctx context.Context, userID int64, setup setupRow) 
 			if err := rekey(ctx, row, setup.key); err != nil {
 				return err
 			}
-			if _, err := db.Table("web_source_polls").WhereEq("web_source_id", id).Delete(ctx); err != nil {
+			if _, err := model.Related[models.WebSourcePoll](&row, "polls").Delete(ctx); err != nil {
 				return err
 			}
 		case db.IsNotFound(err):
@@ -560,11 +561,11 @@ func (h Health) rank() int {
 }
 
 func (s *Service) preview(ctx context.Context, row models.WebSource) (Preview, error) {
-	rows, err := feedRows(ctx, row.ID, previewItems)
+	rows, err := feedRows(ctx, &row, previewItems)
 	if err != nil {
 		return Preview{}, err
 	}
-	count, err := db.Table("web_source_items").WhereEq("web_source_id", row.ID).Count(ctx)
+	count, err := model.Related[models.WebSourceItem](&row, "items").Count(ctx)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -672,10 +673,9 @@ func recordPoll(ctx context.Context, sourceID string, at time.Time, items []Item
 	return err
 }
 
-func feedRows(ctx context.Context, sourceID string, limit int) ([]models.WebSourceItem, error) {
+func feedRows(ctx context.Context, src *models.WebSource, limit int) ([]models.WebSourceItem, error) {
 	const shown = "COALESCE(published_at, CASE WHEN NOT history THEN first_seen_at END)"
-	return model.Query[models.WebSourceItem]().
-		WhereEq("web_source_id", sourceID).
+	return model.Related[models.WebSourceItem](src, "items").
 		OrderByRaw(shown + " IS NULL").
 		OrderByRaw(shown + " DESC").
 		OrderByDesc("first_seen_at").

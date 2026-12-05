@@ -23,4 +23,7 @@ type SyncRun struct {
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	CreatedAt  time.Time  `json:"-"`
 	UpdatedAt  time.Time  `json:"-"`
+
+	User *User `json:"-" model:"belongs_to"`
+	Feed *Feed `json:"-" model:"belongs_to"`
 }

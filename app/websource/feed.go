@@ -86,7 +86,7 @@ func feedHandler(public bool) http.Handler {
 		if public {
 			markServed(ctx, src)
 		}
-		rows, err := feedRows(ctx, id, feedItems)
+		rows, err := feedRows(ctx, &src, feedItems)
 		if err != nil {
 			laravel.Report(ctx, fmt.Errorf("web feed %s: load items: %w", id, err))
 			http.Error(w, "internal error", http.StatusInternalServerError)

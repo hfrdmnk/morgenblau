@@ -43,6 +43,11 @@ type WebSource struct {
 	ServedAt            *time.Time              `json:"-"`
 	CreatedAt           time.Time               `json:"created_at"`
 	UpdatedAt           time.Time               `json:"updated_at"`
+
+	Items   []WebSourceItem   `json:"items,omitzero" model:"has_many"`
+	Polls   []WebSourcePoll   `json:"polls,omitzero" model:"has_many"`
+	Repairs []WebSourceRepair `json:"repairs,omitzero" model:"has_many"`
+	Aliases []WebSourceAlias  `json:"aliases,omitzero" model:"has_many"`
 }
 
 type WebSourceAlias struct {

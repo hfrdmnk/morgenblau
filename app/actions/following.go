@@ -30,16 +30,6 @@ const (
 	PublicKindYouTube = "youtube"
 )
 
-type publicSourceRow struct {
-	Kind         string
-	FeedURL      string
-	Title        *string
-	IsPrimary    bool
-	Tags         db.JSON[[]string]
-	SiteURL      *string
-	CatalogTitle *string
-}
-
 func PublishedSources(ctx context.Context, did string) ([]PublicSource, bool, error) {
 	reader, err := model.Query[models.User]().WhereEq("did", did).WhereEq("public_following", true).First(ctx)
 	if db.IsNotFound(err) {
@@ -48,21 +38,16 @@ func PublishedSources(ctx context.Context, did string) ([]PublicSource, bool, er
 	if err != nil {
 		return nil, false, err
 	}
-	rows, err := db.Table("subscriptions as s").
-		Join("feeds as f", "f.id", "=", "s.feed_id").
-		Select("s.kind", "f.feed_url", "s.title", "s.is_primary", "s.tags", "f.site_url", "f.title as catalog_title").
-		WhereEq("s.user_id", reader.ID).
-		OrderBy("s.id").
-		Get[publicSourceRow](ctx)
+	subs, err := model.Related[models.Subscription](&reader, "subscriptions").With("feed").OrderBy("id").Get(ctx)
 	if err != nil {
 		return nil, false, err
 	}
-	slices.SortStableFunc(rows, func(a, b publicSourceRow) int {
-		return cmp.Compare(foldASCII(a.sortKey()), foldASCII(b.sortKey()))
+	slices.SortStableFunc(subs, func(a, b models.Subscription) int {
+		return cmp.Compare(foldASCII(publicSortKey(a)), foldASCII(publicSortKey(b)))
 	})
-	sources := make([]PublicSource, 0, len(rows))
-	for _, row := range rows {
-		sources = append(sources, row.source())
+	sources := make([]PublicSource, 0, len(subs))
+	for _, sub := range subs {
+		sources = append(sources, publicSource(sub))
 	}
 	return sources, true, nil
 }
@@ -87,30 +72,31 @@ func SetPublicFollowing(ctx context.Context, reader *models.User, enabled bool) 
 	return err
 }
 
-func (row publicSourceRow) sortKey() string {
-	if title := deref(row.Title); title != "" {
+func publicSortKey(sub models.Subscription) string {
+	if title := deref(sub.Title); title != "" {
 		return title
 	}
-	if row.CatalogTitle != nil {
-		return *row.CatalogTitle
+	if sub.Feed.Title != nil {
+		return *sub.Feed.Title
 	}
-	return row.FeedURL
+	return sub.Feed.FeedURL
 }
 
-func (row publicSourceRow) source() PublicSource {
-	s := PublicSource{Kind: PublicKindRSS, SiteURL: deref(row.SiteURL), Tags: row.Tags.V, Primary: row.IsPrimary}
+func publicSource(sub models.Subscription) PublicSource {
+	feedURL := sub.Feed.FeedURL
+	s := PublicSource{Kind: PublicKindRSS, SiteURL: deref(sub.Feed.SiteURL), Tags: sub.Tags.V, Primary: sub.IsPrimary}
 	if s.Tags == nil {
 		s.Tags = []string{}
 	}
-	if row.Kind == KindStandard {
-		s.Kind, s.Publication = KindStandard, row.FeedURL
+	if sub.Kind == KindStandard {
+		s.Kind, s.Publication = KindStandard, feedURL
 	} else {
-		s.FeedURL = row.FeedURL
-		if feedfinder.IsYouTubeFeedURL(row.FeedURL) {
+		s.FeedURL = feedURL
+		if feedfinder.IsYouTubeFeedURL(feedURL) {
 			s.Kind = PublicKindYouTube
 		}
 	}
-	for _, title := range []string{deref(row.Title), deref(row.CatalogTitle), s.SiteURL, row.FeedURL} {
+	for _, title := range []string{deref(sub.Title), deref(sub.Feed.Title), s.SiteURL, feedURL} {
 		if title != "" {
 			s.Title = title
 			break

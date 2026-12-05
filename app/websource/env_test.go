@@ -203,7 +203,7 @@ type storedItem struct {
 
 func storedItemsOf(t *testing.T, env *testEnv, id string) map[string]storedItem {
 	t.Helper()
-	rows, err := storedItems(env.ctx, id)
+	rows, err := storedItems(env.ctx, &models.WebSource{ID: id})
 	if err != nil {
 		t.Fatal(err)
 	}
