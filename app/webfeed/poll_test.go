@@ -9,6 +9,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/laraveltest"
 )
 
 func historyFrom(res *Result) []GoodPoll {
@@ -233,14 +236,20 @@ func TestPollReadsRobotsFromADailyCache(t *testing.T) {
 	s := newTestSite(t)
 	s.addBlog(8)
 	res := setupRecipe(t, s, "/blog")
-	now := time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
-	cache := NewRobotsCache()
-	cache.now = func() time.Time { return now }
+	client := laraveltest.New(t, laravel.Options{}, laraveltest.Env(map[string]string{
+		"APP_ENV":           "testing",
+		"CACHE_STORE":       "memory",
+		"DATABASE_URL":      "",
+		"OTEL_SDK_DISABLED": "true",
+		"QUEUE_CONNECTION":  "sync",
+		"SESSION_DRIVER":    "memory",
+	}))
+	client.TravelTo(time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC))
 	opts := s.opts()
-	opts.Robots = cache
+	opts.CacheRobots = true
 	poll := func() *PollResult {
 		t.Helper()
-		got, err := Poll(context.Background(), PollInput{Recipe: res.Recipe, History: historyFrom(res)}, opts)
+		got, err := Poll(client.Context(), PollInput{Recipe: res.Recipe, History: historyFrom(res)}, opts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,11 +262,11 @@ func TestPollReadsRobotsFromADailyCache(t *testing.T) {
 		t.Fatalf("robots.txt fetched %d times for two polls, want 1", n)
 	}
 	s.set("/robots.txt", "User-agent: *\nDisallow: /blog\n")
-	now = now.Add(23 * time.Hour)
+	client.Travel(23 * time.Hour)
 	if got := poll(); got.Verdict == PollBroken {
 		t.Fatalf("a cached robots.txt was refetched within the day: %+v", got)
 	}
-	now = now.Add(2 * time.Hour)
+	client.Travel(2 * time.Hour)
 	if got := poll(); got.Verdict != PollBroken || got.Reason != ReasonRobots {
 		t.Fatalf("verdict %q %q after a day, want the new robots.txt honored", got.Verdict, got.Reason)
 	}

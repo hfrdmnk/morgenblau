@@ -30,8 +30,8 @@ sitemap: https://news.example.com/posts-sitemap.xml
 			t.Errorf("allowed(%q) = %v, want %v", path, got, want)
 		}
 	}
-	if len(r.sitemaps) != 2 || r.sitemaps[1] != "https://news.example.com/posts-sitemap.xml" {
-		t.Errorf("sitemaps = %v", r.sitemaps)
+	if len(r.Sitemaps) != 2 || r.Sitemaps[1] != "https://news.example.com/posts-sitemap.xml" {
+		t.Errorf("sitemaps = %v", r.Sitemaps)
 	}
 }
 
@@ -61,14 +61,14 @@ func TestChallengePages(t *testing.T) {
 }
 
 func TestParseSitemap(t *testing.T) {
-	urlset := `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+	urlset := `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.Sitemaps.org/schemas/sitemap/0.9">
 <url><loc>https://news.example.com/news/first-post</loc><lastmod>2024-03-01</lastmod></url>
 <url><loc> https://news.example.com/news/second-post </loc></url></urlset>`
 	sm, err := parseSitemap([]byte(urlset))
 	if err != nil || len(sm.urls) != 2 || sm.urls[1].loc != "https://news.example.com/news/second-post" || sm.urls[0].lastmod.IsZero() {
 		t.Fatalf("urlset = %+v, %v", sm, err)
 	}
-	index := `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://news.example.com/sitemap-posts.xml</loc></sitemap></sitemapindex>`
+	index := `<sitemapindex xmlns="http://www.Sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://news.example.com/sitemap-posts.xml</loc></sitemap></sitemapindex>`
 	sm, err = parseSitemap([]byte(index))
 	if err != nil || len(sm.children) != 1 {
 		t.Fatalf("index = %+v, %v", sm, err)

@@ -16,9 +16,7 @@ type WebfeedGenerator struct {
 }
 
 func NewWebfeedGenerator(opts webfeed.Options) *WebfeedGenerator {
-	if opts.Robots == nil {
-		opts.Robots = webfeed.NewRobotsCache()
-	}
+	opts.CacheRobots = true
 	return &WebfeedGenerator{opts: opts}
 }
 

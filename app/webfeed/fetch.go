@@ -209,13 +209,13 @@ func (r *response) isHTML() bool {
 }
 
 type robots struct {
-	rules    []robotsRule
-	sitemaps []string
+	Rules    []robotsRule
+	Sitemaps []string
 }
 
 type robotsRule struct {
-	allow   bool
-	pattern string
+	Allow   bool
+	Pattern string
 }
 
 const robotsToken = "morgenblau"
@@ -249,10 +249,10 @@ func parseRobots(txt string) robots {
 		case "allow", "disallow":
 			lastWasAgent = false
 			if cur != nil && (k == "allow" || v != "") {
-				cur.rules = append(cur.rules, robotsRule{allow: k == "allow", pattern: v})
+				cur.rules = append(cur.rules, robotsRule{Allow: k == "allow", Pattern: v})
 			}
 		case "sitemap":
-			out.sitemaps = append(out.sitemaps, v)
+			out.Sitemaps = append(out.Sitemaps, v)
 		default:
 			lastWasAgent = false
 		}
@@ -261,7 +261,7 @@ func parseRobots(txt string) robots {
 	for _, g := range groups {
 		for _, a := range g.agents {
 			if a != "*" && a != "" && strings.Contains(robotsToken, a) {
-				out.rules = g.rules
+				out.Rules = g.rules
 				return out
 			}
 			if a == "*" && star == nil {
@@ -270,7 +270,7 @@ func parseRobots(txt string) robots {
 		}
 	}
 	if star != nil {
-		out.rules = star.rules
+		out.Rules = star.rules
 	}
 	return out
 }
@@ -279,13 +279,13 @@ func parseRobots(txt string) robots {
 // https://www.rfc-editor.org/rfc/rfc9309#section-2.2.2
 func (r robots) allowed(path string) bool {
 	best, allow := -1, true
-	for _, rule := range r.rules {
-		if rule.pattern == "" {
+	for _, rule := range r.Rules {
+		if rule.Pattern == "" {
 			continue
 		}
-		if robotsMatch(rule.pattern, path) {
-			if l := len(rule.pattern); l > best || (l == best && rule.allow) {
-				best, allow = l, rule.allow
+		if robotsMatch(rule.Pattern, path) {
+			if l := len(rule.Pattern); l > best || (l == best && rule.Allow) {
+				best, allow = l, rule.Allow
 			}
 		}
 	}

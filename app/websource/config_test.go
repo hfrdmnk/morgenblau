@@ -162,7 +162,7 @@ func TestWebGeneratorWiresEveryModelStepToClaude(t *testing.T) {
 		t.Fatalf("judge calls %d, induce calls %d, cost %+v; want the judge's three votes and induction through Claude",
 			api.count("high"), api.count("medium"), setup.Cost)
 	}
-	if _, err := gen.Poll(context.Background(), setup.Recipe, PollState{CheckDue: true}); err != nil {
+	if _, err := gen.Poll(newClient(t).Context(), setup.Recipe, PollState{CheckDue: true}); err != nil {
 		t.Fatal(err)
 	}
 	if api.count("low") != 1 {

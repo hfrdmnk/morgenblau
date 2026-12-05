@@ -8,8 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
+
+	"go.laravel.com/cache"
 
 	"app/postkey"
 )
@@ -58,7 +59,7 @@ func Poll(ctx context.Context, in PollInput, opts Options) (*PollResult, error) 
 		return nil, fmt.Errorf("%w: %s", errUnsupportedMode, r.Mode)
 	}
 	s := newSession(opts)
-	if !s.robotsAllow(ctx, target, opts.Robots) {
+	if !s.robotsAllow(ctx, target, opts.CacheRobots) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -227,61 +228,26 @@ func hashKeys(keys []string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func (s *session) robotsAllow(ctx context.Context, rawURL string, cache *RobotsCache) bool {
+func (s *session) robotsAllow(ctx context.Context, rawURL string, cached bool) bool {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" {
 		return true
 	}
 	origin := u.Scheme + "://" + u.Host
-	var rb robots
-	if cache != nil {
-		rb = cache.get(ctx, s, origin)
-	} else {
-		rb = s.robotsFor(ctx, origin)
+	if cached {
+		return s.cachedRobots(ctx, origin).allowed(u.RequestURI())
 	}
-	return rb.allowed(u.RequestURI())
+	return s.robotsFor(ctx, origin).allowed(u.RequestURI())
 }
 
 const robotsTTL = 24 * time.Hour
 
-type RobotsCache struct {
-	mu      sync.Mutex
-	entries map[string]robotsEntry
-	now     func() time.Time
-}
-
-type robotsEntry struct {
-	rules   robots
-	fetched time.Time
-}
-
-func NewRobotsCache() *RobotsCache {
-	return &RobotsCache{entries: map[string]robotsEntry{}, now: time.Now}
-}
-
-func (c *RobotsCache) get(ctx context.Context, s *session, origin string) robots {
-	now := c.now()
-	c.mu.Lock()
-	e, ok := c.entries[origin]
-	c.mu.Unlock()
-	if ok && now.Sub(e.fetched) < robotsTTL {
-		return e.rules
+func (s *session) cachedRobots(ctx context.Context, origin string) robots {
+	rb, err := cache.Remember(ctx, "webfeed:robots:"+origin, robotsTTL, func(ctx context.Context) (robots, error) {
+		return s.robotsFor(ctx, origin), ctx.Err()
+	})
+	if err != nil {
+		return s.robotsFor(ctx, origin)
 	}
-	rules := s.robotsFor(ctx, origin)
-	if ctx.Err() != nil {
-		return rules
-	}
-	c.mu.Lock()
-	c.entries[origin] = robotsEntry{rules: rules, fetched: now}
-	c.dropExpired(now)
-	c.mu.Unlock()
-	return rules
-}
-
-func (c *RobotsCache) dropExpired(now time.Time) {
-	for k, old := range c.entries {
-		if now.Sub(old.fetched) >= robotsTTL {
-			delete(c.entries, k)
-		}
-	}
+	return rb
 }
