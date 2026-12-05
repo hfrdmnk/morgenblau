@@ -54,14 +54,18 @@ func TestTheReaderDefersAFollowedPostWithItsSourceAndSave(t *testing.T) {
 	}
 }
 
-func TestTheReaderPrefersTheExtractedArticle(t *testing.T) {
+func TestTheReaderPrefersTheExtractedArticleAndKeepsTheFeedText(t *testing.T) {
 	client, reader, user := signedIn(t)
 	post(client, follow(client, user, "notes", nil), "full", testNow, func(e *models.FeedEntry) {
 		e.ContentHTML, e.ExtractedBody = new("<p>Summary</p>"), new("<p>The whole article</p>")
 	})
 
-	if got := entryOf(t, reader, "full"); got["body"] != "<p>The whole article</p>" {
-		t.Errorf("body = %v", got["body"])
+	got := entryOf(t, reader, "full")
+	if got["body"] != "<p>Summary</p>" {
+		t.Errorf("body = %v, want the feed text so the reader can switch back", got["body"])
+	}
+	if article := got["article"].(map[string]any); article["body"] != "<p>The whole article</p>" || article["preferred"] != true {
+		t.Errorf("article = %v, want the extraction, preferred", article)
 	}
 }
 
@@ -117,7 +121,7 @@ func TestExtractingAnArticleStoresTheReadableBodyOnce(t *testing.T) {
 	back.Post("/entry/partial/extract", nil).AssertRedirect("/entry/partial?from=2026-07-10")
 	back.Post("/entry/partial/extract", nil).AssertRedirect("/entry/partial?from=2026-07-10")
 
-	body := entryOf(t, reader, "partial")["body"].(string)
+	body := entryOf(t, reader, "partial")["article"].(map[string]any)["body"].(string)
 	if !strings.Contains(body, "The whole article") || strings.Contains(body, "<script") || strings.Contains(body, "Menu") {
 		t.Errorf("body = %q, want the sanitized article", body)
 	}

@@ -28,6 +28,7 @@ type Entry struct {
 	Metadata    *string     `json:"metadata,omitempty"`
 	Image       *string     `json:"image,omitempty"`
 	SavedState  *SavedState `json:"savedState"`
+	Article     *Article    `json:"article,omitempty"`
 }
 
 type EntrySource struct {
@@ -175,8 +176,13 @@ func ReaderEntry(ctx context.Context, userID int64, slug string) (*Entry, error)
 	}
 	entry := row.entry()
 	entry.Source.Primary = false
-	if row.ExtractedBody != nil && *row.ExtractedBody != "" {
-		entry.Body = row.ExtractedBody
+	shared, err := sharesItsPage(ctx, *row)
+	if err != nil {
+		return nil, err
+	}
+	entry.Article = articleChoice(row.ContentType, row.URL, deref(row.SiteURL), row.ContentHTML, row.ExtractedBody, shared)
+	if entry.Article == nil {
+		entry.Body = shownBody(row.ContentHTML, row.ExtractedBody, nil)
 	}
 	entry.SavedState, err = savedState(ctx, userID, row.URL)
 	return &entry, err

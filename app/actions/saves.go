@@ -320,7 +320,8 @@ func (row urlSaveRow) librarySave() LibrarySave {
 	}
 	save.ContentType = deref(row.EntryContentType)
 	if save.ContentType != "video" {
-		save.Minutes = ReadingMinutes(htmlText(cmp.Or(deref(row.EntryBody), deref(row.EntryContentHTML))))
+		article := articleChoice(save.ContentType, save.TargetURL, deref(row.FeedSiteURL), row.EntryContentHTML, row.EntryBody, false)
+		save.Minutes = ReadingMinutes(htmlText(deref(shownBody(row.EntryContentHTML, row.EntryBody, article))))
 	}
 	return save
 }

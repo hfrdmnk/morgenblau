@@ -17,12 +17,15 @@ afterEach(() => {
 });
 afterAll(() => GlobalRegistrator.unregister());
 
-async function show(entry: unknown) {
+type Answer = NonNullable<Parameters<typeof renderPage>[1]>['answer'];
+
+async function show(entry: unknown, answer?: Answer) {
     const page = await renderPage(() => <Entry entry={entry as never} slug="first" />, {
         url: '/entry/first?from=2026-10-14',
+        answer,
     });
     cleanup = page.unmount;
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
     return page.container;
 }
 
@@ -50,10 +53,88 @@ test('a post with text shows it and asks for nothing more', async () => {
     expect(visits.filter(({ method }) => method === 'post')).toEqual([]);
 });
 
-test('a post without text asks the server for the full article once', async () => {
-    await show({ ...post, body: null });
+const extractions = () => visits.filter(({ method }) => method === 'post').map(({ url }) => url);
 
-    expect(visits.filter(({ method }) => method === 'post').map(({ url }) => url)).toEqual(['/entry/first/extract']);
+const answering =
+    (props: Record<string, unknown>): Answer =>
+    (page, visit) =>
+        visit.method === 'post' ? { ...page, props: { ...page.props, ...props } } : page;
+
+const fullArticle = (preferred: boolean) => ({
+    ...post,
+    article: { body: '<p>The whole article.</p>', preferred, check: false },
+});
+
+const pressed = (container: HTMLElement) =>
+    [...container.querySelectorAll('[aria-label="Article view"] button[aria-pressed="true"]')].map(
+        (button) => button.textContent,
+    );
+
+async function click(container: HTMLElement, label: string) {
+    const button = [...container.querySelectorAll('button')].find((each) => each.textContent === label)!;
+    await act(async () => button.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+}
+
+test('a feed that looks partial is checked once and shows the full article the server prefers', async () => {
+    const container = await show(
+        { ...post, article: { body: null, preferred: false, check: true } },
+        answering({ entry: fullArticle(true) }),
+    );
+
+    expect(extractions()).toEqual(['/entry/first/extract']);
+    expect(container.textContent).toContain('The whole article.');
+    expect(container.textContent).not.toContain('The summary.');
+    expect(pressed(container)).toEqual(['Full article']);
+});
+
+test('a checked article the server does not prefer keeps the feed text', async () => {
+    const container = await show(
+        { ...post, article: { body: null, preferred: false, check: true } },
+        answering({ entry: fullArticle(false) }),
+    );
+
+    expect(container.textContent).toContain('The summary.');
+    expect(pressed(container)).toEqual(['Optimized']);
+});
+
+test('the reader switches between the feed text and the stored article without asking the server', async () => {
+    const container = await show(fullArticle(true));
+    expect(container.textContent).toContain('The whole article.');
+
+    await click(container, 'Optimized');
+    expect(container.textContent).toContain('The summary.');
+    expect(pressed(container)).toEqual(['Optimized']);
+
+    await click(container, 'Full article');
+    expect(container.textContent).toContain('The whole article.');
+    expect(extractions()).toEqual([]);
+});
+
+test('asking for the full article says why when there is none', async () => {
+    const unchecked = { ...post, article: { body: null, preferred: false, check: false } };
+    let container = await show(unchecked, answering({ errors: { article: 'upstream 500' } }));
+    expect(extractions()).toEqual([]);
+
+    await click(container, 'Full article');
+    expect(extractions()).toEqual(['/entry/first/extract']);
+    expect(container.textContent).toContain('Morgenblau couldn’t load the full article.');
+    expect(container.textContent).toContain('The summary.');
+    expect(pressed(container)).toEqual(['Optimized']);
+
+    cleanup();
+    container = await show(
+        unchecked,
+        answering({ entry: { ...unchecked, article: { ...unchecked.article, body: post.body } } }),
+    );
+    await click(container, 'Full article');
+    expect(container.textContent).toContain('Morgenblau couldn’t find more of this article.');
+});
+
+test('a post without a web article has no article view', async () => {
+    const container = await show({ ...post, contentType: 'video', url: null });
+
+    expect(container.querySelector('[aria-label="Article view"]')).toBeNull();
 });
 
 test('removing a newsletter save keeps the reader on the entry it already has', async () => {

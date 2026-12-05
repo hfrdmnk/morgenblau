@@ -26,6 +26,7 @@ export type ReaderEntry = {
         remoteImagesAllowed: boolean;
     };
     savedState?: { kind?: string; id?: string; rkey?: string; tags?: string[]; savedAt?: string } | null;
+    article?: { body: string | null; preferred: boolean; check: boolean };
 };
 
 export async function allowRemoteImages(newsletter: NonNullable<ReaderEntry['newsletter']>): Promise<ReaderEntry> {
@@ -41,8 +42,33 @@ export async function allowRemoteImages(newsletter: NonNullable<ReaderEntry['new
     return entry;
 }
 
-export function hasNewReaderContent(current: string | null, updated: string | null): boolean {
+export function hasNewReaderContent(current: string | null, updated?: string | null): boolean {
     return Boolean(updated?.trim()) && updated?.trim() !== current?.trim();
+}
+
+async function extractArticle(slug: string): Promise<ReaderEntry> {
+    const page = await submit('post', `${PATHS.entry}/${encodeURIComponent(slug)}/extract`, { only: ['entry'] });
+    const entry = page.props.entry as ReaderEntry | null | undefined;
+    if (!entry) throw new Error('The reader page did not return the entry');
+    return entry;
+}
+
+const ARTICLE_FAILED = 'Morgenblau couldn’t load the full article. Try again or open the original.';
+const ARTICLE_NOT_FULLER = 'Morgenblau couldn’t find more of this article. Read the original or try again.';
+
+export async function loadFullArticle(entry: ReaderEntry): Promise<{ entry: ReaderEntry } | { notice: string }> {
+    try {
+        const updated = await extractArticle(entry.entrySlug);
+        return hasNewReaderContent(entry.body, updated.article?.body)
+            ? { entry: updated }
+            : { notice: ARTICLE_NOT_FULLER };
+    } catch {
+        return { notice: ARTICLE_FAILED };
+    }
+}
+
+export function shownEntry(entry: ReaderEntry, full: boolean): ReaderEntry {
+    return full && entry.article?.body ? { ...entry, body: entry.article.body } : entry;
 }
 
 export function readerContentURL(value: string, base: string): string {

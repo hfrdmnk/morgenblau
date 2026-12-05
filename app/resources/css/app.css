@@ -197,6 +197,7 @@
     --motion-duration-fast: 120ms;
     --motion-duration-ui: 160ms;
     --motion-duration-overlay: 240ms;
+    --motion-duration-reveal: 300ms;
     --popover-shadow:
         0 0 0 1px oklch(0.216 0.006 56.043 / 0.08), 0 8px 24px -8px oklch(0.216 0.006 56.043 / 0.16),
         0 2px 6px -2px oklch(0.216 0.006 56.043 / 0.08);
@@ -322,6 +323,7 @@
         --motion-duration-fast: 1ms;
         --motion-duration-ui: 1ms;
         --motion-duration-overlay: 1ms;
+        --motion-duration-reveal: 1ms;
     }
 }
 
@@ -542,6 +544,55 @@ html:has(.app-header) {
     height: var(--app-header-fade);
     background: linear-gradient(var(--background), transparent);
     pointer-events: none;
+}
+
+.app-header[data-fade='long'] {
+    background: none;
+}
+
+.app-header[data-fade='long']::after {
+    top: 0;
+    bottom: calc(-1 * var(--app-header-fade));
+    height: auto;
+    z-index: -1;
+    background: linear-gradient(
+        var(--background) env(safe-area-inset-top),
+        color-mix(in oklab, var(--background) 85%, transparent) 50%,
+        transparent
+    );
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    mask-image: linear-gradient(#000 50%, transparent);
+    transition: opacity var(--motion-duration-reveal) ease;
+}
+
+.app-header[data-fade='long'] > * {
+    transition:
+        opacity var(--motion-duration-reveal) ease,
+        filter var(--motion-duration-reveal) ease,
+        color var(--motion-duration-fast);
+}
+
+.app-header[data-tucked]:not(:has(:focus-visible)) > * {
+    opacity: 0;
+    filter: blur(2px);
+    pointer-events: none;
+}
+
+.app-header[data-tucked]:not(:has(:focus-visible))::after {
+    opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .app-header[data-tucked]:hover > * {
+        opacity: 1;
+        filter: none;
+        pointer-events: auto;
+    }
+
+    .app-header[data-tucked]:hover::after {
+        opacity: 1;
+    }
 }
 
 @property --digest-date-edge {
