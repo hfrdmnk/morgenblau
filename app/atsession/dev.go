@@ -2,7 +2,6 @@ package atsession
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/str"
 
 	"app/atxrpc"
 	"app/safehttp"
@@ -103,7 +103,7 @@ func (m *Manager) LoginDev(ctx context.Context) (*Session, error) {
 	if err != nil || result.Access == "" || result.Refresh == "" {
 		return nil, errors.New("invalid development PDS session")
 	}
-	sessionID := devSessionPrefix + rand.Text()
+	sessionID := devSessionPrefix + str.Random(26)
 	data := atclient.PasswordSessionData{AccountDID: did, Host: m.dev.PDS, AccessToken: result.Access, RefreshToken: result.Refresh}
 	if err := m.store.SavePasswordSession(ctx, sessionID, data); err != nil {
 		return nil, fmt.Errorf("save development session: %w", err)

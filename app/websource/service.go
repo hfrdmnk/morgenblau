@@ -2,8 +2,6 @@ package websource
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -19,6 +17,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/rate"
+	"go.laravel.com/str"
 
 	"app/backoff"
 	"app/models"
@@ -379,9 +378,7 @@ func (s *Service) storeSetup(ctx context.Context, userID int64, setup setupRow) 
 				return err
 			}
 		case db.IsNotFound(err):
-			if id, err = newID(); err != nil {
-				return err
-			}
+			id = strings.ToLower(str.ULID())
 			if err := db.Table("web_sources").Insert(ctx, db.Values{
 				"id": id, "listing_key": setup.key, "listing_url": setup.listingURL, "site_url": setup.siteURL, "title": setup.title,
 				"recipe": db.NewJSON(jsontext.Value(setup.recipe)), "health": string(gen.Health), "health_reason": gen.HealthReason,
@@ -738,14 +735,6 @@ func listingKey(u *url.URL) string {
 func sameSite(a, b string) bool {
 	a, b = strings.TrimPrefix(strings.ToLower(a), "www."), strings.TrimPrefix(strings.ToLower(b), "www.")
 	return a == b || strings.HasSuffix(a, "."+b) || strings.HasSuffix(b, "."+a)
-}
-
-func newID() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)), nil
 }
 
 func (h Health) valid() bool {
