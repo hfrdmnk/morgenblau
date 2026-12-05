@@ -30,7 +30,7 @@ type runState struct {
 	Pids             map[string]int    `json:"pids"`
 	PidStarts        map[string]string `json:"pid_starts"`
 	Services         map[string]string `json:"services"`
-	StartupPid       int               `json:"startup_pid,omitempty"`
+	StartupPid       int               `json:"startup_pid,omitzero"`
 	StartupStart     string            `json:"startup_start,omitempty"`
 	StartedAt        string            `json:"started_at"`
 	StartedEpoch     int64             `json:"started_epoch"`

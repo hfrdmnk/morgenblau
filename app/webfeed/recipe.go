@@ -89,13 +89,13 @@ type SetupRecord struct {
 	Stages         []string       `json:"stages"`
 	Confidence     float64        `json:"confidence"`
 	Margin         float64        `json:"margin"`
-	JudgeWanted    bool           `json:"judge_wanted,omitempty"`
+	JudgeWanted    bool           `json:"judge_wanted,omitzero"`
 	JudgeReasons   []string       `json:"judge_reasons,omitempty"`
 	Judge          *JudgeRecord   `json:"judge,omitempty"`
 	Induce         *InduceRecord  `json:"induce,omitempty"`
 	Anchor         string         `json:"anchor,omitempty"`
 	Section        *SectionRecord `json:"section,omitempty"`
-	SectionChecked bool           `json:"section_checked,omitempty"`
+	SectionChecked bool           `json:"section_checked,omitzero"`
 }
 
 type SectionRecord struct {
@@ -106,12 +106,12 @@ type SectionRecord struct {
 type JudgeRecord struct {
 	Pick         []int   `json:"pick"`
 	Order        Order   `json:"order"`
-	None         bool    `json:"none,omitempty"`
-	Calls        int     `json:"calls,omitempty"`
-	Failed       int     `json:"failed,omitempty"`
-	InputTokens  int     `json:"input_tokens,omitempty"`
-	OutputTokens int     `json:"output_tokens,omitempty"`
-	USD          float64 `json:"usd,omitempty"`
+	None         bool    `json:"none,omitzero"`
+	Calls        int     `json:"calls,omitzero"`
+	Failed       int     `json:"failed,omitzero"`
+	InputTokens  int     `json:"input_tokens,omitzero"`
+	OutputTokens int     `json:"output_tokens,omitzero"`
+	USD          float64 `json:"usd,omitzero"`
 }
 
 func newRecipe(listingURL string, mode Mode) Recipe {
