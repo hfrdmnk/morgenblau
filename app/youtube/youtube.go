@@ -12,8 +12,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
+
+	"go.laravel.com/cache"
+	"go.laravel.com/date"
 
 	"app/backoff"
 	"app/safehttp"
@@ -54,43 +56,43 @@ type Transcript struct {
 type Client struct {
 	http   *http.Client
 	origin string
-	now    func() time.Time
+}
 
-	mu       sync.Mutex
-	failures int
-	until    time.Time
+const breakerKey = "youtube:breaker"
+
+type breaker struct {
+	Failures int       `json:"failures"`
+	Until    time.Time `json:"until"`
 }
 
 // New returns a Client for origin, https://www.youtube.com in production; httpClient must come from safehttp.
 func New(httpClient *http.Client, origin string) *Client {
-	return &Client{http: httpClient, origin: strings.TrimSuffix(origin, "/"), now: time.Now}
+	return &Client{http: httpClient, origin: strings.TrimSuffix(origin, "/")}
 }
 
 func (c *Client) Fetch(ctx context.Context, videoID string) (Transcript, error) {
-	if c.cooling() {
+	b, _, err := cache.Get[breaker](ctx, breakerKey)
+	if err != nil {
+		return Transcript{}, err
+	}
+	if date.Now(ctx).Before(b.Until) {
 		return Transcript{}, fmt.Errorf("%w: cooling down", ErrBlocked)
 	}
 	transcript, err := c.fetch(ctx, videoID)
-	c.observe(err)
-	return transcript, err
+	return transcript, errors.Join(err, observe(ctx, b, err))
 }
 
-func (c *Client) cooling() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now().Before(c.until)
-}
-
-func (c *Client) observe(err error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func observe(ctx context.Context, b breaker, err error) error {
 	switch {
-	case err == nil, errors.Is(err, ErrNoTranscript):
-		c.failures = 0
+	case (err == nil || errors.Is(err, ErrNoTranscript)) && b.Failures > 0:
+		return cache.Forget(ctx, breakerKey)
 	case errors.Is(err, ErrBlocked):
-		c.failures++
-		c.until = c.now().Add(cooldown.Delay(c.failures))
+		b.Failures++
+		delay := cooldown.Delay(b.Failures)
+		b.Until = date.Now(ctx).Add(delay)
+		return cache.Put(ctx, breakerKey, b, delay+cooldown.Cap())
 	}
+	return nil
 }
 
 type captionTrack struct {
