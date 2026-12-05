@@ -24,11 +24,14 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/console"
 	"go.laravel.com/date"
+	"go.laravel.com/httpclient"
 
 	"app/newsletters"
 	"app/safehttp"
 	"app/services"
 )
+
+const webhookTimeout = 30 * time.Second
 
 type SendNewsletter struct {
 	url     string
@@ -104,16 +107,16 @@ func postWebhook(ctx context.Context, target, secret string, body []byte) error 
 		return fmt.Errorf("invalid --url %q", target)
 	}
 	port, _ := strconv.Atoi(parsed.Port())
-	client := safehttp.NewClient(30*time.Second, 0, safehttp.WithAllowLoopbackPorts(port))
+	ctx, cancel := context.WithTimeout(ctx, webhookTimeout)
+	defer cancel()
+	guarded := safehttp.NewClient(webhookTimeout, 0, safehttp.WithAllowLoopbackPorts(port))
 	timestamp := strconv.FormatInt(date.Now(ctx).Unix(), 10)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("X-Capsule-Timestamp", timestamp)
-	req.Header.Set("X-Capsule-Signature", "sha256="+hex.EncodeToString(newsletters.Sign(secret, timestamp, body)))
-	resp, err := client.Do(req)
+	resp, err := httpclient.Transport(guarded.Transport).
+		CheckRedirect(guarded.CheckRedirect).
+		Header("X-Capsule-Timestamp", timestamp).
+		Header("X-Capsule-Signature", "sha256="+hex.EncodeToString(newsletters.Sign(secret, timestamp, body))).
+		Body(body, "application/x-www-form-urlencoded").
+		Stream(ctx, http.MethodPost, target)
 	if err != nil {
 		return fmt.Errorf("send newsletter: %w", err)
 	}

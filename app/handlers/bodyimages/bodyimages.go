@@ -45,7 +45,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r), fetchTimeout)
-	resp, err := actions.GetImage(ctx, services.From(r).SafeClient, src)
+	resp, err := actions.GetImage(ctx, services.From(r).SafeHTTP(), src)
 	if err != nil {
 		cancel()
 		slog.WarnContext(r, "entry body image: fetch failed", "url", src, "err", err)

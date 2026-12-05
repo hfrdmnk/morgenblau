@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.laravel.com/httpclient"
 	"go.laravel.com/web"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -41,7 +42,7 @@ func Show(r *web.Request) *web.Response {
 	svc := services.From(r)
 	preview, ok := svc.EntryPreviews.Get(post.ImageURL)
 	if !ok {
-		preview, err = fetchPreview(r, svc.SafeClient, svc.PreviewDecodes, post.ImageURL)
+		preview, err = fetchPreview(r, svc.SafeHTTP(), svc.PreviewDecodes, post.ImageURL)
 		if err != nil {
 			slog.WarnContext(r, "entry image: preview failed", "url", post.ImageURL, "err", err)
 			return web.Abort(http.StatusBadGateway)
@@ -53,7 +54,7 @@ func Show(r *web.Request) *web.Response {
 		WithHeader("Cache-Control", "private, max-age=86400")
 }
 
-func fetchPreview(ctx context.Context, client *http.Client, decodes chan struct{}, src string) ([]byte, error) {
+func fetchPreview(ctx context.Context, client *httpclient.Client, decodes chan struct{}, src string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	resp, err := actions.GetImage(ctx, client, src)

@@ -196,7 +196,7 @@ func ExtractArticle(ctx context.Context, rawURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return extractReadable(ctx, services.From(ctx).SafeClient, u)
+	return extractReadable(ctx, services.From(ctx).SafeHTTP(), u)
 }
 
 func StoreExtractedBody(ctx context.Context, postID int64, body string) error {

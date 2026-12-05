@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/httpclient"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -42,7 +43,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	body, contentType, err := fetch(r, services.From(r).SafeClient, *icon)
+	body, contentType, err := fetch(r, services.From(r).SafeHTTP(), *icon)
 	if err != nil {
 		slog.WarnContext(r, "favicon: upstream failed", "url", *icon, "err", err)
 		return web.Abort(http.StatusBadGateway)
@@ -52,7 +53,7 @@ func Show(r *web.Request) *web.Response {
 		WithHeader("Cache-Control", "private, max-age=86400")
 }
 
-func fetch(ctx context.Context, client *http.Client, iconURL string) ([]byte, string, error) {
+func fetch(ctx context.Context, client *httpclient.Client, iconURL string) ([]byte, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	resp, err := actions.GetImage(ctx, client, iconURL)

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/httpclient"
 	"go.laravel.com/web"
 	_ "golang.org/x/image/webp"
 
@@ -44,7 +45,7 @@ func Show(r *web.Request) *web.Response {
 		if err != nil || profiles.AvatarCID(profile) != cid {
 			return web.Abort(http.StatusNotFound)
 		}
-		thumb, err = fetchThumbnail(r, svc.SafeClient, *profile.Avatar)
+		thumb, err = fetchThumbnail(r, svc.SafeHTTP(), *profile.Avatar)
 		if err != nil {
 			slog.WarnContext(r, "avatar: thumbnail failed", "did", did, "err", err)
 			return web.Abort(http.StatusBadGateway)
@@ -56,7 +57,7 @@ func Show(r *web.Request) *web.Response {
 		WithHeader("Cache-Control", "private, max-age=31536000, immutable")
 }
 
-func fetchThumbnail(ctx context.Context, client *http.Client, blobURL string) ([]byte, error) {
+func fetchThumbnail(ctx context.Context, client *httpclient.Client, blobURL string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	resp, err := actions.GetImage(ctx, client, blobURL)
