@@ -80,6 +80,7 @@ func TestTheExportReportsAnUnreachablePDS(t *testing.T) {
 	reader.Get("/settings/export.opml").AssertStatus(502).AssertExactJSON(map[string]string{"code": "upstream_error", "message": "Could not read subscriptions from your PDS"})
 }
 
-func TestGuestsCannotExport(t *testing.T) {
-	newClient(t).WithoutRedirects().Get("/settings/export.opml").AssertRedirect("/login")
+func TestAGuestsExportDownloadGetsTheSessionEndedEnvelope(t *testing.T) {
+	newClient(t).WithoutRedirects().Get("/settings/export.opml").AssertUnauthorized().
+		AssertExactJSON(map[string]string{"code": "unauthenticated", "message": "Your session ended. Sign in again."})
 }

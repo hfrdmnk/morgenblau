@@ -26,7 +26,7 @@ func settings(route *routing.Router, cfg *config.Config) {
 	reader.Post("/feedback", feedback.Store).Limits(web.Limits{Body: feedbackBodyLimit, Uploads: feedbackBodyLimit})
 
 	session := reader.Middleware(readers.HoldSession{})
-	session.Get("/settings/export.opml", exports.Show)
+	session.JSON().Get("/settings/export.opml", exports.Show)
 	session.Post("/sources/import/prepare", importplans.Store)
 	session.Post("/sources/import", imports.Store)
 }
