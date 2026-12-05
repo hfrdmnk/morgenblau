@@ -56,13 +56,12 @@ export type SourceEntry = {
 
 type State<T> = { status: 'loading' } | { status: 'loaded'; data: T } | { status: 'error'; notFound?: boolean };
 
-export function useSources<T>(path: string, pollInterval = 0) {
+export function useSources<T>(path: string) {
     const [state, setState] = useState<State<T> & { path?: string }>({ status: 'loading' });
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout>;
         const refresh = () => setAttempt((value) => value + 1);
         if (path === '/sources/feeds') {
             subscriptionChanges.addEventListener('change', refresh);
@@ -80,19 +79,14 @@ export function useSources<T>(path: string, pollInterval = 0) {
                             : { status: 'error', notFound, path },
                     );
                 }
-            } finally {
-                if (pollInterval > 0 && !controller.signal.aborted) {
-                    timer = setTimeout(load, pollInterval);
-                }
             }
         }
         void load();
         return () => {
             controller.abort();
-            clearTimeout(timer);
             subscriptionChanges.removeEventListener('change', refresh);
         };
-    }, [path, attempt, pollInterval]);
+    }, [path, attempt]);
 
     function retry() {
         setState({ status: 'loading', path });
