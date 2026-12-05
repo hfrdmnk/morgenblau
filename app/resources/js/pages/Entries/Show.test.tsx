@@ -95,16 +95,16 @@ test('a checked article the server does not prefer keeps the feed text', async (
     );
 
     expect(container.textContent).toContain('The summary.');
-    expect(pressed(container)).toEqual(['Optimized']);
+    expect(pressed(container)).toEqual(['Feed']);
 });
 
 test('the reader switches between the feed text and the stored article without asking the server', async () => {
     const container = await show(fullArticle(true));
     expect(container.textContent).toContain('The whole article.');
 
-    await click(container, 'Optimized');
+    await click(container, 'Feed');
     expect(container.textContent).toContain('The summary.');
-    expect(pressed(container)).toEqual(['Optimized']);
+    expect(pressed(container)).toEqual(['Feed']);
 
     await click(container, 'Full article');
     expect(container.textContent).toContain('The whole article.');
@@ -120,7 +120,7 @@ test('asking for the full article says why when there is none', async () => {
     expect(extractions()).toEqual(['/entry/first/extract']);
     expect(container.textContent).toContain('Morgenblau couldn’t load the full article.');
     expect(container.textContent).toContain('The summary.');
-    expect(pressed(container)).toEqual(['Optimized']);
+    expect(pressed(container)).toEqual(['Feed']);
 
     cleanup();
     container = await show(

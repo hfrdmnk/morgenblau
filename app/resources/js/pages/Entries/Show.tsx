@@ -220,7 +220,7 @@ function Reader({
         }
     }
 
-    function showOptimized() {
+    function showFeed() {
         setNotice('');
         setFull(false);
     }
@@ -228,12 +228,7 @@ function Reader({
     return (
         <Frame aria-labelledby="entry-title" as="article">
             <ArticleViewSlot entry={entry} target={articleView}>
-                <ArticleViewChoice
-                    full={full}
-                    onFull={() => void showFull()}
-                    onOptimized={showOptimized}
-                    pending={pending}
-                />
+                <ArticleViewChoice full={full} onFull={() => void showFull()} onFeed={showFeed} pending={pending} />
             </ArticleViewSlot>
             <ReaderHeader entry={entry} />
             <ReaderMedia entry={entry} onChange={setEntry} transcript={transcript} />
@@ -274,18 +269,18 @@ function ArticleText({ entry, pending, notice }: { entry: ReaderEntry; pending: 
 function ArticleViewChoice({
     full,
     pending,
-    onOptimized,
+    onFeed,
     onFull,
 }: {
     full: boolean;
     pending: boolean;
-    onOptimized: () => void;
+    onFeed: () => void;
     onFull: () => void;
 }) {
     return (
         <Frame align="center" aria-label="Article view" direction="row" gap="2xl" role="group">
-            <Button aria-pressed={!full} onClick={onOptimized} size="bare" variant="nav">
-                Optimized
+            <Button aria-pressed={!full} onClick={onFeed} size="bare" variant="nav">
+                Feed
             </Button>
             <Button aria-busy={pending} aria-pressed={full} onClick={onFull} size="bare" variant="nav">
                 Full article
