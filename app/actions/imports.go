@@ -134,7 +134,7 @@ func PrepareImport(ctx context.Context, sess *atsession.Session, provider, opmlD
 		for _, f := range feeds {
 			sources = append(sources, ImportSource{FeedURL: f.FeedURL, Title: f.Title, SiteURL: f.SiteURL, Tags: f.Tags})
 		}
-		return prepareImportSources(sources), nil
+		return prepareImportSources(withHTTPS(ctx, sources)), nil
 	case "youtube":
 		return parseYouTubeCSV(csvDocument)
 	}
@@ -165,9 +165,20 @@ func PrepareImport(ctx context.Context, sess *atsession.Session, provider, opmlD
 		}
 		sources = append(sources, s)
 	}
-	plan := prepareImportSources(sources)
+	plan := prepareImportSources(withHTTPS(ctx, sources))
 	plan.Warnings = append(plan.Warnings, warnings...)
 	return plan, nil
+}
+
+func withHTTPS(ctx context.Context, sources []ImportSource) []ImportSource {
+	feedURLs := make([]string, len(sources))
+	for i, s := range sources {
+		feedURLs[i] = s.FeedURL
+	}
+	for i, feedURL := range preferHTTPS(ctx, feedURLs...) {
+		sources[i].FeedURL = feedURL
+	}
+	return sources
 }
 
 func ImportSources(ctx context.Context, reader *models.User, sess *atsession.Session, repo pds.ConditionalRepo, sources []ImportSource) (ImportResult, error) {

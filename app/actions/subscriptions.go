@@ -89,6 +89,8 @@ func Subscribe(ctx context.Context, reader *models.User, sess *atsession.Session
 	key, kind := in.FeedURL, KindRSS
 	if isStandard {
 		key, kind = in.Publication, KindStandard
+	} else {
+		key = preferHTTPS(ctx, key)[0]
 	}
 
 	existing, err := findSubscription(ctx, reader.ID, key)
@@ -306,6 +308,7 @@ func EditSubscription(ctx context.Context, reader *models.User, sess *atsession.
 			if !isWellFormedFeedURL(candidate) {
 				return "", invalid("feedUrl", "invalid feed URL")
 			}
+			candidate = preferHTTPS(ctx, candidate)[0]
 			other, err := subscriptionByFeedURL(ctx, reader.ID, candidate)
 			if err != nil {
 				return "", err

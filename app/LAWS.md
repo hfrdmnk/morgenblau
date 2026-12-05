@@ -4,7 +4,7 @@ These are the app's invariants. [SPEC.md](../SPEC.md) owns the product rules; th
 
 ## 1. The reader's PDS owns public reading records
 
-Feed subscriptions and URL saves commit to the reader's PDS before the `subscriptions` and `saves` tables change. A mutation request makes at most one PDS commit, either one record or several in one `applyWrites`, so a reported failure means nothing committed. A failed mirror cannot turn a committed write into a reported failure; it dispatches `events.ReaderNeedsSync{Trigger: SyncRepair}` and reconciliation catches up. OPML import is the bulk exception: one commit per source, and every source's outcome is reported.
+Feed subscriptions and URL saves commit to the reader's PDS before the `subscriptions` and `saves` tables change. A mutation request makes at most one PDS commit, either one record or several in one `applyWrites`, so a reported failure means nothing committed. A failed mirror cannot turn a committed write into a reported failure; it dispatches `events.ReaderNeedsSync{Trigger: SyncRepair}` and reconciliation catches up. OPML import is the bulk exception: one commit per source, and every source's outcome is reported. A sync only mirrors the PDS, with one exception: it rewrites a reader's subscription and save records to move an http feed URL to the https URL that serves the same feed, in one `applyWrites` conditioned on the repository head, and mirrors only after the PDS takes it.
 
 [`pds/pds.go`](pds/pds.go) owns `Gate`, `OneCommitPerRequest`, `WithBudgetOf` and `CommitThenMirror`; the write paths live in [`actions/`](actions/) and register in `routes/`.
 
@@ -15,6 +15,7 @@ Feed subscriptions and URL saves commit to the reader's PDS before the `subscrip
 - PDS first: `TestReadingIndexWritesRunOnlyAsCommitThenMirrorMirrors` in [`pds/law_test.go`](pds/law_test.go) parses the app and fails on any SQL or query-builder write to `subscriptions` or `saves` outside a `pds.CommitThenMirror` mirror closure, following unexported helpers to their call sites. `syncengine/` and `database/` are exempt. `TestPDSRoutesLeaveTheIndexUntouchedWhenTheCommitFails` proves it per route.
 - Several records, one transaction: `TestAnExistenceAndSidecarPairIsOneAtomicWrite` and `TestDeletingAStandardSubscriptionRemovesDuplicatesAndTheSidecarInOneCommit` in [`actions/sidecar_test.go`](actions/sidecar_test.go), and `TestRemovingAPublicationDeletesDuplicatesAndTheSidecarInOneCommit` in `tests/feature/sources/destroy_test.go`.
 - Mirror failures stay committed: `TestCommitThenMirror` in `pds/pds_test.go` and `TestPDSRoutesReportACommittedWriteWhenTheMirrorFails`, which expects a clean redirect and one repair dispatch.
+- The sync's only record write: `TestTheSyncRewritesAReadersRecordsOnlyToMoveThemToHTTPS` in [`syncengine/laws_test.go`](syncengine/laws_test.go) fails on any record write in `syncengine/` outside `Engine.upgradeToHTTPS`. `TestARecordChangedDuringTheUpgradeIsLeftForTheNextSync` in [`tests/feature/sync/https_test.go`](tests/feature/sync/https_test.go) proves a moved head leaves the records and the index alone.
 - Reconciliation on entry: `TestAnAuthenticatedFullPageLoadReconcilesTheReadersRecords` and `TestSigningInStartsAReaderSync` in [`tests/feature/sync/reconcile_test.go`](tests/feature/sync/reconcile_test.go).
 
 ## 2. A completed sync means the local reading index caught up

@@ -26,6 +26,7 @@ type RecordWrite struct {
 	Collection syntax.NSID
 	Rkey       syntax.RecordKey
 	Record     map[string]any
+	Update     bool
 	Delete     bool
 }
 
@@ -75,8 +76,9 @@ type deleteRecordBody struct {
 }
 
 type applyWritesBody struct {
-	Repo   string              `json:"repo"`
-	Writes []applyWritesOpBody `json:"writes"`
+	Repo       string              `json:"repo"`
+	Writes     []applyWritesOpBody `json:"writes"`
+	SwapCommit string              `json:"swapCommit,omitempty"`
 }
 
 type applyWritesOpBody struct {
@@ -109,13 +111,18 @@ func (SessionWriter) CreateRecord(ctx context.Context, sess *atsession.Session, 
 	return &out, nil
 }
 
-func (SessionWriter) ApplyWrites(ctx context.Context, sess *atsession.Session, writes []RecordWrite) ([]*RecordRef, error) {
+func (w SessionWriter) ApplyWrites(ctx context.Context, sess *atsession.Session, writes []RecordWrite) ([]*RecordRef, error) {
+	return w.applyWrites(ctx, sess, writes, "")
+}
+
+func (SessionWriter) applyWrites(ctx context.Context, sess *atsession.Session, writes []RecordWrite, swapCommit string) ([]*RecordRef, error) {
 	if len(writes) == 0 {
 		return nil, fmt.Errorf("applyWrites requires at least one write")
 	}
 	body := applyWritesBody{
-		Repo:   sess.Data.AccountDID.String(),
-		Writes: make([]applyWritesOpBody, 0, len(writes)),
+		Repo:       sess.Data.AccountDID.String(),
+		Writes:     make([]applyWritesOpBody, 0, len(writes)),
+		SwapCommit: swapCommit,
 	}
 	for _, write := range writes {
 		rkey, err := syntax.ParseRecordKey(write.Rkey.String())
@@ -128,8 +135,11 @@ func (SessionWriter) ApplyWrites(ctx context.Context, sess *atsession.Session, w
 			Rkey:       rkey.String(),
 			Value:      write.Record,
 		}
-		if write.Delete {
+		switch {
+		case write.Delete:
 			op.Type, op.Value = "com.atproto.repo.applyWrites#delete", nil
+		case write.Update:
+			op.Type = "com.atproto.repo.applyWrites#update"
 		}
 		body.Writes = append(body.Writes, op)
 	}
@@ -146,7 +156,7 @@ func (SessionWriter) ApplyWrites(ctx context.Context, sess *atsession.Session, w
 		return refs, nil
 	}
 	for i, result := range response.Results {
-		if result.Type == "com.atproto.repo.applyWrites#createResult" && result.URI == refs[i].URI && result.CID != "" {
+		if (result.Type == "com.atproto.repo.applyWrites#createResult" || result.Type == "com.atproto.repo.applyWrites#updateResult") && result.URI == refs[i].URI && result.CID != "" {
 			refs[i].CID = result.CID
 		}
 	}

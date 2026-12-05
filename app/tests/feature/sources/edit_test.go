@@ -287,3 +287,15 @@ func TestAnOverlongTitleIsRefusedBeforeThePDS(t *testing.T) {
 		t.Errorf("commits = %v, want none", env.pds.Commits())
 	}
 }
+
+func TestRepointingToAnHTTPFeedFollowsItsHTTPSURL(t *testing.T) {
+	env, user := subscribe(t)
+	seedFeed(t, env.client, user, env.pds, "3la", exampleFeed)
+	tests.ServeFeeds(env.client, "https://moved.example.com/feed.xml")
+
+	tests.AssertRedirectedBackWithoutErrors(t, send(t, env.reader, http.MethodPatch, "/sources/3la", map[string]any{"feedUrl": "http://moved.example.com/feed.xml"}))
+
+	if source, _ := env.pds.Records(lexicon.Subscription)["3la"]["source"].(map[string]any); source["feedUrl"] != "https://moved.example.com/feed.xml" {
+		t.Errorf("record feedUrl = %v, want the https URL", source["feedUrl"])
+	}
+}

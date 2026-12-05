@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/task"
 
 	"app/backoff"
 	"app/favicon"
@@ -28,6 +29,7 @@ import (
 
 const (
 	iconRefreshAfter   = 30 * 24 * time.Hour
+	httpsRecheckAfter  = 30 * 24 * time.Hour
 	youtubeRetry       = 15 * time.Minute
 	furthestAheadOfUTC = 14 * time.Hour
 	furthestBehindUTC  = 12 * time.Hour
@@ -116,7 +118,26 @@ func (p Pipeline) fetchFeed(ctx context.Context, feedURL string) error {
 		return nil
 	}
 
-	res, err := p.Fetcher.Fetch(ctx, feedURL, state)
+	checksHTTPS := strings.HasPrefix(feedURL, "http://") && (existing.HTTPSCheckedAt == nil || date.Now(ctx).Sub(*existing.HTTPSCheckedAt) >= httpsRecheckAfter)
+	var (
+		res         *fetcher.Result
+		servesHTTPS bool
+	)
+	_ = task.Run(ctx,
+		func(ctx context.Context) error {
+			res, err = p.Fetcher.Fetch(ctx, feedURL, state)
+			return nil
+		},
+		func(ctx context.Context) error {
+			if checksHTTPS {
+				servesHTTPS = p.Fetcher.PreferHTTPS(ctx, feedURL) != feedURL
+			}
+			return nil
+		},
+	)
+	if checksHTTPS {
+		defer recordHTTPSCheck(ctx, feedURL, servesHTTPS)
+	}
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			p.recordFetchFailure(ctx, feedURL, existing, err)
@@ -467,6 +488,16 @@ func (p Pipeline) recordFetchFailure(ctx context.Context, feedURL string, prior 
 		"updated_at":           now,
 	}); err != nil {
 		slog.WarnContext(ctx, "feedpipeline: failure state update failed", "url", feedURL, "err", err)
+	}
+}
+
+func recordHTTPSCheck(ctx context.Context, feedURL string, servesHTTPS bool) {
+	if ctx.Err() != nil {
+		return
+	}
+	now := date.Now(ctx)
+	if _, err := db.Table("feeds").WhereEq("feed_url", feedURL).Update(ctx, db.Values{"https_checked_at": now, "serves_https": servesHTTPS, "updated_at": now}); err != nil {
+		slog.WarnContext(ctx, "feedpipeline: https check update failed", "url", feedURL, "err", err)
 	}
 }
 

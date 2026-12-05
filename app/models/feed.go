@@ -22,6 +22,8 @@ type Feed struct {
 	NextFetchAt         *time.Time `json:"next_fetch_at"`
 	OrphanedAt          *time.Time `json:"-"`
 	ChannelGoneAt       *time.Time `json:"-"`
+	HTTPSCheckedAt      *time.Time `json:"-" db:"https_checked_at"`
+	ServesHTTPS         bool       `json:"-" db:"serves_https,default"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
 

@@ -135,11 +135,6 @@ func resumeReaderSession(ctx context.Context, user models.User) (*atsession.Sess
 }
 
 func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *atsession.Session) (syncReceipt, error) {
-	snapshotAt := date.Now(ctx)
-	snapshot, err := readerSubscriptions(ctx, user.ID)
-	if err != nil {
-		return syncReceipt{}, err
-	}
 	snapURLs, err := db.Table("feeds").
 		WhereIn("id", db.Table("subscriptions").Select("feed_id").WhereEq("user_id", user.ID)).
 		Pluck[string](ctx, "feed_url")
@@ -156,19 +151,33 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 	)
 	err = task.Run(ctx,
 		func(ctx context.Context) error {
-			receipt.rss, receipt.standardfeed, subsErr = e.reconcileSubscriptions(ctx, user, sess, snapshot, snapshotAt, func(url string) {
-				addedMu.Lock()
-				addedFeedURLs = append(addedFeedURLs, url)
-				addedMu.Unlock()
-			})
-			return nil
+			moved, err := e.upgradeToHTTPS(ctx, user, sess)
+			if err != nil {
+				slog.WarnContext(ctx, "sync_user: https upgrade failed, the next sync retries", "user", user.ID, "err", err)
+			}
+			addedFeedURLs = append(addedFeedURLs, moved...)
+			snapshotAt := date.Now(ctx)
+			snapshot, err := readerSubscriptions(ctx, user.ID)
+			if err != nil {
+				return err
+			}
+			return task.Run(ctx,
+				func(ctx context.Context) error {
+					receipt.rss, receipt.standardfeed, subsErr = e.reconcileSubscriptions(ctx, user, sess, snapshot, snapshotAt, func(url string) {
+						addedMu.Lock()
+						addedFeedURLs = append(addedFeedURLs, url)
+						addedMu.Unlock()
+					})
+					return nil
+				},
+				func(ctx context.Context) error {
+					receipt.saves, savesErr = e.reconcileSaves(ctx, user, sess)
+					return nil
+				},
+			)
 		},
 		func(ctx context.Context) error {
 			e.fetchAll(ctx, snapURLs)
-			return nil
-		},
-		func(ctx context.Context) error {
-			receipt.saves, savesErr = e.reconcileSaves(ctx, user, sess)
 			return nil
 		},
 	)

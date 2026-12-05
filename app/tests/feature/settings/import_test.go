@@ -343,3 +343,23 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+func TestPreparingAnImportPrefersHTTPSAndMergesTheTwoSchemes(t *testing.T) {
+	env := importing(t)
+	tests.ServeFeeds(env.client, "https://secure.example.com/feed")
+	opml := `<opml version="2.0"><body>
+	<outline text="Secure" xmlUrl="http://secure.example.com/feed"/>
+	<outline text="Secure again"><outline xmlUrl="https://secure.example.com/feed"/></outline>
+	<outline text="Plain" xmlUrl="http://plain.example.com/feed"/>
+	</body></opml>`
+
+	plan := env.prepare(t, map[string]any{"provider": "opml", "opml": opml})
+
+	want := []importSource{
+		{FeedURL: "https://secure.example.com/feed", Title: "Secure", Tags: []string{"Secure again"}},
+		{FeedURL: "http://plain.example.com/feed", Title: "Plain"},
+	}
+	if !reflect.DeepEqual(plan.Sources, want) {
+		t.Errorf("sources = %#v, want %#v", plan.Sources, want)
+	}
+}

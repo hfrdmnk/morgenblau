@@ -11,10 +11,13 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/task"
 
 	"app/feedfinder"
+	"app/fetcher"
 	"app/lexicon"
 	"app/models"
+	"app/services"
 )
 
 const (
@@ -22,6 +25,7 @@ const (
 	KindStandard                  = "standardfeed"
 	mutedAfterConsecutiveFailures = 20
 	sourceEntriesLimit            = 200
+	httpsProbeTimeout             = 5 * time.Second
 )
 
 type Source struct {
@@ -310,6 +314,22 @@ func frequencyBucket(oldest *time.Time, c7, c28, c56, c84 int64, now time.Time) 
 func generatedFeedPrefixes(ctx context.Context) (string, string) {
 	base := strings.TrimSuffix(config.From(ctx).App.URL, "/")
 	return base + "/feed/", base + "/web/"
+}
+
+func preferHTTPS(ctx context.Context, feedURLs ...string) []string {
+	ctx, cancel := context.WithTimeout(ctx, httpsProbeTimeout)
+	defer cancel()
+	f := services.From(ctx).Fetcher
+	preferred := make([]string, len(feedURLs))
+	indexes := make([]int, len(feedURLs))
+	for i, u := range feedURLs {
+		preferred[i], indexes[i] = u, i
+	}
+	_ = task.Each(ctx, indexes, fetcher.WorkerPoolSize, func(ctx context.Context, i int) error {
+		preferred[i] = f.PreferHTTPS(ctx, feedURLs[i])
+		return nil
+	})
+	return preferred
 }
 
 func feedAliases(ctx context.Context, feedURL string) []string {

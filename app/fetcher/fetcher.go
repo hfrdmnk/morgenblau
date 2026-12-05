@@ -124,6 +124,18 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string, state FeedState) (*R
 	return v.(*Result), nil
 }
 
+func (f *Fetcher) PreferHTTPS(ctx context.Context, rawURL string) string {
+	rest, ok := strings.CutPrefix(rawURL, "http://")
+	if !ok {
+		return rawURL
+	}
+	httpsURL := "https://" + rest
+	if res, err := f.Fetch(ctx, httpsURL, FeedState{}); err != nil || res.Feed == nil {
+		return rawURL
+	}
+	return httpsURL
+}
+
 func (f *Fetcher) fetchOne(ctx context.Context, rawURL string, state FeedState) (*Result, error) {
 	host, err := registrableDomain(rawURL)
 	if err != nil {

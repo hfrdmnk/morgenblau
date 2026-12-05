@@ -69,6 +69,7 @@ func TestConditionalRecordWrites(t *testing.T) {
 		CreateRecordIfCommit(context.Context, *atsession.Session, syntax.NSID, map[string]any, string) (*RecordRef, error)
 		PutRecordIfCID(context.Context, *atsession.Session, syntax.NSID, string, map[string]any, string) (*RecordRef, error)
 		GetLatestCommit(context.Context, *atsession.Session) (string, error)
+		ApplyWritesIfCommit(context.Context, *atsession.Session, []RecordWrite, string) ([]*RecordRef, error)
 	})
 	if !ok {
 		t.Fatal("SessionWriter lacks conditional writes")
@@ -104,14 +105,23 @@ func TestConditionalRecordWrites(t *testing.T) {
 	if _, err := pds.PutRecordIfCID(ctx, sess, collection, "3la", map[string]any{"title": "Updated"}, "old-cid"); err != nil {
 		t.Fatal(err)
 	}
-	if len(bodies) != 2 || bodies[0]["swapCommit"] != "head-cid" || bodies[1]["swapRecord"] != "old-cid" || bodies[1]["rkey"] != "3la" {
+	if _, err := pds.ApplyWritesIfCommit(ctx, sess, []RecordWrite{{Collection: collection, Rkey: "3la", Record: map[string]any{"title": "Upgraded"}, Update: true}}, head); err != nil {
+		t.Fatal(err)
+	}
+	if len(bodies) != 3 || bodies[0]["swapCommit"] != "head-cid" || bodies[1]["swapRecord"] != "old-cid" || bodies[1]["rkey"] != "3la" || bodies[2]["swapCommit"] != "head-cid" {
 		t.Fatalf("missing write preconditions: %+v", bodies)
+	}
+	if op := bodies[2]["writes"].([]any)[0].(map[string]any); op["$type"] != "com.atproto.repo.applyWrites#update" || op["rkey"] != "3la" {
+		t.Fatalf("applyWrites op = %+v, want an update of 3la", op)
 	}
 	if _, err := pds.CreateRecordIfCommit(ctx, sess, collection, nil, ""); err == nil {
 		t.Fatal("empty commit must not become an unconditional create")
 	}
 	if _, err := pds.PutRecordIfCID(ctx, sess, collection, "3la", nil, ""); err == nil {
 		t.Fatal("empty CID must not become an unconditional update")
+	}
+	if _, err := pds.ApplyWritesIfCommit(ctx, sess, []RecordWrite{{Collection: collection, Rkey: "3la", Update: true}}, ""); err == nil {
+		t.Fatal("empty commit must not become unconditional writes")
 	}
 }
 

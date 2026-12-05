@@ -351,3 +351,33 @@ func TestAnInvalidRecordIsRefusedBeforeTheCommit(t *testing.T) {
 		})
 	}
 }
+
+func TestAddingAnHTTPFeedFollowsItsHTTPSURLWhenThatServesTheFeed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		servesHTTPS bool
+		want        string
+	}{
+		"https serves the feed": {true, "https://feeds.example.com/plain.xml"},
+		"http only":             {false, "http://feeds.example.com/plain.xml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, user := subscribe(t)
+			if tc.servesHTTPS {
+				tests.ServeFeeds(env.client, "https://feeds.example.com/plain.xml")
+			} else {
+				tests.ServeFeeds(env.client)
+			}
+
+			res := follow(t, env.reader, http.MethodPost, "/sources", map[string]any{"feedUrl": "http://feeds.example.com/plain.xml"})
+
+			record := env.pds.Records(lexicon.Subscription)[res.Flash[string]("subscribed.rkey")]
+			if source, _ := record["source"].(map[string]any); source["feedUrl"] != tc.want {
+				t.Errorf("record feedUrl = %v, want %s", source["feedUrl"], tc.want)
+			}
+			env.client.AssertDatabaseHas("feeds", db.Values{"feed_url": tc.want})
+			if sub := subscriptionOf(t, env.client, user); sub.Rkey == "" {
+				t.Error("no subscription mirrored")
+			}
+		})
+	}
+}

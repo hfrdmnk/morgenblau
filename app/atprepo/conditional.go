@@ -51,3 +51,10 @@ func (SessionWriter) PutRecordIfCID(ctx context.Context, sess *atsession.Session
 	}
 	return &out, nil
 }
+
+func (w SessionWriter) ApplyWritesIfCommit(ctx context.Context, sess *atsession.Session, writes []RecordWrite, commit string) ([]*RecordRef, error) {
+	if commit == "" {
+		return nil, fmt.Errorf("conditional applyWrites requires a repository head")
+	}
+	return w.applyWrites(ctx, sess, writes, commit)
+}

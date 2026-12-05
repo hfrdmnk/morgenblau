@@ -75,6 +75,36 @@ func TestCommitProofIsMintedOnlyByReconcileCollection(t *testing.T) {
 	}
 }
 
+var recordWrites = map[string]bool{
+	"CreateRecord": true, "CreateRecordIfCommit": true, "PutRecord": true, "PutRecordIfCID": true, "ApplyWrites": true, "ApplyWritesIfCommit": true,
+}
+
+func TestTheSyncRewritesAReadersRecordsOnlyToMoveThemToHTTPS(t *testing.T) {
+	upgrades := false
+	for path, file := range parseGoSources(t, ".") {
+		eachDecl(file, func(name string, decl ast.Node) {
+			ast.Inspect(decl, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || !recordWrites[sel.Sel.Name] {
+					return true
+				}
+				if name != "Engine.upgradeToHTTPS" {
+					t.Errorf("%s: %s writes a record with %s; the sync mirrors the PDS and only rewrites a record to move an http feed URL to https (law 1)", path, name, sel.Sel.Name)
+				}
+				upgrades = true
+				return true
+			})
+		})
+	}
+	if !upgrades {
+		t.Error("keep the https rewrite in Engine.upgradeToHTTPS so this law still has a subject (law 1)")
+	}
+}
+
 var listingGuardFields = []string{"snapshotAt", "baseline", "changedSinceSnapshot", "updatedAtOf"}
 
 func TestEveryReconcilePassCarriesTheListingGuard(t *testing.T) {

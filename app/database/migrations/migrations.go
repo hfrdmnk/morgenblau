@@ -14,4 +14,5 @@ var All = []db.Migration{
 	{Name: "2026_12_02_000005_create_web_source_tables", Run: createWebSourceTables},
 	{Name: "2026_12_02_000006_create_sync_runs_table", Run: createSyncRunsTable},
 	{Name: "2026_12_02_100000_coalesce_reader_syncs", Run: coalesceReaderSyncs},
+	{Name: "2026_12_05_112217_add_https_check_to_feeds", Run: addHttpsCheckToFeeds},
 }

@@ -15,6 +15,8 @@ import (
 type Repo interface {
 	ListRecords(ctx context.Context, sess *atsession.Session, collection syntax.NSID) ([]atprepo.ListedRecord, error)
 	DeleteRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string) error
+	GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error)
+	ApplyWritesIfCommit(ctx context.Context, sess *atsession.Session, writes []atprepo.RecordWrite, commit string) ([]*atprepo.RecordRef, error)
 }
 
 type pdsSubscription struct {
