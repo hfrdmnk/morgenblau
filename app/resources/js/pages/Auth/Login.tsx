@@ -25,18 +25,11 @@ type LoginProps = {
 };
 
 export default function Login({ error = null, handle = '', devLoginEnabled = false }: LoginProps) {
-    const [pending, setPending] = useState(false);
     const { errors } = usePage().props;
     useDocumentTitle('Sign in');
 
     useEffect(() => {
         void clearOfflineCopies();
-    }, []);
-
-    useEffect(() => {
-        const reset = () => setPending(false);
-        window.addEventListener('pageshow', reset);
-        return () => window.removeEventListener('pageshow', reset);
     }, []);
 
     return (
@@ -57,21 +50,15 @@ export default function Login({ error = null, handle = '', devLoginEnabled = fal
                     </Frame>
                 </Frame>
 
-                <Form
-                    action={PATHS.oauthLogin}
-                    method="post"
-                    onStart={() => setPending(true)}
-                    onSuccess={() => setPending(false)}
-                    onError={() => setPending(false)}
-                    onHttpException={() => setPending(false)}
-                    onNetworkError={() => setPending(false)}
-                >
-                    <Frame gap="l">
-                        <HandleField error={errors.handle ?? LOGIN_ERRORS[error ?? '']} handle={handle} />
-                        <Button type="submit" disabled={pending}>
-                            {pending ? 'Signing in…' : 'Continue'}
-                        </Button>
-                    </Frame>
+                <Form action={PATHS.oauthLogin} method="post">
+                    {({ processing }) => (
+                        <Frame gap="l">
+                            <HandleField error={errors.handle ?? LOGIN_ERRORS[error ?? '']} handle={handle} />
+                            <Button type="submit" disabled={processing}>
+                                {processing ? 'Signing in…' : 'Continue'}
+                            </Button>
+                        </Frame>
+                    )}
                 </Form>
                 {devLoginEnabled ? <DevelopmentLogin /> : null}
             </Frame>
