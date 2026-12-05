@@ -122,6 +122,26 @@ func TestReceiptQuotaRejectsAtomicallyAndRecoversAfterCleanup(t *testing.T) {
 	}
 }
 
+func TestEveryInlineAssetIsStoredForItsReader(t *testing.T) {
+	client, ctx := newClient(t)
+	reader, address := newReader(t, client)
+	deliver(t, ctx, "From: hello@example.com\r\nSubject: Illustrated\r\nMIME-Version: 1.0\r\n"+
+		"Content-Type: multipart/related; boundary=rel\r\n\r\n"+
+		"--rel\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"+
+		`<img src="cid:cover"><img src="cid:logo">`+"\r\n"+
+		"--rel\r\nContent-Type: image/png\r\nContent-ID: <cover>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgo=\r\n"+
+		"--rel\r\nContent-Type: image/gif\r\nContent-ID: <logo>\r\nContent-Transfer-Encoding: base64\r\n\r\nR0lGODlh\r\n"+
+		"--rel--\r\n", address)
+
+	owners, err := db.Table("newsletter_inline_assets").OrderBy("content_id").Pluck[int64](ctx, "user_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(owners) != 2 || owners[0] != reader.ID || owners[1] != reader.ID {
+		t.Fatalf("asset owners = %v, want both inline images stored for reader %d", owners, reader.ID)
+	}
+}
+
 func TestMalformedAcceptedMIMEBecomesReadableIssue(t *testing.T) {
 	client, ctx := newClient(t)
 	reader, address := newReader(t, client)

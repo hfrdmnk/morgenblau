@@ -213,15 +213,15 @@ func storeMessage(ctx context.Context, userID int64, sourceID string, receivedAt
 	if _, err := owned("newsletter_sources", userID).WhereEq("id", sourceID).Update(ctx, touch); err != nil {
 		return err
 	}
-	for _, asset := range mail.Assets {
-		if _, err := insertOwned(ctx, "newsletter_inline_assets", userID, db.Values{
+	assets := make([]db.Values, len(mail.Assets))
+	for i, asset := range mail.Assets {
+		assets[i] = db.Values{
 			"token": asset.Token, "message_id": id, "content_id": asset.ContentID, "media_type": asset.MediaType,
 			"data": asset.Data, "content_hash": asset.ContentHash, "created_at": now,
-		}); err != nil {
-			return err
 		}
 	}
-	return nil
+	_, err = insertOwned(ctx, "newsletter_inline_assets", userID, assets...)
+	return err
 }
 
 func deleteReceipt(ctx context.Context, userID int64, id string) error {
