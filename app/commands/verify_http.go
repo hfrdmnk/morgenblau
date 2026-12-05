@@ -149,7 +149,7 @@ type visitResult struct {
 	redirect []string
 }
 
-func visit(ctx context.Context, jar *cookieJar, base, lastPage, method, path string, data []byte) (visitResult, error) {
+func visit(ctx context.Context, jar *cookieJar, base, lastPage, method, path string, data []byte, only []string) (visitResult, error) {
 	origin := path
 	if method != http.MethodGet {
 		origin = lastPage
@@ -203,6 +203,11 @@ func visit(ctx context.Context, jar *cookieJar, base, lastPage, method, path str
 	if err := loadDeferred(ctx, jar, base, header, page); err != nil {
 		return result, err
 	}
+	if len(only) > 0 {
+		if err := loadPartial(ctx, jar, base, header, page, only); err != nil {
+			return result, err
+		}
+	}
 	result.page, _ = page["url"].(string)
 	result.body, err = json.Marshal(page, json.Deterministic(true))
 	return result, err
@@ -210,10 +215,7 @@ func visit(ctx context.Context, jar *cookieJar, base, lastPage, method, path str
 
 func loadDeferred(ctx context.Context, jar *cookieJar, base string, header http.Header, page map[string]any) error {
 	groups, _ := page["deferredProps"].(map[string]any)
-	component, _ := page["component"].(string)
-	pageURL, _ := page["url"].(string)
-	props, _ := page["props"].(map[string]any)
-	if len(groups) == 0 || props == nil {
+	if len(groups) == 0 {
 		return nil
 	}
 	for _, names := range groups {
@@ -224,27 +226,40 @@ func loadDeferred(ctx context.Context, jar *cookieJar, base string, header http.
 				wanted = append(wanted, s)
 			}
 		}
-		partial := header.Clone()
-		partial.Del("Content-Type")
-		partial.Del("X-XSRF-TOKEN")
-		partial.Set("X-Inertia-Partial-Component", component)
-		partial.Set("X-Inertia-Partial-Data", strings.Join(wanted, ","))
-		answer, err := jar.send(ctx, http.MethodGet, base+pageURL, partial, nil)
-		if err != nil {
+		if err := loadPartial(ctx, jar, base, header, page, wanted); err != nil {
 			return err
-		}
-		var loaded struct {
-			Props map[string]any `json:"props"`
-		}
-		if answer.status != http.StatusOK || json.Unmarshal(answer.body, &loaded) != nil {
-			return fmt.Errorf("loading the deferred props %s answered %d", strings.Join(wanted, ","), answer.status)
-		}
-		for _, name := range wanted {
-			if value, ok := loaded.Props[name]; ok {
-				props[name] = value
-			}
 		}
 	}
 	delete(page, "deferredProps")
+	return nil
+}
+
+func loadPartial(ctx context.Context, jar *cookieJar, base string, header http.Header, page map[string]any, wanted []string) error {
+	component, _ := page["component"].(string)
+	pageURL, _ := page["url"].(string)
+	props, _ := page["props"].(map[string]any)
+	if props == nil {
+		return nil
+	}
+	partial := header.Clone()
+	partial.Del("Content-Type")
+	partial.Del("X-XSRF-TOKEN")
+	partial.Set("X-Inertia-Partial-Component", component)
+	partial.Set("X-Inertia-Partial-Data", strings.Join(wanted, ","))
+	answer, err := jar.send(ctx, http.MethodGet, base+pageURL, partial, nil)
+	if err != nil {
+		return err
+	}
+	var loaded struct {
+		Props map[string]any `json:"props"`
+	}
+	if answer.status != http.StatusOK || json.Unmarshal(answer.body, &loaded) != nil {
+		return fmt.Errorf("loading the props %s answered %d", strings.Join(wanted, ","), answer.status)
+	}
+	for _, name := range wanted {
+		if value, ok := loaded.Props[name]; ok {
+			props[name] = value
+		}
+	}
 	return nil
 }

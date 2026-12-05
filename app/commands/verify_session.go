@@ -24,6 +24,7 @@ import (
 type VerifyVisit struct {
 	data string
 	out  string
+	only string
 	anon bool
 }
 
@@ -36,6 +37,7 @@ func (v *VerifyVisit) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&v.data, "data", "", "JSON `body` for a write")
 	flags.StringVar(&v.out, "out", "", "Keep the body as NAME.json and the status as NAME.status in the evidence dir")
 	flags.BoolVar(&v.anon, "anon", false, "Visit without the run's session")
+	flags.StringVar(&v.only, "only", "", "Also load these comma-separated `props` with a partial reload, as router.reload({ only }) does")
 }
 
 func (*VerifyVisit) Arguments() []laravel.Argument {
@@ -58,6 +60,13 @@ func (v *VerifyVisit) Run(ctx context.Context, c *console.Console) error {
 	}
 	if err := checkOutName(v.out); err != nil {
 		return err
+	}
+	var only []string
+	if v.only != "" {
+		if method != http.MethodGet {
+			return errors.New("--only reloads a page, so it needs GET")
+		}
+		only = strings.Split(v.only, ",")
 	}
 	var data []byte
 	if v.data != "" {
@@ -88,7 +97,7 @@ func (v *VerifyVisit) Run(ctx context.Context, c *console.Console) error {
 	if lastPage == "" || v.anon {
 		lastPage = "/"
 	}
-	result, err := visit(ctx, jar, state.BaseURL, lastPage, method, path, data)
+	result, err := visit(ctx, jar, state.BaseURL, lastPage, method, path, data, only)
 	if err != nil {
 		return err
 	}
