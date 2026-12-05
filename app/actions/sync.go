@@ -58,9 +58,6 @@ func startReaderSync(ctx context.Context, userID int64, trigger events.SyncTrigg
 		if err != nil {
 			return models.SyncRun{}, err
 		}
-		if _, err := queue.Dispatch(ctx, jobs.SyncReader{RunID: run.ID}); err != nil {
-			return run, err
-		}
 		return run, nil
 	}
 }
@@ -75,7 +72,11 @@ func createReaderSync(ctx context.Context, userID int64, trigger events.SyncTrig
 		StartedAt: date.Now(ctx),
 	}
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		return model.Create(ctx, &run)
+		if err := model.Create(ctx, &run); err != nil {
+			return err
+		}
+		_, err := queue.Dispatch(ctx, jobs.SyncReader{RunID: run.ID})
+		return err
 	})
 	return run, err
 }
