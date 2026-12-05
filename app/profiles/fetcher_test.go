@@ -85,6 +85,7 @@ func TestFetchProfile_MissingDescription_StaysNil(t *testing.T) {
 }
 
 func TestCache_AnAccountWithoutAProfileRecordIsCachedLikeAFoundOne(t *testing.T) {
+	client, ctx := appContext(t)
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -97,15 +98,13 @@ func TestCache_AnAccountWithoutAProfileRecordIsCachedLikeAFoundOne(t *testing.T)
 	defer srv.Close()
 	did, ident := identityFor(t, "did:plc:alice", "user.example.com", srv.URL)
 	c := New(&fakeResolver{byDID: map[syntax.DID]*identity.Identity{did: ident}}, PDSFetcher{Client: srv.Client()})
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	c.now = func() time.Time { return now }
 
-	p, err := c.Get(context.Background(), did)
+	p, err := c.Get(ctx, did)
 	if err != nil || p.Handle != "user.example.com" || p.DisplayName != nil {
 		t.Fatalf("Get = %+v, %v; want the handle and no display name", p, err)
 	}
-	now = now.Add(degradedTTL + time.Minute)
-	if _, err := c.Get(context.Background(), did); err != nil {
+	client.Travel(degradedTTL + time.Minute)
+	if _, err := c.Get(ctx, did); err != nil {
 		t.Fatal(err)
 	}
 	if n := requests.Load(); n != 1 {

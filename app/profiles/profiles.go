@@ -10,14 +10,13 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
+	"go.laravel.com/cache"
 )
 
 const (
-	defaultCapacity = 10_000
-	defaultTTL      = 6 * time.Hour
-	degradedTTL     = 2 * time.Minute
-	fetchTimeout    = 15 * time.Second
+	profileTTL   = 6 * time.Hour
+	degradedTTL  = 2 * time.Minute
+	fetchTimeout = 15 * time.Second
 )
 
 type Profile struct {
@@ -43,8 +42,6 @@ type RecordFetcher interface {
 }
 
 type Cache struct {
-	lru      *lru.LRU[string, entry]
-	now      func() time.Time
 	resolver Resolver
 	fetcher  RecordFetcher
 
@@ -53,8 +50,8 @@ type Cache struct {
 }
 
 type entry struct {
-	profile       Profile
-	degradedUntil time.Time
+	profile  Profile
+	degraded bool
 }
 
 type inflight struct {
@@ -64,23 +61,28 @@ type inflight struct {
 }
 
 func New(resolver Resolver, fetcher RecordFetcher) *Cache {
-	return NewWithOptions(resolver, fetcher, defaultCapacity, defaultTTL)
+	return &Cache{resolver: resolver, fetcher: fetcher, inflight: make(map[string]*inflight)}
 }
 
-func NewWithOptions(resolver Resolver, fetcher RecordFetcher, capacity int, ttl time.Duration) *Cache {
-	return &Cache{
-		lru:      lru.NewLRU[string, entry](capacity, nil, ttl),
-		now:      time.Now,
-		resolver: resolver,
-		fetcher:  fetcher,
-		inflight: make(map[string]*inflight),
+func cacheKey(did syntax.DID) string {
+	return "profiles:" + did.String()
+}
+
+func cached(ctx context.Context, did syntax.DID) (Profile, bool, error) {
+	return cache.Get[Profile](context.WithoutCancel(ctx), cacheKey(did))
+}
+
+func store(ctx context.Context, did syntax.DID, e entry) error {
+	ttl := profileTTL
+	if e.degraded {
+		ttl = degradedTTL
 	}
+	return cache.Put(context.WithoutCancel(ctx), cacheKey(did), e.profile, ttl)
 }
 
 func (c *Cache) Get(ctx context.Context, did syntax.DID) (Profile, error) {
-	key := did.String()
-	if e, ok := c.lru.Get(key); ok && (e.degradedUntil.IsZero() || c.now().Before(e.degradedUntil)) {
-		return e.profile, nil
+	if p, ok, err := cached(ctx, did); err != nil || ok {
+		return p, err
 	}
 	return c.load(ctx, did, true)
 }
@@ -90,9 +92,8 @@ func (c *Cache) Refresh(ctx context.Context, did syntax.DID) (Profile, error) {
 }
 
 func (c *Cache) Lookup(ctx context.Context, did syntax.DID) (Profile, error) {
-	key := did.String()
-	if e, ok := c.lru.Get(key); ok && (e.degradedUntil.IsZero() || c.now().Before(e.degradedUntil)) {
-		return e.profile, nil
+	if p, ok, err := cached(ctx, did); err != nil || ok {
+		return p, err
 	}
 	if err := gaveUp(ctx); err != nil {
 		return Profile{}, err
@@ -100,14 +101,13 @@ func (c *Cache) Lookup(ctx context.Context, did syntax.DID) (Profile, error) {
 	fetchCtx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	e, err := c.resolve(fetchCtx, did)
-	if err == nil && !e.degradedUntil.IsZero() {
+	if err == nil && e.degraded {
 		err = gaveUp(ctx)
 	}
 	if err != nil {
 		return Profile{}, err
 	}
-	c.lru.Add(key, e)
-	return e.profile, nil
+	return e.profile, store(ctx, did, e)
 }
 
 func gaveUp(ctx context.Context) error {
@@ -145,20 +145,19 @@ func (c *Cache) load(ctx context.Context, did syntax.DID, useInflight bool) (Pro
 			close(f.done)
 		}()
 
-		e, err := c.fetch(ctx, did)
-		f.profile = e.profile
-		f.err = err
-		if err == nil {
-			c.lru.Add(key, e)
-		}
-		return e.profile, err
+		f.profile, f.err = c.fetchAndStore(ctx, did)
+		return f.profile, f.err
 	}
 
+	return c.fetchAndStore(ctx, did)
+}
+
+func (c *Cache) fetchAndStore(ctx context.Context, did syntax.DID) (Profile, error) {
 	e, err := c.fetch(ctx, did)
-	if err == nil {
-		c.lru.Add(key, e)
+	if err != nil {
+		return e.profile, err
 	}
-	return e.profile, err
+	return e.profile, store(ctx, did, e)
 }
 
 var ErrHandleInvalid = errors.New("bidirectional handle verification failed")
@@ -189,7 +188,7 @@ func (c *Cache) resolve(ctx context.Context, did syntax.DID) (entry, error) {
 	}
 	record, err := c.fetcher.FetchProfile(ctx, did, endpoint)
 	if err != nil {
-		return entry{profile: p, degradedUntil: c.now().Add(degradedTTL)}, nil
+		return entry{profile: p, degraded: true}, nil
 	}
 	p.DisplayName = record.DisplayName
 	p.Avatar = record.Avatar

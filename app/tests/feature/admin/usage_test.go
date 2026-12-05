@@ -182,8 +182,8 @@ func TestAdminUsageListsUnresolvedProfilesByDIDWithinTheBudget(t *testing.T) {
 	if _, err := profileCache.Lookup(env.client.Context(), syntax.DID(fast.DID)); err != nil {
 		t.Fatal(err)
 	}
-	page := env.admin.Get("/admin").AssertOK()
 	services.From(env.client.Context()).Profiles = profileCache
+	page := env.admin.Get("/admin").AssertOK()
 
 	start := time.Now()
 	got := page.LoadDeferredProps().AssertOK().Prop[usage]("usage")
