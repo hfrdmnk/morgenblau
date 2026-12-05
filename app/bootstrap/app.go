@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"net/http"
-	"os"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -37,7 +36,7 @@ func Options() laravel.Options {
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			if origin.Guarded(cfg.App.Env) {
-				m.Global.Prepend(web.WrapMiddleware(origin.Cloudflare(os.Getenv("CLOUDFLARE_ORIGIN_SECRET"))))
+				m.Global.Prepend(origin.Cloudflare{})
 			}
 			m.Replace(middleware.HandleCORS{
 				Paths:          []string{"user/*/following.json", "user/*/following.opml", "oauth-client-metadata.json", "oauth-jwks.json", "feed/*", "web/*"},

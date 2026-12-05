@@ -12,6 +12,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/config"
 	"go.laravel.com/str"
 
 	"app/atxrpc"
@@ -26,20 +27,39 @@ type DevConfig struct {
 	PDS, Handle, Password string
 }
 
-func LoadDevConfig(getenv func(string) string) (*DevConfig, error) {
-	if getenv("APP_ENV") != "local" || getenv("DEV_LOGIN_ENABLED") != "true" {
+func LoadDevConfig(env *config.Env) (*DevConfig, error) {
+	if env.String("APP_ENV", "") != "local" || !env.Bool("DEV_LOGIN_ENABLED", false) {
 		return nil, nil
 	}
-	cfg := &DevConfig{PDS: strings.TrimRight(getenv("ATPROTO_PDS"), "/"), Handle: getenv("ATPROTO_HANDLE"), Password: getenv("ATPROTO_PASSWORD")}
-	u, err := url.Parse(cfg.PDS)
-	httpsOrigin := err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Path == ""
-	if _, _, loopbackErr := safehttp.LoopbackOrigin(cfg.PDS); !httpsOrigin && loopbackErr != nil {
+	cfg := &DevConfig{
+		PDS:      env.Value("ATPROTO_PDS", "", devPDS),
+		Handle:   env.Value("ATPROTO_HANDLE", "", devHandle),
+		Password: env.String("ATPROTO_PASSWORD", ""),
+	}
+	if cfg.PDS == "" {
 		return nil, errors.New("development login requires an HTTPS ATPROTO_PDS origin, or plain HTTP on loopback")
 	}
-	if _, err := syntax.ParseAtIdentifier(cfg.Handle); err != nil || cfg.Password == "" {
+	if cfg.Handle == "" || cfg.Password == "" {
 		return nil, errors.New("development login requires ATPROTO_HANDLE and ATPROTO_PASSWORD")
 	}
 	return cfg, nil
+}
+
+func devPDS(raw string) (string, error) {
+	origin := strings.TrimRight(raw, "/")
+	u, err := url.Parse(origin)
+	httpsOrigin := err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && u.Path == ""
+	if _, _, loopbackErr := safehttp.LoopbackOrigin(origin); !httpsOrigin && loopbackErr != nil {
+		return "", errors.New("isn't an HTTPS origin or a plain HTTP loopback origin")
+	}
+	return origin, nil
+}
+
+func devHandle(raw string) (string, error) {
+	if _, err := syntax.ParseAtIdentifier(raw); err != nil {
+		return "", errors.New("isn't a handle or DID")
+	}
+	return raw, nil
 }
 
 func IsDevSessionID(sessionID string) bool {

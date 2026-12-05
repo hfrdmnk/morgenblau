@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/config"
 	"go.laravel.com/eventtest"
 	"go.laravel.com/laraveltest"
 
@@ -85,7 +86,7 @@ func TestADevSessionResumesInAProcessThatDidNotSignIn(t *testing.T) {
 	client, pds := devLoginClient(t, nil)
 	client.Post("/__dev/login", nil).AssertNoContent()
 
-	dev, err := atsession.LoadDevConfig(func(name string) string { return devLoginEnv(pds, nil)[name] })
+	dev, err := atsession.LoadDevConfig(config.NewEnv(devLoginEnv(pds, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,10 @@
 package localnet
 
 import (
+	"errors"
 	"fmt"
+
+	"go.laravel.com/config"
 
 	"app/atsession"
 	"app/fetcher"
@@ -15,24 +18,34 @@ type Network struct {
 	FixtureOrigin string
 }
 
-func Load(getenv func(string) string) (*Network, error) {
-	if getenv("APP_ENV") != "local" || getenv("PLC_URL") == "" {
+type loopback struct {
+	origin string
+	port   int
+}
+
+func parseLoopback(raw string) (loopback, error) {
+	origin, port, err := safehttp.LoopbackOrigin(raw)
+	if err != nil {
+		return loopback{}, errors.New("isn't a plain HTTP loopback origin with a port")
+	}
+	return loopback{origin, port}, nil
+}
+
+func Load(env *config.Env) (*Network, error) {
+	if env.String("APP_ENV", "") != "local" {
 		return nil, nil
 	}
-	plc, plcPort, err := safehttp.LoopbackOrigin(getenv("PLC_URL"))
-	if err != nil {
-		return nil, fmt.Errorf("PLC_URL: %w", err)
+	plc := env.Value("PLC_URL", loopback{}, parseLoopback)
+	if plc.port == 0 {
+		return nil, nil
 	}
-	pds, pdsPort, err := safehttp.LoopbackOrigin(getenv("ATPROTO_PDS"))
-	if err != nil {
-		return nil, fmt.Errorf("ATPROTO_PDS beside PLC_URL: %w", err)
+	pds := env.Value("ATPROTO_PDS", loopback{}, parseLoopback)
+	if pds.port == 0 {
+		return nil, errors.New("ATPROTO_PDS must be a loopback origin beside PLC_URL")
 	}
-	n := &Network{PLC: plc, PDS: pds, Ports: []int{plcPort, pdsPort}}
-	if raw := getenv("FEED_FIXTURE_ORIGIN"); raw != "" {
-		n.FixtureOrigin, n.FeedFixture, err = safehttp.LoopbackOrigin(raw)
-		if err != nil {
-			return nil, fmt.Errorf("FEED_FIXTURE_ORIGIN: %w", err)
-		}
+	n := &Network{PLC: plc.origin, PDS: pds.origin, Ports: []int{plc.port, pds.port}}
+	if fixture := env.Value("FEED_FIXTURE_ORIGIN", loopback{}, parseLoopback); fixture.port != 0 {
+		n.FixtureOrigin, n.FeedFixture = fixture.origin, fixture.port
 		n.Ports = append(n.Ports, n.FeedFixture)
 	}
 	return n, nil

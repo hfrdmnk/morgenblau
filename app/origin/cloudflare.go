@@ -6,6 +6,9 @@ import (
 	"strings"
 
 	"go.laravel.com/config"
+	"go.laravel.com/web"
+
+	"app/services"
 )
 
 const Header = "X-Morgenblau-Origin-Secret"
@@ -14,17 +17,14 @@ func Guarded(env config.Environment) bool {
 	return env != config.Local && env != config.Testing
 }
 
-func Cloudflare(secret string) func(http.Handler) http.Handler {
-	want := []byte(strings.TrimSpace(secret))
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if isFlyHealthCheckOrACMEChallenge(r) || len(want) > 0 && subtle.ConstantTimeCompare([]byte(r.Header.Get(Header)), want) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			w.WriteHeader(http.StatusForbidden)
-		})
+type Cloudflare struct{}
+
+func (Cloudflare) Handle(r *web.Request, next web.Next) *web.Response {
+	want := []byte(services.From(r).OriginSecret)
+	if isFlyHealthCheckOrACMEChallenge(r.Request) || len(want) > 0 && subtle.ConstantTimeCompare([]byte(r.Header.Get(Header)), want) == 1 {
+		return next(r)
 	}
+	return web.NoContent().WithStatus(http.StatusForbidden)
 }
 
 func isFlyHealthCheckOrACMEChallenge(r *http.Request) bool {

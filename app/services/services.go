@@ -72,6 +72,7 @@ type Services struct {
 	Admins         access.Admins
 	Allowlist      access.Allowlist
 	FeedbackTo     string
+	OriginSecret   string
 	Fetcher        *fetcher.Fetcher
 	UndatedHistory func(feedURL string) bool
 	WebSources     *websource.Service
@@ -93,9 +94,7 @@ const (
 )
 
 func New(env *config.Env, app *laravel.App) Services {
-	getenv := func(name string) string { return env.String(name, "") }
-
-	localNetwork, err := localnet.Load(getenv)
+	localNetwork, err := localnet.Load(env)
 	if err != nil {
 		slog.Error("local PLC and PDS disabled", "err", err)
 		localNetwork = nil
@@ -106,7 +105,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		directory = atidentity.Local(safeClient, localNetwork.PLC, localNetwork.PDS)
 	}
 
-	oauthClient, oauthErr := oauthconfig.Load(oauthEnv(getenv), app.Config().Server.Port)
+	oauthClient, oauthErr := oauthconfig.Load(oauthEnv(env), app.Config().Server.Port)
 	var oauthApp atsession.OAuthApp = unconfigured{fmt.Errorf("OAuth sign-in is not configured: %w", oauthErr)}
 	var signIn SignIn = unconfigured{fmt.Errorf("OAuth sign-in is not configured: %w", oauthErr)}
 	if oauthErr == nil {
@@ -117,8 +116,8 @@ func New(env *config.Env, app *laravel.App) Services {
 		}
 	}
 
-	claudeConfig := claude.Config{APIKey: getenv("ANTHROPIC_API_KEY")}
-	web := webSources(getenv, safeClient, app.Config().Server.Port, claudeConfig)
+	claudeConfig := claude.Config{APIKey: env.String("ANTHROPIC_API_KEY", "")}
+	web := webSources(env, safeClient, app.Config().Server.Port, claudeConfig)
 	feeds := fetcher.New(append(localNetwork.FeedFetchOptions(), fetcher.WithLocalFeeds(func(u *url.URL) bool { return web.IsFeedURL(u.String()) }, web.FeedHandler()))...)
 	publications := standardfeed.NewClient(directory, safeClient)
 
@@ -129,11 +128,12 @@ func New(env *config.Env, app *laravel.App) Services {
 		OAuthClient:    oauthClient,
 		OAuthErr:       oauthErr,
 		SignIn:         signIn,
-		Sessions:       atsession.NewManager(oauthApp, devConfig(getenv, localNetwork), safeClient, store.Store{}),
+		Sessions:       atsession.NewManager(oauthApp, devConfig(env, localNetwork), safeClient, store.Store{}),
 		Profiles:       profiles.New(directory, profiles.PDSFetcher{Client: safeClient}),
 		Admins:         env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
 		Allowlist:      allowlist(env),
-		FeedbackTo:     strings.TrimSpace(getenv("FEEDBACK_EMAIL")),
+		FeedbackTo:     env.String("FEEDBACK_EMAIL", ""),
+		OriginSecret:   env.String("CLOUDFLARE_ORIGIN_SECRET", ""),
 		Fetcher:        feeds,
 		UndatedHistory: web.IsFeedURL,
 		WebSources:     web,
@@ -192,7 +192,7 @@ func NewOAuthApp(cfg *oauth.ClientConfig, client *http.Client, directory identit
 	return app
 }
 
-func oauthEnv(getenv func(string) string) map[string]string {
+func oauthEnv(env *config.Env) map[string]string {
 	vars := map[string]string{}
 	for _, name := range []string{
 		"BLUESKY_OAUTH_PRIVATE_KEY",
@@ -202,13 +202,13 @@ func oauthEnv(getenv func(string) string) map[string]string {
 		"BLUESKY_CLIENT_ID",
 		"BLUESKY_REDIRECT",
 	} {
-		vars[name] = getenv(name)
+		vars[name] = env.String(name, "")
 	}
 	return vars
 }
 
-func devConfig(getenv func(string) string, localNetwork *localnet.Network) *atsession.DevConfig {
-	dev, err := atsession.LoadDevConfig(getenv)
+func devConfig(env *config.Env, localNetwork *localnet.Network) *atsession.DevConfig {
+	dev, err := atsession.LoadDevConfig(env)
 	if err == nil {
 		err = localNetwork.CheckDevPDS(dev)
 	}
@@ -229,16 +229,14 @@ func allowlist(env *config.Env) access.Allowlist {
 	return env.Value("ALPHA_ALLOWED_DIDS", access.Allowlist{}, didList(access.ParseAllowlist))
 }
 
-func webSources(getenv func(string) string, client *http.Client, port int, claudeConfig claude.Config) *websource.Service {
-	cfg := websource.Config{GenerationsPerHour: websource.GenerationsPerReaderHour}
-	base, err := websource.PublicBaseURL(getenv, port)
-	if err == nil {
-		cfg.PublicBaseURL = base
-		cfg.ModelDailyUSD, err = websource.ModelDailyUSD(getenv)
+func webSources(env *config.Env, client *http.Client, port int, claudeConfig claude.Config) *websource.Service {
+	cfg := websource.Config{
+		GenerationsPerHour: websource.GenerationsPerReaderHour,
+		ModelDailyUSD:      websource.ModelDailyUSD(env),
+		PollInterval:       websource.PollInterval(env),
 	}
-	if err == nil {
-		cfg.PollInterval, err = websource.PollInterval(getenv)
-	}
+	base, err := websource.PublicBaseURL(env, port)
+	cfg.PublicBaseURL = base
 	var gen websource.Generator
 	if err == nil {
 		var model bool

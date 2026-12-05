@@ -14,6 +14,7 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/config"
 )
 
 func TestDevConfigRequiresExplicitLocalOptIn(t *testing.T) {
@@ -21,7 +22,7 @@ func TestDevConfigRequiresExplicitLocalOptIn(t *testing.T) {
 		for _, enabled := range []string{"", "false", "true"} {
 			t.Run(env+"/"+enabled, func(t *testing.T) {
 				values := map[string]string{"APP_ENV": env, "DEV_LOGIN_ENABLED": enabled, "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"}
-				cfg, err := LoadDevConfig(func(key string) string { return values[key] })
+				cfg, err := LoadDevConfig(config.NewEnv(values))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -33,13 +34,28 @@ func TestDevConfigRequiresExplicitLocalOptIn(t *testing.T) {
 	}
 	for _, host := range []string{"", "http://pds.example.com", "https://user:password@pds.example.com", "https://pds.example.com/?token=secret"} {
 		values := map[string]string{"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": host, "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"}
-		if _, err := LoadDevConfig(func(key string) string { return values[key] }); err == nil {
+		if _, err := LoadDevConfig(config.NewEnv(values)); err == nil {
 			t.Errorf("accepted invalid PDS")
 		}
 	}
 	values := map[string]string{"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "reader.example"}
-	if _, err := LoadDevConfig(func(key string) string { return values[key] }); err == nil {
+	if _, err := LoadDevConfig(config.NewEnv(values)); err == nil {
 		t.Fatal("accepted missing password")
+	}
+}
+
+func TestAMalformedDevLoginSettingRefusesToBoot(t *testing.T) {
+	for name, values := range map[string]map[string]string{
+		"opt-in":  {"APP_ENV": "local", "DEV_LOGIN_ENABLED": "maybe", "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"},
+		"PDS":     {"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": "http://pds.example.com", "ATPROTO_HANDLE": "reader.example", "ATPROTO_PASSWORD": "example-app-password"},
+		"handle":  {"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": "https://pds.example.com", "ATPROTO_HANDLE": "not a handle", "ATPROTO_PASSWORD": "example-app-password"},
+		"ignored": {"APP_ENV": "production", "DEV_LOGIN_ENABLED": "maybe"},
+	} {
+		env := config.NewEnv(values)
+		cfg, _ := LoadDevConfig(env)
+		if refused := env.Err() != nil; refused != (name != "ignored") || cfg != nil {
+			t.Errorf("%s: config %+v, boot error %v", name, cfg, env.Err())
+		}
 	}
 }
 
@@ -54,7 +70,7 @@ func TestDevConfigAcceptsPlainHTTPOnlyForALoopbackPDS(t *testing.T) {
 		"http://localhost:2583/xrpc": false,
 	} {
 		values := map[string]string{"APP_ENV": "local", "DEV_LOGIN_ENABLED": "true", "ATPROTO_PDS": host, "ATPROTO_HANDLE": "reader.test", "ATPROTO_PASSWORD": "example-app-password"}
-		cfg, err := LoadDevConfig(func(key string) string { return values[key] })
+		cfg, err := LoadDevConfig(config.NewEnv(values))
 		if (err == nil) != ok {
 			t.Errorf("%s: err = %v, want accepted %v", host, err, ok)
 		}
