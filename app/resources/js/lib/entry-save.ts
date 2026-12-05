@@ -18,12 +18,12 @@ function saveRoutes(entry: ReaderEntry): SaveRoutes | null {
     if (entry.newsletter) {
         const { messageId } = entry.newsletter;
         return {
-            create: () => saveNewsletter(messageId),
+            create: () => saveNewsletter(messageId, LIBRARY_PROPS),
             setTags: async (id, tags) => {
-                await submit('patch', newsletterSavePath(id), { data: { tags } });
+                await submit('patch', newsletterSavePath(id), { data: { tags }, only: LIBRARY_PROPS });
                 return tags;
             },
-            remove: (id) => submit('delete', newsletterSavePath(id)),
+            remove: (id) => submit('delete', newsletterSavePath(id), { only: LIBRARY_PROPS }),
         };
     }
     if (!entry.url) return null;
