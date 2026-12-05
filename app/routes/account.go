@@ -26,7 +26,9 @@ func account(route *routing.Router, cfg *config.Config) {
 	route.Get("/oauth/callback", oauthcallbacks.Show).Middleware(signIn)
 	route.Post("/oauth/logout", sessions.Destroy)
 
-	devLogin := route.Without(middleware.ValidateCSRFToken{}).Middleware(web.WrapMiddleware(devLoginOrigin.Handler))
-	devLogin.Get("/__dev/login", devlogins.Show)
-	devLogin.Post("/__dev/login", devlogins.Store)
+	if cfg.App.Env == "local" {
+		devLogin := route.Without(middleware.ValidateCSRFToken{}).Middleware(web.WrapMiddleware(devLoginOrigin.Handler))
+		devLogin.Get("/__dev/login", devlogins.Show)
+		devLogin.Post("/__dev/login", devlogins.Store)
+	}
 }

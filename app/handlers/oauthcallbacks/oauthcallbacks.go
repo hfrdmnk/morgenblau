@@ -12,8 +12,6 @@ import (
 	"app/services"
 )
 
-const notInvited = "This account is not invited to the Morgenblau alpha.\n"
-
 func Show(r *web.Request) *web.Response {
 	svc := services.From(r)
 	sess, err := svc.SignIn.ProcessCallback(r, r.URL.Query())
@@ -29,7 +27,7 @@ func Show(r *web.Request) *web.Response {
 		if err := svc.SignIn.Logout(r, sess.AccountDID, sess.SessionID); err != nil {
 			slog.WarnContext(r, "denied alpha session cleanup failed", "err", err)
 		}
-		return web.Text(notInvited).WithStatus(http.StatusForbidden)
+		return web.Abortf(http.StatusForbidden, "This account is not invited to the Morgenblau alpha.")
 	}
 	if err := readers.SignIn(r, sess.AccountDID, sess.SessionID); err != nil {
 		return web.Fail(err)
