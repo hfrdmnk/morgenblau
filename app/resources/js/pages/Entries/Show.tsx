@@ -257,7 +257,7 @@ function SaveCommands({ save }: { save: EntrySave }) {
                 kind: 'tags',
                 title: 'Tags',
                 tags,
-                suggestionsPath: '/saves/tags',
+                suggestionsPath: PATHS.saveTags,
                 save: (next) => applied(save.setTags(next)),
             },
         },

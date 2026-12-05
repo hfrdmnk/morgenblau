@@ -8,7 +8,7 @@ const OPEN_AFTER_MS = 10_000;
 
 function markOpened(entry: ReaderEntry): Promise<unknown> {
     const url = entry.newsletter
-        ? `/newsletters/messages/${encodeURIComponent(entry.newsletter.messageId)}/open`
+        ? `${PATHS.newsletterMessages}/${encodeURIComponent(entry.newsletter.messageId)}/open`
         : `${PATHS.entry}/${encodeURIComponent(entry.entrySlug)}/open`;
     return api(url, { method: 'POST' });
 }

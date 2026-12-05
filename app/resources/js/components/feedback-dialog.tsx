@@ -21,6 +21,7 @@ import { MotionFrame } from '@/design/motion';
 import { Text } from '@/design/text';
 import { FEEDBACK_IMAGE_TYPES, feedbackPayload, MAX_FEEDBACK_IMAGE_BYTES, MAX_FEEDBACK_IMAGES } from '@/lib/feedback';
 import { failureMessage } from '@/lib/inertia-submit';
+import { PATHS } from '@/lib/paths';
 
 const THUMB = { duration: 0.16, ease: [0.16, 1, 0.3, 1] as const };
 const SEND_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl Enter';
@@ -74,7 +75,7 @@ export function FeedbackDialog() {
                 data.attachments.map((a) => a.file),
             ),
         );
-        form.post('/feedback', {
+        form.post(PATHS.feedback, {
             only: ['auth'],
             preserveScroll: true,
             onSuccess: () => {

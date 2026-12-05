@@ -705,9 +705,11 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
     const [location, navigate] = useAppLocation();
     const [font, setFont] = useReaderFont();
     const following = usePublicFollowing();
-    const feeds = useSources<FeedSource[]>('/sources/feeds');
-    const newsletters = useSources<{ active: NewsletterSource[]; stopped: NewsletterSource[] }>('/sources/newsletters');
-    const saves = useSources<LibrarySave[]>('/saves');
+    const feeds = useSources<FeedSource[]>(PATHS.sourceFeeds);
+    const newsletters = useSources<{ active: NewsletterSource[]; stopped: NewsletterSource[] }>(
+        PATHS.newsletterSources,
+    );
+    const saves = useSources<LibrarySave[]>(PATHS.saves);
     const newsletterAddress = useAppProfile()?.newsletterAddress;
     const today = startOfToday();
     const go = (href: string) => () => navigate(href);
@@ -890,7 +892,7 @@ function useGlobalCommands(onAddSource: (url: string) => void): Command[] {
             label: 'Refresh sources',
             keywords: ['sync', 'fetch', 'update', 'reload'],
             run: async () => {
-                await submit('post', '/digest/refresh', { only: ['digest'] });
+                await submit('post', PATHS.digestRefresh, { only: ['digest'] });
             },
         },
         {

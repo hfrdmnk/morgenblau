@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { subscriptionChanges, type GeneratedHealth } from '@/lib/add-source';
 import { api, ApiError } from '@/lib/api';
+import { PATHS } from '@/lib/paths';
 
 export type FeedSource = {
     rkey: string;
@@ -63,7 +64,7 @@ export function useSources<T>(path: string) {
     useEffect(() => {
         const controller = new AbortController();
         const refresh = () => setAttempt((value) => value + 1);
-        if (path === '/sources/feeds') {
+        if (path === PATHS.sourceFeeds) {
             subscriptionChanges.addEventListener('change', refresh);
         }
         async function load() {

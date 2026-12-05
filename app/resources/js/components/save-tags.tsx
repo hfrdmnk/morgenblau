@@ -4,6 +4,7 @@ import { TagChips, TagInput } from '@/components/tag-input';
 import { Frame } from '@/design/frame';
 import { useSaveState } from '@/hooks/use-entry-save';
 import type { EntrySave } from '@/lib/entry-save';
+import { PATHS } from '@/lib/paths';
 import { addTags, canAddTags, hasOverlongTag } from '@/lib/source-edit';
 
 export function SaveTagEditor({ save, inputRef }: { save: EntrySave; inputRef: RefObject<HTMLInputElement | null> }) {
@@ -23,7 +24,7 @@ export function SaveTagEditor({ save, inputRef }: { save: EntrySave; inputRef: R
                 }}
                 onDraft={setDraft}
                 overlong={hasOverlongTag(draft)}
-                suggestionsPath="/saves/tags"
+                suggestionsPath={PATHS.saveTags}
                 tags={tags}
             />
             {tags.length ? (

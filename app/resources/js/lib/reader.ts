@@ -1,4 +1,5 @@
 import { submit } from '@/lib/inertia-submit';
+import { PATHS } from '@/lib/paths';
 
 export type ReaderEntry = {
     entrySlug: string;
@@ -28,9 +29,13 @@ export type ReaderEntry = {
 };
 
 export async function allowRemoteImages(newsletter: NonNullable<ReaderEntry['newsletter']>): Promise<ReaderEntry> {
-    const page = await submit('post', `/newsletters/messages/${encodeURIComponent(newsletter.messageId)}/images`, {
-        only: ['entry'],
-    });
+    const page = await submit(
+        'post',
+        `${PATHS.newsletterMessages}/${encodeURIComponent(newsletter.messageId)}/images`,
+        {
+            only: ['entry'],
+        },
+    );
     const entry = page.props.entry as ReaderEntry | undefined;
     if (!entry?.newsletter?.remoteImagesAllowed) throw new Error('The reader page did not return the allowed message');
     return entry;
@@ -74,7 +79,7 @@ export function readerBody(
             if (entry.entrySlug && attribute === 'src' && element.localName === 'img') {
                 element.setAttribute(
                     'src',
-                    `/api/entries/${encodeURIComponent(entry.entrySlug)}/images?src=${encodeURIComponent(value)}`,
+                    `${PATHS.entryImages}/${encodeURIComponent(entry.entrySlug)}/images?src=${encodeURIComponent(value)}`,
                 );
             } else if (base) {
                 element.setAttribute(attribute, readerContentURL(value, base));
