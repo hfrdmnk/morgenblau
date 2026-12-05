@@ -31,7 +31,7 @@ function reload() {
 
 export default function Source({ rkey, source, entries, pendingFetches }: SourceProps) {
     const [, navigate] = useAppLocation();
-    useSourcePolling(pendingFetches, SOURCE_PROPS);
+    useSourcePolling(pendingFetches, source?.fetchStatus === 'unavailable', SOURCE_PROPS);
     useDocumentTitle(source ? feedTitle(source) : 'Source');
     useFeedSourceCommands(source, entries);
 

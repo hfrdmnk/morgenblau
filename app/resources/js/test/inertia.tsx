@@ -68,13 +68,13 @@ export async function settle() {
 }
 
 export async function renderPage(
-    ui: () => ReactNode,
+    ui: (props: PageProps) => ReactNode,
     { url, user = null, props = {}, strict = false }: PageOptions = {},
 ) {
     if (url) window.history.replaceState(null, '', url);
     shared = { user, props };
-    component = function TestPage() {
-        return ui();
+    component = function TestPage(props: PageProps) {
+        return ui(props);
     };
     visits.length = 0;
     answer = (page) => page;
