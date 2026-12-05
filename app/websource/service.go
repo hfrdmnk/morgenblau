@@ -10,9 +10,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
+	"go.laravel.com/cache"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -45,6 +45,8 @@ const (
 
 const SetupTimeout = 90 * time.Second
 
+const setupLockMargin = 30 * time.Second
+
 const ServedGrace = 30 * 24 * time.Hour
 
 type Config struct {
@@ -63,9 +65,6 @@ type Service struct {
 	perHour       int
 	setupTimeout  time.Duration
 	slots         chan struct{}
-
-	mu       sync.Mutex
-	inflight map[int64]bool
 }
 
 func NewService(gen Generator, cfg Config) *Service {
@@ -77,7 +76,6 @@ func NewService(gen Generator, cfg Config) *Service {
 		perHour:       cfg.GenerationsPerHour,
 		setupTimeout:  SetupTimeout,
 		slots:         make(chan struct{}, setupSlots),
-		inflight:      map[int64]bool{},
 	}
 	if cfg.PollInterval > 0 {
 		s.backoff.Steps = backoff.Exponential(2*cfg.PollInterval, 2, maxBackoff)
@@ -167,7 +165,7 @@ func (s *Service) generate(ctx context.Context, userID int64, key string, listin
 	if s.gen == nil {
 		return Preview{}, ErrUnavailable
 	}
-	release, err := s.claimReader(userID)
+	release, err := s.claimReader(ctx, userID)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -478,18 +476,16 @@ func (s *Service) setupInSlot(ctx context.Context, listingURL, anchorURL string,
 	return gen, nil
 }
 
-func (s *Service) claimReader(userID int64) (release func(), err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.inflight[userID] {
+func (s *Service) claimReader(ctx context.Context, userID int64) (release func(), err error) {
+	lock := cache.Lock("web-source-setup:"+strconv.FormatInt(userID, 10), SetupTimeout+setupLockMargin)
+	acquired, err := lock.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !acquired {
 		return nil, ErrSetupInFlight
 	}
-	s.inflight[userID] = true
-	return func() {
-		s.mu.Lock()
-		delete(s.inflight, userID)
-		s.mu.Unlock()
-	}, nil
+	return func() { _, _ = lock.Release(context.WithoutCancel(ctx)) }, nil
 }
 
 func underDailyCap(ctx context.Context, userID int64) error {

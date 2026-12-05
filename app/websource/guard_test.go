@@ -379,6 +379,25 @@ func TestCreateRunsOneSetupPerReaderAndAFewAtOnce(t *testing.T) {
 	}
 }
 
+func TestAReadersSetupClaimHoldsAcrossServiceInstances(t *testing.T) {
+	env := newTestEnv(t)
+	release, err := env.service.claimReader(env.ctx, env.uid(testDID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := NewService(env.gen, Config{PublicBaseURL: testBase, PollInterval: 30 * time.Minute, ModelDailyUSD: 1})
+	if _, err := other.Create(env.ctx, env.uid(testDID), "https://news.example.com/", ""); !errors.Is(err, ErrSetupInFlight) {
+		t.Fatalf("a setup on another instance while the reader's claim is held: err = %v, want ErrSetupInFlight", err)
+	}
+	release()
+	if _, err := other.Create(env.ctx, env.uid(testDID), "https://news.example.com/", ""); err != nil {
+		t.Fatalf("a setup after the claim was released: %v", err)
+	}
+	if n := env.gen.setupCount(); n != 1 {
+		t.Errorf("setups = %d, want only the one after the release", n)
+	}
+}
+
 func TestWeeklyAlarmStaysOpenUntilARepairFindsADifferentList(t *testing.T) {
 	env := newTestEnv(t)
 	id := followed(t, env)

@@ -75,7 +75,7 @@ func TestCreateSkipsARefreshTheReaderCannotRunNow(t *testing.T) {
 	t.Run("setup in flight", func(t *testing.T) {
 		env := newTestEnv(t)
 		first := staleUnsureSource(t, env)
-		release, err := env.service.claimReader(env.uid(testDID))
+		release, err := env.service.claimReader(env.ctx, env.uid(testDID))
 		if err != nil {
 			t.Fatal(err)
 		}
