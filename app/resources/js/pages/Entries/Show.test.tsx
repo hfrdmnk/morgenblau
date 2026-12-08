@@ -170,22 +170,17 @@ test('removing a newsletter save keeps the reader on the entry it already has', 
     expect(page.container.querySelector('h1')?.textContent).toBe('Example issue');
 });
 
-test('a YouTube video asks for its transcript with a partial reload and shows it', async () => {
+test('a YouTube video shows its embed and asks the server for nothing more', async () => {
     const video = { ...post, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', contentType: 'video', body: null };
-    const transcript = {
-        status: 'ready',
-        language: 'en',
-        kind: 'manual',
-        cues: [{ start: 4220, duration: 1180, text: 'This is a 3.' }],
-    };
     const page = await renderPage((props) => <Entry {...(props as Parameters<typeof Entry>[0])} />, {
         url: '/entry/first?from=2026-10-14',
         props: { slug: 'first', entry: video },
-        answer: (current) => ({ ...current, props: { ...current.props, transcript } }),
     });
     cleanup = page.unmount;
     await settle();
 
-    expect(visits).toEqual([{ method: 'get', url: '/entry/first?from=2026-10-14', data: null }]);
-    expect(page.container.textContent).toContain('This is a 3.');
+    expect(visits).toEqual([]);
+    expect(page.container.querySelector('iframe')?.getAttribute('src')).toBe(
+        'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    );
 });

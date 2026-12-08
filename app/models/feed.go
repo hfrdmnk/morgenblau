@@ -50,16 +50,3 @@ type FeedEntry struct {
 }
 
 func (FeedEntry) RouteKeyName() string { return "slug" }
-
-type VideoTranscript struct {
-	ID         int64     `json:"feed_entry_id" db:"feed_entry_id"`
-	VideoID    string    `json:"video_id" db:"video_id"`
-	Status     string    `json:"status"`
-	Transcript *string   `json:"-"`
-	CheckedAt  time.Time `json:"checked_at"`
-}
-
-const (
-	TranscriptReady = "ready"
-	TranscriptNone  = "none"
-)

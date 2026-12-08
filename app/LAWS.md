@@ -45,16 +45,4 @@ Newsletter addresses, sources, messages, assets and saves are server-owned and s
 - Private saves: `TestNewsletterSaveStaysPrivateWhenTheMessageHasAPublicWebURL`.
 - Remote images: `TestBlockedNewsletterBodyFetchesNothingRemote` in `newsletters/mime_test.go`, `TestRemoteImagePermissionIsRememberedPerMessage` and `TestRemoteImagesLoadOnlyForTheMessageTheReaderAllows`.
 
-## 4. YouTube transcripts stay in the reader
-
-Caption text fetched from YouTube is shown only in the in-app reader. It never enters the PDS, a digest or list response, a generated feed, OPML, a public page or an export, and only a reader who follows the feed triggers a fetch.
-
-[`youtube/`](youtube/) fetches; `video_transcripts` stores; [`handlers/transcripts/`](handlers/transcripts/) is the one reader.
-
-**Enforced by:**
-
-- One reader, own queries: `TestVideoTranscriptsReachOnlyTheReaderEndpoint` and `TestVideoTranscriptsStayInTheirOwnQueries` in [`handlers/transcripts/law_test.go`](handlers/transcripts/law_test.go).
-- One holder: `TestOnlyTheTranscriptHandlerAndServicesImportYouTube` in [`youtube/boundary_test.go`](youtube/boundary_test.go).
-- Only followers fetch: `TestNothingIsFetchedForAReaderWhoDoesNotFollowTheFeed` in [`tests/feature/reading/transcripts_test.go`](tests/feature/reading/transcripts_test.go).
-
 An intentional change to a law updates [SPEC.md](../SPEC.md), this file, and the checks that enforce it together.

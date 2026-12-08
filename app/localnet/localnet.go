@@ -12,10 +12,9 @@ import (
 )
 
 type Network struct {
-	PLC, PDS      string
-	Ports         []int
-	FeedFixture   int
-	FixtureOrigin string
+	PLC, PDS    string
+	Ports       []int
+	FeedFixture int
 }
 
 type loopback struct {
@@ -45,7 +44,7 @@ func Load(env *config.Env) (*Network, error) {
 	}
 	n := &Network{PLC: plc.origin, PDS: pds.origin, Ports: []int{plc.port, pds.port}}
 	if fixture := env.Value("FEED_FIXTURE_ORIGIN", loopback{}, parseLoopback); fixture.port != 0 {
-		n.FixtureOrigin, n.FeedFixture = fixture.origin, fixture.port
+		n.FeedFixture = fixture.port
 		n.Ports = append(n.Ports, n.FeedFixture)
 	}
 	return n, nil
@@ -63,13 +62,6 @@ func (n *Network) FeedFetchOptions() []fetcher.Option {
 		return nil
 	}
 	return []fetcher.Option{fetcher.WithSafeHTTPOptions(safehttp.WithAllowLoopbackPorts(n.FeedFixture))}
-}
-
-func (n *Network) YouTubeOrigin() string {
-	if n == nil || n.FixtureOrigin == "" {
-		return "https://www.youtube.com"
-	}
-	return n.FixtureOrigin
 }
 
 func (n *Network) CheckDevPDS(dev *atsession.DevConfig) error {

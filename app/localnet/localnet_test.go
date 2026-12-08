@@ -181,13 +181,3 @@ func TestCheckDevPDS(t *testing.T) {
 		}
 	}
 }
-
-func TestYouTubeOriginFollowsTheFixtureOrigin(t *testing.T) {
-	var none *Network
-	if got := none.YouTubeOrigin(); got != "https://www.youtube.com" {
-		t.Errorf("without a run: %q", got)
-	}
-	if got := (&Network{FixtureOrigin: "http://127.0.0.1:2584"}).YouTubeOrigin(); got != "http://127.0.0.1:2584" {
-		t.Errorf("with a fixture origin: %q", got)
-	}
-}

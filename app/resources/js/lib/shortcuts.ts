@@ -51,7 +51,4 @@ export const SHORTCUTS = [
     { keys: 'o', label: 'Open original', where: 'Reader' },
     { keys: 'c', label: 'Copy link', where: 'Reader' },
     { keys: 't', label: 'Add tags after saving', where: 'Reader' },
-    { keys: 'ArrowUp', label: 'Previous passage', where: 'Video transcript' },
-    { keys: 'ArrowDown', label: 'Next passage', where: 'Video transcript' },
-    { keys: 'Enter', label: 'Play from passage', where: 'Video transcript' },
 ];

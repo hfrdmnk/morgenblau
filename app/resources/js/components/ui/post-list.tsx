@@ -5,7 +5,7 @@ import { shortcutKey } from '@/lib/shortcuts';
 import { cn } from 'cn';
 import { RouterLink } from '@/components/ui/link';
 
-function PostList({ children, arrowsOnly = false }: { children: ReactNode; arrowsOnly?: boolean }) {
+function PostList({ children }: { children: ReactNode }) {
     const root = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const list = root.current!;
@@ -26,15 +26,15 @@ function PostList({ children, arrowsOnly = false }: { children: ReactNode; arrow
 
         function onKeyDown(event: KeyboardEvent) {
             const key = shortcutKey(event);
-            if (key === 'ArrowDown' || (key === 'j' && !arrowsOnly)) move(event, 1);
-            else if (key === 'ArrowUp' || (key === 'k' && !arrowsOnly)) move(event, -1);
+            if (key === 'ArrowDown' || key === 'j') move(event, 1);
+            else if (key === 'ArrowUp' || key === 'k') move(event, -1);
             else if (key === 'Enter') open(event);
         }
         function move(event: KeyboardEvent, step: number) {
             const all = rows();
             if (!all.length) return;
             event.preventDefault();
-            const current = selected() ?? list.querySelector<HTMLElement>('[data-post][aria-current]');
+            const current = selected();
             const next = all[current ? Math.min(Math.max(all.indexOf(current) + step, 0), all.length - 1) : 0];
             select(next, 'keys');
             link(next).focus({ preventScroll: true });
@@ -93,7 +93,7 @@ function PostList({ children, arrowsOnly = false }: { children: ReactNode; arrow
             list.removeEventListener('focusout', onFocusOut);
             list.removeEventListener('click', onClick);
         };
-    }, [arrowsOnly]);
+    }, []);
     return (
         <div
             data-slot="post-list"

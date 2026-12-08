@@ -3,38 +3,14 @@
 <channel>
 <title>Example Video Channel</title>
 <link>{{ORIGIN}}/</link>
-<description>YouTube videos for verify runs; the fixture server answers their transcript requests.</description>
+<description>Videos for verify runs: one on YouTube, one hosted elsewhere.</description>
 <item>
-<title>Fixture video with captions</title>
-<link>https://www.youtube.com/watch?v=exampleCap1</link>
-<guid isPermaLink="false">example-video-captions</guid>
+<title>Fixture YouTube video</title>
+<link>https://www.youtube.com/watch?v=exampleVid1</link>
+<guid isPermaLink="false">example-video-youtube</guid>
 <pubDate>{{NOW_RFC822}}</pubDate>
-<enclosure url="{{ORIGIN}}/videos/captions.mp4" type="video/mp4" length="0"/>
-<description>&lt;p&gt;A fixture video with a short transcript.&lt;/p&gt;</description>
-</item>
-<item>
-<title>Fixture video with auto-generated captions</title>
-<link>https://www.youtube.com/watch?v=exampleAuto</link>
-<guid isPermaLink="false">example-video-auto</guid>
-<pubDate>{{NOW_RFC822}}</pubDate>
-<enclosure url="{{ORIGIN}}/videos/auto.mp4" type="video/mp4" length="0"/>
-<description>&lt;p&gt;A fixture video whose only captions are auto-generated.&lt;/p&gt;</description>
-</item>
-<item>
-<title>Fixture video without captions</title>
-<link>https://www.youtube.com/watch?v=exampleNone</link>
-<guid isPermaLink="false">example-video-none</guid>
-<pubDate>{{NOW_RFC822}}</pubDate>
-<enclosure url="{{ORIGIN}}/videos/none.mp4" type="video/mp4" length="0"/>
-<description>&lt;p&gt;A fixture video with no caption track.&lt;/p&gt;</description>
-</item>
-<item>
-<title>Fixture video YouTube refuses</title>
-<link>https://www.youtube.com/watch?v=exampleBusy</link>
-<guid isPermaLink="false">example-video-blocked</guid>
-<pubDate>{{NOW_RFC822}}</pubDate>
-<enclosure url="{{ORIGIN}}/videos/blocked.mp4" type="video/mp4" length="0"/>
-<description>&lt;p&gt;A fixture video whose transcript request is throttled.&lt;/p&gt;</description>
+<enclosure url="{{ORIGIN}}/videos/youtube.mp4" type="video/mp4" length="0"/>
+<description>&lt;p&gt;A fixture video on YouTube.&lt;/p&gt;</description>
 </item>
 <item>
 <title>Fixture video hosted elsewhere</title>

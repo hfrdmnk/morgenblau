@@ -44,14 +44,6 @@ func TestEveryModelRoundTripsThroughTheSchema(t *testing.T) {
 		t.Fatal("an undated entry must keep a NULL published_at")
 	}
 
-	text := "hello"
-	must(model.Create(ctx, &models.VideoTranscript{ID: entry.ID, VideoID: "abc", Status: models.TranscriptReady, Transcript: &text, CheckedAt: now}))
-	transcript, err := model.Find[models.VideoTranscript](ctx, entry.ID)
-	must(err)
-	if transcript.Transcript == nil || *transcript.Transcript != text {
-		t.Fatalf("transcript = %+v", transcript)
-	}
-
 	save := client.Create(factories.Save.For("user", sub.User).State(func(_ *factory.Faker, s *models.Save) { s.Tags = db.NewJSON([]string{"later", "go"}) }))
 	if got := save.Tags.V; len(got) != 2 || got[1] != "go" {
 		t.Fatalf("save tags = %v", got)
