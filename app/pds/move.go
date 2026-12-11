@@ -285,10 +285,12 @@ func (m movingRepo) ApplyWrites(ctx context.Context, sess *atsession.Session, wr
 	}
 	defer unlock()
 	located := slices.Clone(writes)
-	inSpace := 0
+	inSpace, public := 0, 0
+	var publicDeletes []int
 	for i, write := range writes {
 		switch {
 		case !keptPrivate(write.Collection):
+			public++
 			continue
 		case write.Update || write.Delete:
 			found, err := m.inSpace(ctx, sess, write.Collection, write.Rkey)
@@ -296,6 +298,7 @@ func (m movingRepo) ApplyWrites(ctx context.Context, sess *atsession.Session, wr
 				return nil, err
 			}
 			if !found && write.Delete {
+				publicDeletes = append(publicDeletes, i)
 				continue
 			}
 			if !found {
@@ -304,17 +307,28 @@ func (m movingRepo) ApplyWrites(ctx context.Context, sess *atsession.Session, wr
 		}
 		inSpace++
 	}
-	switch inSpace {
-	case len(writes):
-		leaving := slices.DeleteFunc(slices.Clone(located), func(write atprepo.RecordWrite) bool { return !write.Delete })
-		if err := rememberMoved(ctx, m.reader.ID, leaving); err != nil {
-			return nil, err
-		}
-		return m.Space.ApplyWrites(ctx, sess, located)
-	case 0:
+	switch {
+	case inSpace == 0:
 		return m.SessionWriter.ApplyWrites(ctx, sess, located)
+	case public > 0:
+		return nil, atprepo.ErrSplitWrite
 	}
-	return nil, atprepo.ErrSplitWrite
+	leaving := slices.DeleteFunc(slices.Clone(located), func(write atprepo.RecordWrite) bool { return !write.Delete })
+	if err := rememberMoved(ctx, m.reader.ID, leaving); err != nil {
+		return nil, err
+	}
+	spaceWrites := slices.Clone(located)
+	for _, i := range slices.Backward(publicDeletes) {
+		spaceWrites = slices.Delete(spaceWrites, i, i+1)
+	}
+	refs, err := m.Space.ApplyWrites(ctx, sess, spaceWrites)
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range publicDeletes {
+		refs = slices.Insert(refs, min(i, len(refs)), nil)
+	}
+	return refs, nil
 }
 
 func (m movingRepo) PutRecordIfCID(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string, record map[string]any, cid string) (*atprepo.RecordRef, error) {

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
@@ -230,6 +231,42 @@ func TestAReaderFollowsAndRemovesACustomizedPublicationDuringTheMove(t *testing.
 		t.Errorf("space subscriptions = %v, want the removed metadata not back", subs)
 	}
 	assertNoPublicReadingRecords(t, env.pds)
+}
+
+func TestOneCommitDuringTheMoveCanDropAPublicDuplicateBesideARecordInTheSpace(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Subscription, "3sub", rssRecord(httpFeedURL))
+	env.pds.Put(lexicon.Subscription, "3twin", rssRecord(httpsFeedURL))
+	save := saveRecord("https://blog.example.com/post")
+	save["feedUrl"] = httpFeedURL
+	env.pds.Put(lexicon.Save, "3save", save)
+	env.mirror(t)
+	if _, err := db.Table("feeds").WhereEq("feed_url", httpFeedURL).Update(env.client.Context(), db.Values{"serves_https": true}); err != nil {
+		t.Fatal(err)
+	}
+	run := env.startMove(t)
+	env.request(t, http.MethodPatch, "/saves/3save", map[string]any{"tags": []string{"later"}})
+
+	before := len(env.pds.Commits())
+	env.mirror(t)
+
+	if got := methodsOf(env.pds.Commits()[before:]); !slices.Equal(got, []string{"com.atproto.space.applyWrites"}) {
+		t.Fatalf("commits = %v, want one space applyWrites that leaves the public duplicate to the move", got)
+	}
+	if feedURL, _ := env.pds.SpaceRecords(lexicon.Save)["3save"]["feedUrl"].(string); feedURL != httpsFeedURL {
+		t.Errorf("space save = %v, want it moved to the https feed", env.pds.SpaceRecords(lexicon.Save)["3save"])
+	}
+	if subs := readerSubscriptions(t, env.client.Context(), env.user.ID); len(subs) != 1 || subs["3twin"].ID == 0 {
+		t.Errorf("subscriptions = %v, want only the https twin", subs)
+	}
+
+	if run = env.runMove(t, run); run.Status != models.SyncRunDone {
+		t.Fatalf("move = %s, want done", run.Status)
+	}
+	assertNoPublicReadingRecords(t, env.pds)
+	if subs := env.pds.SpaceRecords(lexicon.Subscription); len(subs) != 1 || subs["3twin"] == nil {
+		t.Errorf("space subscriptions = %v, want only the https twin", subs)
+	}
 }
 
 func TestAMoveThatFailsPartwayRerunsAndRemovesWhatTheReaderDeletedMeanwhile(t *testing.T) {
