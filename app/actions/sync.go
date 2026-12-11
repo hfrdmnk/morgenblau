@@ -12,11 +12,13 @@ import (
 	"app/events"
 	"app/jobs"
 	"app/models"
+	"app/pds"
 )
 
 const (
 	SyncRunRetention = 5 * time.Minute
 	staleRunAfter    = 10 * time.Minute
+	staleMoveAfter   = pds.MovePause + time.Hour
 )
 
 var (
@@ -34,7 +36,7 @@ func StartReaderSyncForNewSession(ctx context.Context, userID int64) (models.Syn
 
 func startReaderSync(ctx context.Context, userID int64, trigger events.SyncTrigger, wantsLaterPass bool) (models.SyncRun, error) {
 	for {
-		if err := failStaleRuns(ctx, db.Table("sync_runs").WhereEq("user_id", userID).WhereEq("kind", models.SyncRunSyncUser)); err != nil {
+		if err := failStaleRuns(ctx, db.Table("sync_runs").WhereEq("user_id", userID).WhereEq("kind", models.SyncRunSyncUser), staleRunAfter); err != nil {
 			return models.SyncRun{}, err
 		}
 		active, err := readerSyncs(userID).WhereIn("status", activeRunStatuses).First(ctx)
@@ -81,17 +83,17 @@ func createReaderSync(ctx context.Context, userID int64, trigger events.SyncTrig
 	return run, err
 }
 
-func failStaleRuns(ctx context.Context, runs *db.Query) error {
+func failStaleRuns(ctx context.Context, runs *db.Query, after time.Duration) error {
 	now := date.Now(ctx)
 	_, err := runs.
 		WhereIn("status", activeRunStatuses).
-		WhereLt("updated_at", now.Add(-staleRunAfter)).
+		WhereLt("updated_at", now.Add(-after)).
 		Update(ctx, db.Values{"status": models.SyncRunFailed, "finished_at": now, "updated_at": now})
 	return err
 }
 
 func ActiveRun(ctx context.Context, userID int64) (*models.SyncRun, error) {
-	run, err := newestFirst(model.Query[models.SyncRun]().WhereEq("user_id", userID)).
+	run, err := newestFirst(model.Query[models.SyncRun]().WhereEq("user_id", userID).WhereNe("kind", models.SyncRunMove)).
 		WhereIn("status", activeRunStatuses).
 		WhereGe("updated_at", date.Now(ctx).Add(-staleRunAfter)).
 		First(ctx)
@@ -134,15 +136,20 @@ func PruneSyncRuns(ctx context.Context) error {
 		WhereIn("newer.status", finishedRunStatuses).
 		WhereColumn("newer.started_at", ">", "sync_runs.started_at")
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		if err := failStaleRuns(ctx, db.Table("sync_runs")); err != nil {
+		if err := failStaleRuns(ctx, db.Table("sync_runs").WhereNe("kind", models.SyncRunMove), staleRunAfter); err != nil {
+			return err
+		}
+		if err := failStaleRuns(ctx, db.Table("sync_runs").WhereEq("kind", models.SyncRunMove), staleMoveAfter); err != nil {
 			return err
 		}
 		_, err := db.Table("sync_runs").
 			WhereEq("status", models.SyncRunFailed).
 			WhereLt("finished_at", cutoff).
 			WhereGroup(func(q *db.Query) *db.Query {
-				return q.WhereNe("kind", models.SyncRunSyncUser).
-					OrWhereGroup(func(q *db.Query) *db.Query { return q.WhereExists(newerFinishedReaderSync) })
+				return q.WhereNotIn("kind", []string{models.SyncRunSyncUser, models.SyncRunMove}).
+					OrWhereGroup(func(q *db.Query) *db.Query {
+						return q.WhereEq("kind", models.SyncRunSyncUser).WhereExists(newerFinishedReaderSync)
+					})
 			}).
 			Delete(ctx)
 		if err != nil {

@@ -1,0 +1,258 @@
+package sync_test
+
+import (
+	"net/http"
+	"testing"
+
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
+
+	"app/jobs"
+	"app/lexicon"
+	"app/models"
+	"app/pds"
+	"app/standardfeed"
+	"app/syncengine"
+	"app/tests"
+)
+
+var (
+	invalidSave         = map[string]any{"createdAt": "2026-11-01T08:00:00Z"}
+	invalidSubscription = map[string]any{"source": map[string]any{"$type": lexicon.Subscription + "#unknownSource"}, "createdAt": "2026-11-01T08:00:00Z"}
+)
+
+type moveEnv struct {
+	client *laraveltest.Client
+	reader *laraveltest.Client
+	user   models.User
+	pds    *tests.PDS
+	queue  *queuetest.Fake
+}
+
+func switchable(t *testing.T) moveEnv {
+	t.Helper()
+	client := tests.New(t)
+	queue := queuetest.New(client)
+	reader, user, host := tests.SignIn(t, client, func(u *models.User) { u.Storage = new(models.StorageSwitchable) })
+	host.SupportSpaces()
+	return moveEnv{client: client, reader: reader, user: user, pds: host, queue: queue}
+}
+
+func (env moveEnv) request(t *testing.T, method, path string, body any) {
+	t.Helper()
+	res := tests.InertiaJSON(t, env.reader.WithoutRedirects().From("http://localhost/settings/general"), method, path, body)
+	if errs := tests.SessionErrors(res); res.Status >= 400 || len(errs) > 0 {
+		t.Fatalf("%s %s = %d %v %s", method, path, res.Status, errs, res.Body)
+	}
+}
+
+func (env *moveEnv) startMove(t *testing.T) models.SyncRun {
+	t.Helper()
+	env.request(t, http.MethodPost, "/settings/private-storage", map[string]any{})
+	fresh, err := model.Find[models.User](env.client.Context(), env.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.user = fresh
+	env.reader = env.pds.SignIn(t, env.client, fresh)
+	pushed := env.queue.Pushed[pds.MoveToPrivate]()
+	if len(pushed) == 0 {
+		t.Fatal("starting the switch queued no move")
+	}
+	return runOf(t, env.client.Context(), pushed[len(pushed)-1].Job.RunID)
+}
+
+func (env moveEnv) runMove(t *testing.T, run models.SyncRun) models.SyncRun {
+	t.Helper()
+	job := pds.MoveToPrivate{RunID: run.ID}
+	if err := job.Handle(env.client.Context()); err != nil {
+		if err := job.Failed(env.client.Context(), err); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return runOf(t, env.client.Context(), run.ID)
+}
+
+func (env moveEnv) storage(t *testing.T) string {
+	t.Helper()
+	fresh, err := model.Find[models.User](env.client.Context(), env.user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *fresh.Storage
+}
+
+func (env moveEnv) mirror(t *testing.T) {
+	t.Helper()
+	if run := syncWith(t, env.client, env.user, syncengine.Engine{}); run.Status != models.SyncRunDone {
+		t.Fatalf("sync status = %s, want done", run.Status)
+	}
+}
+
+func assertNoPublicReadingRecords(t *testing.T, pds *tests.PDS) {
+	t.Helper()
+	for _, collection := range []string{lexicon.Subscription, lexicon.Save} {
+		if left := pds.Records(collection); len(left) > 0 {
+			t.Errorf("public %s = %v, want none left after the switch", collection, left)
+		}
+	}
+}
+
+func TestTheSwitchMovesEveryReadableRecordIntoTheSpaceAndLeavesNothingPublic(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Subscription, "3rss", rssRecord("https://feed.example.com/rss"))
+	env.pds.Put(standardfeed.CollectionSubscription, "3std", standardRecord(publication))
+	env.pds.Put(lexicon.Subscription, "3side", sidecarRecord(publication, "Example Publication"))
+	env.pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
+	env.pds.Put(lexicon.Save, "3bad", invalidSave)
+	env.pds.Put(lexicon.Subscription, "3odd", invalidSubscription)
+
+	run := env.startMove(t)
+	if run.Status != models.SyncRunPending || env.storage(t) != models.StorageMoving {
+		t.Fatalf("run = %s, storage = %s; want a pending move and the reader private from the start", run.Status, env.storage(t))
+	}
+	run = env.runMove(t, run)
+
+	if run.Status != models.SyncRunDone || run.Moved != 3 || run.Total != 3 {
+		t.Errorf("run = %s %d of %d, want done with 3 of 3 moved", run.Status, run.Moved, run.Total)
+	}
+	if got := env.storage(t); got != models.StoragePrivate {
+		t.Errorf("storage = %s, want private", got)
+	}
+	subs, saves := env.pds.SpaceRecords(lexicon.Subscription), env.pds.SpaceRecords(lexicon.Save)
+	if len(subs) != 2 || subs["3rss"] == nil || subs["3side"] == nil || len(saves) != 1 || saves["3save"] == nil {
+		t.Errorf("space = %v %v, want 3rss, 3side and 3save under their own keys and nothing invalid", subs, saves)
+	}
+	assertNoPublicReadingRecords(t, env.pds)
+	if len(env.pds.Records(standardfeed.CollectionSubscription)) != 1 {
+		t.Error("the public Standardfeed follow was touched; it must stay public")
+	}
+	env.queue.AssertPushed(func(job queuetest.Job[jobs.SyncReader]) bool { return true })
+}
+
+func TestASaveAnEditAndADeleteDuringTheMoveAllStayPrivate(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Save, "3edit", saveRecord("https://example.com/edit"))
+	env.pds.Put(lexicon.Save, "3gone", saveRecord("https://example.com/gone"))
+	env.pds.Put(lexicon.Save, "3kept", saveRecord("https://example.com/kept"))
+	env.mirror(t)
+	run := env.startMove(t)
+
+	env.request(t, http.MethodPost, "/saves", map[string]any{"itemUrl": "https://example.com/new"})
+	env.request(t, http.MethodPatch, "/saves/3edit", map[string]any{"tags": []string{"later"}})
+	env.request(t, http.MethodDelete, "/saves/3gone", nil)
+
+	space := env.pds.SpaceRecords(lexicon.Save)
+	if len(space) != 2 || space["3edit"] == nil {
+		t.Fatalf("space during the move = %v, want the new save and the edit under its own key", space)
+	}
+	if public := env.pds.Records(lexicon.Save); public["3gone"] != nil || public["3new"] != nil {
+		t.Fatalf("public during the move = %v, want the delete gone and no new public save", public)
+	}
+	env.mirror(t)
+	if saves := readerSaves(t, env.client.Context(), env.user.ID); len(saves) != 3 || saves["3gone"].ID != 0 {
+		t.Errorf("mirror during the move = %v, want 3edit, 3kept and the new save", saves)
+	}
+
+	if run = env.runMove(t, run); run.Status != models.SyncRunDone {
+		t.Fatalf("move = %s, want done", run.Status)
+	}
+	space = env.pds.SpaceRecords(lexicon.Save)
+	if len(space) != 3 || space["3gone"] != nil || space["3kept"] == nil {
+		t.Errorf("space = %v, want the new save, 3edit and 3kept, and 3gone not back", space)
+	}
+	if tags, _ := space["3edit"]["tags"].([]any); len(tags) != 1 || tags[0] != "later" {
+		t.Errorf("3edit = %v, want the reader's edit, not the public copy", space["3edit"])
+	}
+	assertNoPublicReadingRecords(t, env.pds)
+}
+
+func TestAMoveThatFailsPartwayRerunsAndRemovesWhatTheReaderDeletedMeanwhile(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Save, "3copied", saveRecord("https://example.com/copied"))
+	env.pds.Put(lexicon.Save, "3kept", saveRecord("https://example.com/kept"))
+	env.pds.Put(lexicon.Subscription, "3rss", rssRecord("https://feed.example.com/rss"))
+	env.pds.Put(lexicon.Save, "3bad", invalidSave)
+	env.mirror(t)
+	run := env.startMove(t)
+
+	env.pds.RefuseCommitsAfter(2, http.StatusInternalServerError)
+	if run = env.runMove(t, run); run.Status != models.SyncRunFailed || env.storage(t) != models.StorageMoving {
+		t.Fatalf("run = %s, storage = %s; want a failed move that leaves the reader private", run.Status, env.storage(t))
+	}
+	if env.pds.SpaceRecords(lexicon.Save)["3copied"] == nil || env.pds.Records(lexicon.Save)["3copied"] == nil {
+		t.Fatal("want 3copied copied into the space with its public copy still there before the reader deletes it")
+	}
+	env.pds.RefuseCommitsAfter(0, 0)
+
+	env.request(t, http.MethodDelete, "/saves/3copied", nil)
+	if env.pds.SpaceRecords(lexicon.Save)["3copied"] != nil {
+		t.Fatal("the delete left 3copied in the space")
+	}
+	env.mirror(t)
+	if saves := readerSaves(t, env.client.Context(), env.user.ID); saves["3copied"].ID != 0 {
+		t.Errorf("a sync brought 3copied back from its public copy: %v", saves)
+	}
+
+	rerun := env.startMove(t)
+	if rerun.ID != run.ID || rerun.Status != models.SyncRunPending {
+		t.Fatalf("try again = %s %s, want the failed run %s pending again", rerun.ID, rerun.Status, run.ID)
+	}
+	if run = env.runMove(t, rerun); run.Status != models.SyncRunDone {
+		t.Fatalf("rerun = %s, want done", run.Status)
+	}
+	assertNoPublicReadingRecords(t, env.pds)
+	space := env.pds.SpaceRecords(lexicon.Save)
+	if len(space) != 1 || space["3kept"] == nil {
+		t.Errorf("space saves = %v, want only 3kept: no deleted record back and nothing invalid", space)
+	}
+	if subs := env.pds.SpaceRecords(lexicon.Subscription); subs["3rss"] == nil {
+		t.Errorf("space subscriptions = %v, want 3rss", subs)
+	}
+}
+
+func TestAMoveThatHitsTheHostsRateLimitPausesAndResumes(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
+	env.pds.Put(lexicon.Subscription, "3rss", rssRecord("https://feed.example.com/rss"))
+	run := env.startMove(t)
+
+	env.pds.RefuseCommitsAfter(1, http.StatusTooManyRequests)
+	if run = env.runMove(t, run); run.Status != models.SyncRunRunning {
+		t.Fatalf("run = %s, want it still running while paused", run.Status)
+	}
+	env.queue.AssertPushed(func(job queuetest.Job[pds.MoveToPrivate]) bool {
+		return job.Job.RunID == run.ID && job.Delay == pds.MovePause
+	})
+	env.pds.RefuseCommitsAfter(0, 0)
+
+	if run = env.runMove(t, run); run.Status != models.SyncRunDone {
+		t.Fatalf("resumed move = %s, want done", run.Status)
+	}
+	assertNoPublicReadingRecords(t, env.pds)
+}
+
+func TestOnlyASwitchableReaderCanStartTheSwitch(t *testing.T) {
+	for storage, prepare := range map[string]func(*tests.PDS){
+		models.StoragePrivate: (*tests.PDS).SupportSpaces,
+		models.StoragePublic:  func(*tests.PDS) {},
+	} {
+		t.Run(storage, func(t *testing.T) {
+			client := tests.New(t)
+			queue := queuetest.New(client)
+			reader, user, host := tests.SignIn(t, client, func(u *models.User) { u.Storage = new(storage) })
+			prepare(host)
+			host.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
+
+			res := tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/settings/general"), http.MethodPost, "/settings/private-storage", map[string]any{})
+			if len(tests.SessionErrors(res)["not_found"]) == 0 {
+				t.Errorf("response = %d %s, want not_found", res.Status, res.Body)
+			}
+			queue.AssertNotPushed[pds.MoveToPrivate]()
+			if fresh, _ := model.Find[models.User](client.Context(), user.ID); *fresh.Storage != storage {
+				t.Errorf("storage = %s, want %s unchanged", *fresh.Storage, storage)
+			}
+		})
+	}
+}

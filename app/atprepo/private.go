@@ -117,7 +117,7 @@ func (p Private) PutRecordIfCID(ctx context.Context, sess *atsession.Session, co
 	}
 	current, err := p.Space.GetRecord(ctx, sess, collection, syntax.RecordKey(rkey))
 	if IsAPIError(err, "RecordNotFound") || (err == nil && current.CID != cid) {
-		return nil, invalidSwap
+		return nil, ErrInvalidSwap
 	}
 	if err != nil {
 		return nil, err
@@ -131,9 +131,9 @@ func (p Private) spaceUnchangedSince(ctx context.Context, sess *atsession.Sessio
 		return err
 	}
 	if head != commit {
-		return invalidSwap
+		return ErrInvalidSwap
 	}
 	return nil
 }
 
-var invalidSwap = &atclient.APIError{StatusCode: http.StatusBadRequest, Name: "InvalidSwap", Message: "the space changed since it was read"}
+var ErrInvalidSwap = &atclient.APIError{StatusCode: http.StatusBadRequest, Name: "InvalidSwap", Message: "the space changed since it was read"}

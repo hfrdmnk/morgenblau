@@ -85,8 +85,12 @@ func (r ReaderRepo) store(ctx context.Context, sess *atsession.Session) (StoreRe
 			return nil, err
 		}
 	}
-	if storage == models.StoragePrivate {
-		return atprepo.Private{Space: personalSpace, Collections: privateCollections}, nil
+	private := atprepo.Private{Space: personalSpace, Collections: privateCollections}
+	switch storage {
+	case models.StoragePrivate:
+		return private, nil
+	case models.StorageMoving:
+		return movingRepo{Private: private, reader: r.Reader}, nil
 	}
 	return atprepo.SessionWriter{}, nil
 }

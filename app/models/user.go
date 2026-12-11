@@ -25,6 +25,7 @@ type User struct {
 const (
 	StoragePublic     = "public"
 	StorageSwitchable = "switchable"
+	StorageMoving     = "moving"
 	StoragePrivate    = "private"
 )
 

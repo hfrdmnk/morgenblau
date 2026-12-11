@@ -87,7 +87,7 @@ func listSaves(ctx context.Context, repo Repo, sess *atsession.Session) ([]pdsSa
 	}
 	out := make([]pdsSave, 0, len(records))
 	for _, r := range records {
-		if err := lexicon.ValidateRecordLenient(lexicon.Save, r.Value); err != nil {
+		if err := lexicon.Readable(lexicon.Save, r.Value); err != nil {
 			slog.WarnContext(ctx, "sync: skipping save that failed lexicon validation", "uri", r.URI, "err", err)
 			continue
 		}
@@ -107,7 +107,7 @@ func listSaves(ctx context.Context, repo Repo, sess *atsession.Session) ([]pdsSa
 }
 
 func toSubscription(ctx context.Context, r atprepo.ListedRecord) (pdsSubscription, bool) {
-	if err := lexicon.ValidateRecordLenient(lexicon.Subscription, r.Value); err != nil {
+	if err := lexicon.Readable(lexicon.Subscription, r.Value); err != nil {
 		slog.WarnContext(ctx, "sync: skipping subscription that failed lexicon validation", "uri", r.URI, "err", err)
 		return pdsSubscription{}, false
 	}

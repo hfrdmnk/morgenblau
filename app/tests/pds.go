@@ -51,6 +51,8 @@ type PDS struct {
 	racedReads  map[string]bool
 	dev         devAccount
 
+	refuseAfter    int
+	refuseStatus   int
 	spaces         bool
 	private        bool
 	spaceDenied    bool
@@ -353,6 +355,9 @@ func (p *PDS) commit(w http.ResponseWriter, r *http.Request, method string) {
 	}
 	commit := Commit{Method: method, Writes: body.writes(method, p.nextRkey)}
 	p.commits = append(p.commits, commit)
+	if p.refused(w) {
+		return
+	}
 	switch {
 	case p.failCommits:
 		fail(w, http.StatusInternalServerError, "InternalServerError")

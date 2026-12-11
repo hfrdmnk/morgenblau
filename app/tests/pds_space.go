@@ -72,6 +72,28 @@ func (p *PDS) PutSpace(collection, rkey string, record map[string]any) {
 	p.setSpace(collection, rkey, record)
 }
 
+func (p *PDS) RefuseCommitsAfter(commits, status int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.refuseAfter, p.refuseStatus = commits, status
+}
+
+func (p *PDS) refused(w http.ResponseWriter) bool {
+	if p.refuseStatus == 0 {
+		return false
+	}
+	if p.refuseAfter > 0 {
+		p.refuseAfter--
+		return false
+	}
+	name := "InternalServerError"
+	if p.refuseStatus == http.StatusTooManyRequests {
+		name = "RateLimitExceeded"
+	}
+	fail(w, p.refuseStatus, name)
+	return true
+}
+
 func keptPrivate(collection string) bool {
 	return collection == lexicon.Subscription || collection == lexicon.Save
 }
@@ -151,6 +173,9 @@ func (p *PDS) commitSpace(w http.ResponseWriter, r *http.Request, method string)
 	}
 	commit := Commit{Method: method, Writes: body.writes(method, p.nextRkey)}
 	p.commits = append(p.commits, commit)
+	if p.refused(w) {
+		return
+	}
 	if p.failCommits {
 		fail(w, http.StatusInternalServerError, "InternalServerError")
 		return

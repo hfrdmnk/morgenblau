@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -16,7 +15,7 @@ import (
 	"app/atsession"
 	"app/models"
 	"app/pds"
-	"app/services"
+	"app/readers"
 )
 
 const (
@@ -112,7 +111,7 @@ func (e Engine) pass(ctx context.Context, user models.User, fetches *feedFetches
 		return syncReceipt{}, err
 	}
 	fetches.add(due...)
-	sess, err := resumeReaderSession(ctx, user)
+	sess, err := readers.ResumeStoredSession(ctx, user)
 	if err != nil {
 		return syncReceipt{}, fmt.Errorf("resume session: %w", err)
 	}
@@ -132,35 +131,6 @@ func feedsDue(ctx context.Context, userID int64) ([]string, error) {
 			WhereNotNull("feed_id").
 			WhereGe("updated_at", now.Add(-passTimeout))).
 		Pluck[string](ctx, "feed_url")
-}
-
-func resumeReaderSession(ctx context.Context, user models.User) (*atsession.Session, error) {
-	did, err := syntax.ParseDID(user.DID)
-	if err != nil {
-		return nil, err
-	}
-	sessionID, err := db.Table("oauth_sessions").
-		WhereEq("user_id", user.ID).
-		OrderByDesc("updated_at").
-		OrderByDesc("id").
-		Value[string](ctx, "session_id")
-	if err != nil {
-		return nil, err
-	}
-	svc := services.From(ctx)
-	unlock, err := svc.SessionStore.LockSession(ctx, did, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	sess, err := svc.Sessions.ResumeSession(ctx, did, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if err := sess.RefreshTokens(ctx); err != nil {
-		slog.WarnContext(ctx, "sync_user: eager token refresh failed", "user", user.ID, "err", err)
-	}
-	return sess, nil
 }
 
 func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *atsession.Session, fetches *feedFetches) (syncReceipt, error) {
