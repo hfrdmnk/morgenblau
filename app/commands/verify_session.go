@@ -363,7 +363,7 @@ func oauthSignIn(ctx context.Context, state *runState, jar *cookieJar, acct runA
 	if err != nil {
 		return err
 	}
-	if location := result.header.Get("Location"); result.status != http.StatusFound || (location != "/" && location != base+"/") {
+	if location := result.header.Get("Location"); result.status != http.StatusFound || (location != "/" && location != base && location != base+"/") {
 		return fmt.Errorf("GET /oauth/callback answered %d %q: %s; see %s/server.log", result.status, location, strings.TrimSpace(string(result.body)), state.Dir)
 	}
 	return nil

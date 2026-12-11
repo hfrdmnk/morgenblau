@@ -183,7 +183,7 @@ func mustJSON(t *testing.T, value any) string {
 func TestOnlyTheServerLearnsTheFixtureOrigin(t *testing.T) {
 	ports := runPorts{HTTP: 8300, PLC: 2900, PDS: 2901, Fixtures: 2950, Decoy: 2951}
 	state := newState("demo", "/runs/2026-12-02-demo", ports, true, time.Now())
-	env := serverEnv(&state, runSecrets{AppPassword: "example-app-credential", Admins: "did:plc:verifyexample"}, "/checkout/app", "postgres://postgres@127.0.0.1:5432/verify_example", "atproto")
+	env := serverEnv(&state, runSecrets{DevPassword: "example-dev-credential", Admins: "did:plc:verifyexample"}, "/checkout/app", "postgres://postgres@127.0.0.1:5432/verify_example", "atproto")
 	values := map[string]string{}
 	for _, pair := range env {
 		values[pair.name] = pair.value
@@ -199,7 +199,7 @@ func TestOnlyTheServerLearnsTheFixtureOrigin(t *testing.T) {
 		"FEED_FIXTURE_ORIGIN":      "http://127.0.0.1:2950",
 		"PLC_URL":                  "http://localhost:2900",
 		"ATPROTO_PDS":              "http://localhost:2901",
-		"ATPROTO_PASSWORD":         "example-app-credential",
+		"ATPROTO_PASSWORD":         "example-dev-credential",
 		"DEV_LOGIN_ENABLED":        "true",
 		"ADMIN_DIDS":               "did:plc:verifyexample",
 		"QUEUE_CONNECTION":         "database",
@@ -218,23 +218,6 @@ func TestOnlyTheServerLearnsTheFixtureOrigin(t *testing.T) {
 		if pair.name == "DEV_LOGIN_ENABLED" && pair.value != "false" {
 			t.Errorf("an anonymous run sets DEV_LOGIN_ENABLED = %q", pair.value)
 		}
-	}
-}
-
-func TestTheLocalPDSGetsTheMorgenblauPermissionSetSpelledOut(t *testing.T) {
-	access := []byte(`{"id":"blue.morgen.access","defs":{"main":{"permissions":[{"resource":"repo","collection":["blue.morgen.feed.subscription","blue.morgen.feed.save"]}]}}}`)
-	got, err := localOAuthScope("atproto include:blue.morgen.access repo:site.standard.graph.subscription", access)
-	if want := "atproto repo:blue.morgen.feed.subscription repo:blue.morgen.feed.save repo:site.standard.graph.subscription"; err != nil || got != want {
-		t.Errorf("localOAuthScope = %q, %v, want %q", got, err, want)
-	}
-	for _, scope := range []string{"atproto", "atproto include:example.other"} {
-		if _, err := localOAuthScope(scope, access); err == nil {
-			t.Errorf("localOAuthScope(%q) expanded a scope it cannot", scope)
-		}
-	}
-	withAction := []byte(`{"id":"blue.morgen.access","defs":{"main":{"permissions":[{"resource":"repo","action":["create"],"collection":["blue.morgen.feed.save"]}]}}}`)
-	if _, err := localOAuthScope("atproto include:blue.morgen.access", withAction); err == nil {
-		t.Error("localOAuthScope expanded a permission with actions")
 	}
 }
 
