@@ -16,4 +16,5 @@ var All = []db.Migration{
 	{Name: "2026_12_02_100000_coalesce_reader_syncs", Run: coalesceReaderSyncs},
 	{Name: "2026_12_05_112217_add_https_check_to_feeds", Run: addHttpsCheckToFeeds},
 	{Name: "2026_12_05_140554_drop_video_transcripts_table", Run: dropVideoTranscriptsTable},
+	{Name: "2026_12_11_120000_add_storage_to_users", Run: addStorageToUsers},
 }

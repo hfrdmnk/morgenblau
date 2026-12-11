@@ -13,9 +13,9 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/task"
 
-	"app/atprepo"
 	"app/atsession"
 	"app/models"
+	"app/pds"
 	"app/services"
 )
 
@@ -164,6 +164,10 @@ func resumeReaderSession(ctx context.Context, user models.User) (*atsession.Sess
 }
 
 func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *atsession.Session, fetches *feedFetches) (syncReceipt, error) {
+	if e.PDS == nil {
+		recheckStorage(ctx, &user, sess)
+		e.PDS = pds.ReaderRepo{Reader: &user}
+	}
 	moved, err := e.upgradeToHTTPS(ctx, user, sess)
 	if err != nil {
 		slog.WarnContext(ctx, "sync_user: https upgrade failed, the next sync retries", "user", user.ID, "err", err)
@@ -206,6 +210,15 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 	return receipt, errors.Join(reconcileErrs...)
 }
 
+func recheckStorage(ctx context.Context, user *models.User, sess *atsession.Session) {
+	if storage := pds.StorageOf(user); storage != "" && storage != models.StoragePublic {
+		return
+	}
+	if _, err := pds.DecideStorage(ctx, user, sess); err != nil {
+		slog.WarnContext(ctx, "sync_user: storage check failed", "user", user.ID, "err", err)
+	}
+}
+
 func (e Engine) fetchWindow() time.Duration {
 	if e.FetchWindow == 0 {
 		return fetchWindow
@@ -214,9 +227,6 @@ func (e Engine) fetchWindow() time.Duration {
 }
 
 func (e Engine) repo() Repo {
-	if e.PDS == nil {
-		return atprepo.SessionWriter{}
-	}
 	return e.PDS
 }
 

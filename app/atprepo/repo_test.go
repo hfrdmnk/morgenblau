@@ -53,6 +53,8 @@ func TestRkeyFromATURI(t *testing.T) {
 		{in: "at://did:plc:example/blue.morgen.feed.subscription/3la", want: "3la"},
 		{in: "not-an-at-uri", want: ""},
 		{in: "at://did:plc:example/blue.morgen.feed.subscription/", want: ""},
+		{in: "at:space/did:plc:example/blue.morgen.personal/self/did:plc:example/blue.morgen.feed.save/3lb", want: "3lb"},
+		{in: "at:space/did:plc:example/blue.morgen.personal/self", want: ""},
 	}
 
 	for _, tt := range cases {
