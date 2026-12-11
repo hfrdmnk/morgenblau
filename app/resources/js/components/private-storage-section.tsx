@@ -3,7 +3,7 @@ import { router, usePoll } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import { AlertIcon, BookmarkPlusIcon, CheckIcon, ClockIcon, EyeIcon, LockIcon } from '@/components/icons';
+import { AlertIcon, BookmarkPlusIcon, CheckIcon, ClockIcon, EyeIcon, InfoIcon, LockIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog';
 import { FactCard, FactCards } from '@/components/ui/fact-card';
@@ -45,6 +45,7 @@ export function PrivateStorageSection({ data }: { data: PrivateStorage }) {
     if (phase === null) return null;
     const move = data.move ?? { moved: 0, total: 0 };
     const views = {
+        public: () => <PublicForNow />,
         offer: () => <Offer data={data} />,
         moving: () => <Moving moved={move.moved} total={move.total} />,
         failed: () => <Failed moved={move.moved} total={move.total} />,
@@ -184,6 +185,25 @@ function Failed({ moved, total }: { moved: number; total: number }) {
                 <Button onClick={startMove} variant="secondary">
                     Try again
                 </Button>
+            </Frame>
+        </Frame>
+    );
+}
+
+function PublicForNow() {
+    return (
+        <Frame align="start" direction="row" gap="m">
+            <Frame paddingTop="3xs">
+                <InfoIcon size="md" tone="muted" />
+            </Frame>
+            <Frame gap="2xs">
+                <Text size="sm" weight="medium">
+                    Public for now
+                </Text>
+                <Text size="sm" tone="muted" wrap="pretty">
+                    Anyone can look up the sources you follow and the articles you save on your account. The service
+                    that hosts your account can’t keep them private yet. When it can, you can make them private here.
+                </Text>
             </Frame>
         </Frame>
     );

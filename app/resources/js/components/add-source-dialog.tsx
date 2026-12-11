@@ -29,7 +29,8 @@ import {
 } from '@/components/icons';
 import { NewsletterAddress } from '@/components/newsletter-address';
 import { PersonAvatar } from '@/components/person-avatar';
-import { PublicDataHint } from '@/components/public-data-hint';
+import { SourcesHint } from '@/components/storage-hint';
+import { StandardfeedMark } from '@/components/ui/source-mark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DeleteNewsletterDialog, RemoveDialog } from '@/components/source-removal';
 import { TagChips, TagInput } from '@/components/tag-input';
@@ -872,9 +873,13 @@ function SiteResults({ site, sheet }: { site: SiteResult; sheet: Sheet }) {
                                 <Text as="span" size="sm" title={title} truncate weight="medium">
                                     {title}
                                 </Text>
-                                <Text as="span" size="xs" tone="subtle" truncate>
-                                    {status.note ?? feedMeta(candidate)}
-                                </Text>
+                                {status.note ? (
+                                    <Text as="span" size="xs" tone="subtle" truncate>
+                                        {status.note}
+                                    </Text>
+                                ) : (
+                                    <FeedMeta candidate={candidate} />
+                                )}
                             </Row>
                         );
                     })}
@@ -888,9 +893,21 @@ function profileName(profile: SiteProfile, site: SiteResult) {
     return profile.name || displayURL(site.url);
 }
 
-function feedMeta(candidate: SourceCandidate) {
-    const location = displayURL(sourceLocation(candidate));
-    return candidate.kind === 'standardfeed' ? `Standardfeed · ${location}` : location;
+function FeedMeta({ candidate, explained = false }: { candidate: SourceCandidate; explained?: boolean }) {
+    const location = (
+        <Text as="span" size="xs" title={sourceLocation(candidate)} tone="subtle" truncate>
+            {displayURL(sourceLocation(candidate))}
+        </Text>
+    );
+    if (candidate.kind !== 'standardfeed') return location;
+    return (
+        <Frame align="center" as="span" direction="row" gap="s" minWidth={0}>
+            {location}
+            <Text as="span" size="xs" tone="subtle">
+                <StandardfeedMark explained={explained} />
+            </Text>
+        </Frame>
+    );
 }
 
 function candidateStatus(
@@ -1057,9 +1074,7 @@ function FeedScreen({
 
     return (
         <Frame gap="3xl">
-            <Text size="xs" title={sourceLocation(source)} tone="subtle" truncate>
-                {feedMeta(source)}
-            </Text>
+            <FeedMeta candidate={source} explained />
             <PostPreview
                 candidate={source}
                 disabled={sheet.saving}
@@ -1095,7 +1110,7 @@ function FeedScreen({
                     nameTooLong={nameTooLong}
                     onSave={save}
                     saving={sheet.saving}
-                    secondary={<PublicDataHint centered />}
+                    secondary={<SourcesHint centered standardfeed={source.kind === 'standardfeed'} />}
                 >
                     <ShortsSwitch choice={shorts} disabled={sheet.saving} />
                 </SourceForm>
@@ -1142,7 +1157,7 @@ function GeneratedScreen({
                     nameTooLong={nameTooLong}
                     onSave={(options) => save(generatedCandidate(source), options)}
                     saving={sheet.saving}
-                    secondary={<PublicDataHint centered />}
+                    secondary={<SourcesHint centered />}
                 />
             )}
             instant={sheet.instant}
@@ -1210,9 +1225,7 @@ function EditScreen({
 
     return (
         <Frame gap="3xl">
-            <Text size="xs" title={sourceLocation(candidate)} tone="subtle" truncate>
-                {feedMeta(candidate)}
-            </Text>
+            <FeedMeta candidate={candidate} explained />
             <PostPreview
                 candidate={candidate}
                 disabled={sheet.saving}
@@ -1893,9 +1906,7 @@ function ProfileScreen({ profile, site, sheet }: { profile: SiteProfile; site: S
                                         <Text as="span" size="sm" title={title} truncate weight="medium">
                                             {title}
                                         </Text>
-                                        <Text as="span" size="xs" tone="subtle" truncate>
-                                            {feedMeta(candidate)}
-                                        </Text>
+                                        <FeedMeta candidate={candidate} />
                                     </Row>
                                 );
                             })}

@@ -8,13 +8,14 @@ export type PrivateStorage = {
     move: { status: 'pending' | 'running' | 'done' | 'failed'; moved: number; total: number } | null;
 };
 
-export type SwitchPhase = 'offer' | 'moving' | 'failed' | 'done';
+export type SwitchPhase = 'public' | 'offer' | 'moving' | 'failed' | 'done';
 
 const phaseByStatus = { pending: 'moving', running: 'moving', failed: 'failed', done: 'offer' } as const;
 const offered = new Set(['switchable', 'moving']);
 
 export function switchPhase({ storage, move }: PrivateStorage): SwitchPhase | null {
     if (storage === 'private') return 'done';
+    if (storage === 'public') return 'public';
     if (!offered.has(storage)) return null;
     return move ? phaseByStatus[move.status] : 'offer';
 }
@@ -31,4 +32,10 @@ export function counted(n: number, one: string, many: string) {
 
 export function formatCount(n: number) {
     return number.format(n);
+}
+
+export function storedPrivately(storage: Storage | '' | null | undefined): boolean | null {
+    if (storage === 'private' || storage === 'moving') return true;
+    if (storage === 'public' || storage === 'switchable') return false;
+    return null;
 }

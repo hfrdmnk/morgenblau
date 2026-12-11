@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { switchPhase, type PrivateStorage } from '@/lib/private-storage';
+import { storedPrivately, switchPhase, type PrivateStorage } from '@/lib/private-storage';
 
 const reader = (
     storage: PrivateStorage['storage'],
@@ -14,9 +14,9 @@ const reader = (
 });
 
 describe('the settings section', () => {
-    test('offers the switch only to a reader whose host can keep their data private', () => {
+    test('offers the switch only to a reader whose host can keep their data private, and tells the rest they are public for now', () => {
         expect(switchPhase(reader('switchable'))).toBe('offer');
-        expect(switchPhase(reader('public'))).toBeNull();
+        expect(switchPhase(reader('public'))).toBe('public');
         expect(switchPhase(reader(''))).toBeNull();
     });
 
@@ -30,5 +30,19 @@ describe('the settings section', () => {
         expect(switchPhase(reader('private', 'done'))).toBe('done');
         expect(switchPhase(reader('private'))).toBe('done');
         expect(switchPhase(reader('private', 'failed'))).toBe('done');
+    });
+});
+
+describe('the storage hints', () => {
+    test('call a reader private from the moment they start the switch, and public while they still are', () => {
+        expect(storedPrivately('private')).toBe(true);
+        expect(storedPrivately('moving')).toBe(true);
+        expect(storedPrivately('switchable')).toBe(false);
+        expect(storedPrivately('public')).toBe(false);
+    });
+
+    test('say nothing about storage before Morgenblau has decided it', () => {
+        expect(storedPrivately('')).toBeNull();
+        expect(storedPrivately(null)).toBeNull();
     });
 });

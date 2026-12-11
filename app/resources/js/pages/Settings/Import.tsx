@@ -3,7 +3,7 @@ import { router, usePoll } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 
 import { UploadIcon } from '@/components/icons';
-import { PublicDataHint } from '@/components/public-data-hint';
+import { ImportHint, SourcesHint } from '@/components/storage-hint';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { BulletItem, BulletList } from '@/components/ui/bullet-list';
 import { Button } from '@/components/ui/button';
@@ -140,10 +140,7 @@ export default function ImportSources({ feeds, pendingFetches }: ImportProps) {
                     </Frame>
                 </Frame>
                 <Frame maxWidth="lg">
-                    <Text size="xs" tone="subtle">
-                        Imported feeds are public records in your PDS, like any source you add. This doesn’t import
-                        newsletters or native Standardfeed subscriptions.
-                    </Text>
+                    <ImportHint />
                 </Frame>
             </Frame>
 
@@ -376,7 +373,7 @@ function ImportConfirmation({ plan, onConfirm }: { plan: ImportPlan; onConfirm: 
                         </AccordionItem>
                     </Accordion>
                 )}
-                <PublicDataHint />
+                <SourcesHint />
             </Frame>
             <Frame direction="row" justify="end" gap="s">
                 <Dialog.Close render={<Button variant="ghost" />}>Cancel</Dialog.Close>

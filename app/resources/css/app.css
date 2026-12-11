@@ -119,6 +119,7 @@
     --color-fact-blue-icon: var(--fact-blue-icon);
     --color-fact-blue-title: var(--fact-blue-title);
     --color-fact-blue-body: var(--fact-blue-body);
+    --color-pill: var(--pill);
     --color-input-soft: color-mix(in oklab, var(--input) 50%, transparent);
     --color-input-veil: color-mix(in oklab, var(--input) 90%, transparent);
     --color-subtle-line: color-mix(in oklab, var(--subtle-foreground) 40%, transparent);
@@ -202,6 +203,7 @@
     --fact-blue-body: oklch(from var(--color-atmosphere-blue) 0.42 calc(c * 0.45) h);
     --fact-icon-lift: -0.08em;
     --fact-icon-lift-low: calc(-0.08em + 0.75px);
+    --pill: var(--muted);
     /* Lighter steps of a cool ramp turn their hue down and darker steps turn it up, so the pair stays in the blue's family. */
     --selection: oklch(from var(--color-atmosphere-blue) 0.88 0.06 calc(h - 7) / 0.8);
     --selection-foreground: oklch(from var(--color-atmosphere-blue) calc(l - 0.12) c calc(h + 7));
@@ -269,6 +271,7 @@
     --fact-blue-icon: oklch(from var(--color-atmosphere-blue) 0.72 calc(c * 0.7) h);
     --fact-blue-title: oklch(from var(--color-atmosphere-blue) 0.96 calc(c * 0.08) h);
     --fact-blue-body: oklch(from var(--color-atmosphere-blue) 0.84 calc(c * 0.2) h);
+    --pill: var(--secondary);
 }
 
 @layer base {
