@@ -70,7 +70,7 @@ func TestConditionalRecordWrites(t *testing.T) {
 	pds, ok := any(SessionWriter{}).(interface {
 		CreateRecordIfCommit(context.Context, *atsession.Session, syntax.NSID, map[string]any, string) (*RecordRef, error)
 		PutRecordIfCID(context.Context, *atsession.Session, syntax.NSID, string, map[string]any, string) (*RecordRef, error)
-		GetLatestCommit(context.Context, *atsession.Session) (string, error)
+		GetLatestCommit(context.Context, *atsession.Session, syntax.NSID) (string, error)
 		ApplyWritesIfCommit(context.Context, *atsession.Session, []RecordWrite, string) ([]*RecordRef, error)
 	})
 	if !ok {
@@ -96,7 +96,7 @@ func TestConditionalRecordWrites(t *testing.T) {
 	defer srv.Close()
 	sess := newTestSession(t, srv)
 	ctx := context.Background()
-	head, err := pds.GetLatestCommit(ctx, sess)
+	head, err := pds.GetLatestCommit(ctx, sess, "blue.morgen.feed.subscription")
 	if err != nil || head != "head-cid" {
 		t.Fatalf("head=%q err=%v", head, err)
 	}

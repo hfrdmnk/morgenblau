@@ -215,7 +215,7 @@ func importSubscription(ctx context.Context, reader *models.User, sess *atsessio
 			laravel.Report(ctx, fmt.Errorf("import: read the local subscription index: %w", err))
 			return "", errors.New("Could not read the local subscription index. Please retry.")
 		}
-		head, err := repo.GetLatestCommit(ctx, sess)
+		head, err := repo.GetLatestCommit(ctx, sess, syntax.NSID(lexicon.Subscription))
 		if err != nil {
 			laravel.Report(ctx, fmt.Errorf("import: read the PDS repository head: %w", err))
 			return "", errors.New("Could not read your PDS repository head. Please retry.")

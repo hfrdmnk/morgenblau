@@ -326,13 +326,48 @@ func (m movingRepo) PutRecordIfCID(ctx context.Context, sess *atsession.Session,
 	return m.Space.PutRecord(ctx, sess, collection, rkey, record)
 }
 
-func (m movingRepo) ApplyWritesIfCommit(ctx context.Context, sess *atsession.Session, writes []atprepo.RecordWrite, commit string) ([]*atprepo.RecordRef, error) {
-	head, err := m.Space.GetLatestCommit(ctx, sess)
+func (m movingRepo) GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error) {
+	if !keptPrivate(collection) {
+		return m.Private.GetLatestCommit(ctx, sess, collection)
+	}
+	space, err := m.Space.GetLatestCommit(ctx, sess)
 	if err != nil {
-		return nil, err
+		return "", err
+	}
+	public, err := m.SessionWriter.GetLatestCommit(ctx, sess, collection)
+	if err != nil {
+		return "", err
+	}
+	return space + " " + public, nil
+}
+
+func (m movingRepo) unchangedSince(ctx context.Context, sess *atsession.Session, collection syntax.NSID, commit string) error {
+	head, err := m.GetLatestCommit(ctx, sess, collection)
+	if err != nil {
+		return err
 	}
 	if head != commit {
-		return nil, atprepo.ErrInvalidSwap
+		return atprepo.ErrInvalidSwap
+	}
+	return nil
+}
+
+func (m movingRepo) CreateRecordIfCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any, commit string) (*atprepo.RecordRef, error) {
+	if !keptPrivate(collection) {
+		return m.Private.CreateRecordIfCommit(ctx, sess, collection, record, commit)
+	}
+	if err := m.unchangedSince(ctx, sess, collection, commit); err != nil {
+		return nil, err
+	}
+	return m.Space.CreateRecord(ctx, sess, collection, record)
+}
+
+func (m movingRepo) ApplyWritesIfCommit(ctx context.Context, sess *atsession.Session, writes []atprepo.RecordWrite, commit string) ([]*atprepo.RecordRef, error) {
+	if !slices.ContainsFunc(writes, func(write atprepo.RecordWrite) bool { return keptPrivate(write.Collection) }) {
+		return m.Private.ApplyWritesIfCommit(ctx, sess, writes, commit)
+	}
+	if err := m.unchangedSince(ctx, sess, writes[0].Collection, commit); err != nil {
+		return nil, err
 	}
 	return m.ApplyWrites(ctx, sess, writes)
 }

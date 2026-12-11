@@ -83,8 +83,11 @@ func (p Private) batchInSpace(writes []RecordWrite) (bool, error) {
 	return private > 0, nil
 }
 
-func (p Private) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {
-	return p.Space.GetLatestCommit(ctx, sess)
+func (p Private) GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error) {
+	if p.inSpace(collection) {
+		return p.Space.GetLatestCommit(ctx, sess)
+	}
+	return p.SessionWriter.GetLatestCommit(ctx, sess, collection)
 }
 
 func (p Private) CreateRecordIfCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any, commit string) (*RecordRef, error) {

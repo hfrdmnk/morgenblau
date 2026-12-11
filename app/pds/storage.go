@@ -159,12 +159,12 @@ func (r ReaderRepo) CreateRecordIfCommit(ctx context.Context, sess *atsession.Se
 	return store.CreateRecordIfCommit(ctx, sess, collection, record, commit)
 }
 
-func (r ReaderRepo) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {
+func (r ReaderRepo) GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error) {
 	store, err := r.store(ctx, sess)
 	if err != nil {
 		return "", err
 	}
-	return store.GetLatestCommit(ctx, sess)
+	return store.GetLatestCommit(ctx, sess, collection)
 }
 
 func (r ReaderRepo) ApplyWritesIfCommit(ctx context.Context, sess *atsession.Session, writes []atprepo.RecordWrite, commit string) ([]*atprepo.RecordRef, error) {

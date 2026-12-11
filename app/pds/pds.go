@@ -28,7 +28,7 @@ type Repo interface {
 type ConditionalRepo interface {
 	Repo
 	CreateRecordIfCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any, commit string) (*atprepo.RecordRef, error)
-	GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error)
+	GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error)
 }
 
 var ErrCommitAlreadySpent = errors.New("PDS commit refused: a mutation request makes at most one")
@@ -113,8 +113,8 @@ func (g Gate) GetRecord(ctx context.Context, sess *atsession.Session, collection
 	return g.Repo.GetRecord(ctx, sess, collection, rkey)
 }
 
-func (g Gate) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {
-	return g.Repo.GetLatestCommit(ctx, sess)
+func (g Gate) GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error) {
+	return g.Repo.GetLatestCommit(ctx, sess, collection)
 }
 
 func CommitThenMirror[T any](ctx context.Context, reader *models.User, op string, commit func() (T, error), mirror func(T) error) (T, error) {
