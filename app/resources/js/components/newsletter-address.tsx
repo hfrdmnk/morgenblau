@@ -17,11 +17,6 @@ type AddressStatus = 'loading' | 'ready' | 'failed';
 
 export function NewsletterAddress({ settings = false, onNavigate }: { settings?: boolean; onNavigate?: () => void }) {
     const heading = useId();
-    const profile = useAppProfile();
-    const address = profile?.newsletterAddress ?? '';
-    const status: AddressStatus = profile === null ? 'loading' : address ? 'ready' : 'failed';
-    const error = 'Newsletter delivery isn’t enabled on this server yet.';
-
     return (
         <Frame
             as="section"
@@ -39,13 +34,7 @@ export function NewsletterAddress({ settings = false, onNavigate }: { settings?:
                 </Text>
             </Frame>
             <Frame gap="m">
-                <NewsletterAddressContent
-                    status={status}
-                    address={address}
-                    error={error}
-                    settings={settings}
-                    onNavigate={onNavigate}
-                />
+                <NewsletterAddressField settings={settings} onNavigate={onNavigate} />
                 <Text size="xs" tone="subtle" wrap="pretty">
                     Newsletters are private, and Morgenblau never saves them to your <PdsLink />. A newsletter shows up
                     in Sources when its first issue arrives.
@@ -55,19 +44,18 @@ export function NewsletterAddress({ settings = false, onNavigate }: { settings?:
     );
 }
 
-function NewsletterAddressContent({
-    status,
-    address,
-    error,
-    settings,
+export function NewsletterAddressField({
+    settings = false,
+    plain = false,
     onNavigate,
 }: {
-    status: AddressStatus;
-    address: string;
-    error: string;
-    settings: boolean;
+    settings?: boolean;
+    plain?: boolean;
     onNavigate?: () => void;
 }) {
+    const profile = useAppProfile();
+    const address = profile?.newsletterAddress ?? '';
+    const status: AddressStatus = profile === null ? 'loading' : address ? 'ready' : 'failed';
     if (status !== 'failed')
         return (
             <Skeleton
@@ -75,14 +63,16 @@ function NewsletterAddressContent({
                 label="Loading your newsletter address"
                 sample="your-address@news.example.com"
             >
-                {(value) => <CopyNewsletterAddress address={value} />}
+                {(value) =>
+                    plain ? <PlainNewsletterAddress address={value} /> : <CopyNewsletterAddress address={value} />
+                }
             </Skeleton>
         );
     if (settings)
         return (
             <Frame align="start" gap="m">
                 <Text role="alert" size="sm" tone="muted">
-                    {error}
+                    Newsletter delivery isn’t enabled on this server yet.
                 </Text>
                 <Button variant="secondary" onClick={() => window.location.reload()}>
                     Retry
@@ -114,6 +104,34 @@ function CheckGlyph() {
     return <CheckIcon size="md" />;
 }
 
+function copyLabel(copied: boolean) {
+    return copied ? 'Newsletter address copied' : 'Copy newsletter email address';
+}
+
+function PlainNewsletterAddress({ address }: { address: string }) {
+    const { copied, copy, instant } = useCopy(address, COPY_ADDRESS_FAILURE);
+    const [name, domain] = address.split('@');
+    return (
+        <Frame align="center" direction="row" gap="2xs" justify="center">
+            <Text align="center" break="words" size="sm" tone="muted">
+                {name}@<wbr />
+                {domain}
+            </Text>
+            <Button aria-label={copyLabel(copied)} onClick={copy} size="icon-xs" variant="subtle">
+                <IconCrossfade
+                    icon={copied ? CheckIcon : CopyIcon}
+                    instant={instant}
+                    name={copied ? 'check' : 'copy'}
+                    size="sm"
+                />
+            </Button>
+            <Text as="span" aria-live="polite" visuallyHidden>
+                {copied ? 'Newsletter address copied.' : ''}
+            </Text>
+        </Frame>
+    );
+}
+
 function CopyNewsletterAddress({ address }: { address: string }) {
     const { copied, copy, instant } = useCopy(address, COPY_ADDRESS_FAILURE);
     return (
@@ -124,11 +142,7 @@ function CopyNewsletterAddress({ address }: { address: string }) {
                 readOnly
                 value={address}
             />
-            <InputGroupButton
-                aria-label={copied ? 'Newsletter address copied' : 'Copy newsletter email address'}
-                onClick={copy}
-                tone={copied ? 'success' : undefined}
-            >
+            <InputGroupButton aria-label={copyLabel(copied)} onClick={copy} tone={copied ? 'success' : undefined}>
                 <IconCrossfade
                     icon={copied ? CheckGlyph : CopyGlyph}
                     instant={instant}

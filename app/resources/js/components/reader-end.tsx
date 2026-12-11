@@ -14,18 +14,47 @@ import { announceRemove } from '@/lib/save-announce';
 
 const END = 'End of post';
 export function ReaderEnd({ save }: { save: EntrySave | null }) {
+    const end = useRef<HTMLDivElement>(null);
     return (
-        <Frame gap="l" paddingTop="6xl">
-            {save ? <SaveEnd save={save} /> : <MarkLine label={END} />}
+        <Frame gap="l" outline="none" paddingTop="6xl" ref={end} tabIndex={-1}>
+            {save ? <SaveEnd end={end} save={save} /> : <MarkLine label={END} />}
         </Frame>
     );
 }
 
-function SaveEnd({ save }: { save: EntrySave }) {
+function SaveEnd({ save, end }: { save: EntrySave; end: RefObject<HTMLDivElement | null> }) {
     const { saved, tags, savedAt } = useSaveState(save);
-    return saved ? <SavedEnd save={save} savedAt={savedAt} tags={tags} /> : <MarkLine label={END} />;
+    const keepFocus = useRef(false);
+    useEffect(() => {
+        if (saved || !keepFocus.current) return;
+        keepFocus.current = false;
+        end.current?.focus({ preventScroll: true });
+    }, [saved, end]);
+    return saved ? (
+        <SavedEnd
+            onRemove={() => {
+                keepFocus.current = Boolean(end.current?.contains(document.activeElement));
+                announceRemove(save, tags);
+            }}
+            savedAt={savedAt}
+            save={save}
+            tags={tags}
+        />
+    ) : (
+        <MarkLine label={END} />
+    );
 }
-function SavedEnd({ save, tags, savedAt }: { save: EntrySave; tags: string[]; savedAt: string | null }) {
+function SavedEnd({
+    save,
+    tags,
+    savedAt,
+    onRemove,
+}: {
+    save: EntrySave;
+    tags: string[];
+    savedAt: string | null;
+    onRemove: () => void;
+}) {
     const [editing, setEditing] = useState(false);
     const input = useRef<HTMLInputElement>(null);
     useEffect(() => {
@@ -41,7 +70,7 @@ function SavedEnd({ save, tags, savedAt }: { save: EntrySave; tags: string[]; sa
                         <EndAction label={tagLabel} onClick={() => setEditing(!editing)} pressed={editing}>
                             <TagIcon />
                         </EndAction>
-                        <EndAction keys="s" label="Remove from Library" onClick={() => announceRemove(save, tags)}>
+                        <EndAction keys="s" label="Remove from Library" onClick={onRemove}>
                             <TrashIcon />
                         </EndAction>
                     </>

@@ -6,7 +6,6 @@ import {
     librarySort,
     libraryView,
     savedPhrase,
-    searchSaves,
     tagSuggestions,
     type LibrarySave,
 } from '@/lib/library';
@@ -77,71 +76,24 @@ describe('saved phrase', () => {
     });
 });
 
-describe('Library search', () => {
-    const zurich: LibrarySave = {
-        rkey: 'z',
-        itemUrl: 'https://www.notes.example.com/zurich',
-        createdAt: '2026-11-01T00:00:00Z',
-        title: 'Grüße aus Zürich',
-        tags: ['Design-notes', 'travel'],
-        source: { title: 'Example Travel Journal' },
-    };
-    const designed: LibrarySave = { ...zurich, rkey: 'd', title: 'Why design matters', tags: ['design'] };
-    const matchesQuery = (save: LibrarySave, query: string) => searchSaves([save], query).length === 1;
-
-    test('every word must match, ignoring case and accents, in the title, source, host or tags', () => {
-        expect(matchesQuery(zurich, 'GRÜßE AUS')).toBe(true);
-        expect(matchesQuery(zurich, 'zurich journal')).toBe(true);
-        expect(matchesQuery(zurich, 'zurich weekly')).toBe(false);
-        expect(matchesQuery(zurich, 'notes.example')).toBe(true);
-        expect(matchesQuery(zurich, 'design')).toBe(true);
-        expect(matchesQuery(zurich, '  ')).toBe(true);
-    });
-
-    test('#tag matches that tag exactly, not a word in the title or a longer tag', () => {
-        expect(matchesQuery(designed, '#design')).toBe(true);
-        expect(matchesQuery(zurich, '#design')).toBe(false);
-        expect(matchesQuery({ ...designed, tags: [] }, '#design')).toBe(false);
-        expect(matchesQuery(zurich, '#TRAVEL zürich')).toBe(true);
-        expect(matchesQuery(zurich, '#')).toBe(true);
-    });
-
-    test('#tag takes in the following words when together they name a tag in the Library', () => {
-        const advice = { ...zurich, rkey: 'a', title: 'Advice', tags: ['Life  advice'] };
-        const life = { ...zurich, rkey: 'l', title: 'Advice for life', tags: ['life'] };
-        expect(searchSaves([advice, life], '#life advice')).toEqual([advice]);
-        expect(searchSaves([advice, life], '#Life Advice journal')).toEqual([advice]);
-        expect(searchSaves([advice, life], 'advice #life')).toEqual([life]);
-        expect(searchSaves([advice, life], '#life')).toEqual([life]);
-        expect(searchSaves([life], '#life advice')).toEqual([life]);
-    });
-
-    test('a tag can hold a word that starts with #', () => {
-        const issue = { ...zurich, rkey: 'i', tags: ['Issue #5'] };
-        const split = { ...zurich, rkey: 's', tags: ['issue', '5'] };
-        expect(searchSaves([issue, split], '#issue #5')).toEqual([issue]);
-        expect(searchSaves([issue, split], '#5 #issue')).toEqual([split]);
-    });
-
-    test('a trailing #draft suggests tags by prefix, most used first, among saves the earlier words match', () => {
-        const saves = [zurich, designed, { ...designed, rkey: 'd2', tags: ['design', 'machine learning', 'Travel'] }];
-        expect(tagSuggestions(saves, '#')).toEqual(['design', 'travel', 'Design-notes', 'machine learning']);
-        expect(tagSuggestions(saves, 'why #DÉS')).toEqual(['design']);
-        expect(tagSuggestions(saves, 'zürich #')).toEqual(['Design-notes', 'travel']);
-        expect(tagSuggestions(saves, '#travel #')).toEqual(['design', 'Design-notes', 'machine learning']);
-        expect(tagSuggestions(saves, '#des ')).toEqual([]);
-        expect(tagSuggestions(saves, 'a#des')).toEqual([]);
-        expect(tagSuggestions(saves, 'design')).toEqual([]);
-        expect(tagSuggestions(saves, '#machine l')).toEqual(['machine learning']);
-        expect(tagSuggestions(saves, '#machine learning ')).toEqual([]);
-        expect(tagSuggestions(saves, '#machine learning #')).toEqual(['design', 'Travel']);
+describe('Library tag suggestions', () => {
+    test('a trailing #draft suggests the Library’s tags by prefix, keeping their order and skipping chosen ones', () => {
+        const tags = ['design', 'travel', 'Design-notes', 'machine learning'];
+        expect(tagSuggestions(tags, '#')).toEqual(['design', 'travel', 'Design-notes', 'machine learning']);
+        expect(tagSuggestions(tags, 'why #DÉS')).toEqual(['design', 'Design-notes']);
+        expect(tagSuggestions(tags, '#travel #')).toEqual(['design', 'Design-notes', 'machine learning']);
+        expect(tagSuggestions(tags, '#des ')).toEqual([]);
+        expect(tagSuggestions(tags, 'a#des')).toEqual([]);
+        expect(tagSuggestions(tags, 'design')).toEqual([]);
+        expect(tagSuggestions(tags, '#machine l')).toEqual(['machine learning']);
+        expect(tagSuggestions(tags, '#machine learning ')).toEqual([]);
+        expect(tagSuggestions(tags, '#machine learning #')).toEqual(['design', 'travel', 'Design-notes']);
     });
 
     test('a tag typed in full is suggested before longer, more used tags it begins', () => {
-        const advice = { ...zurich, tags: ['life advice'] };
-        const saves = [advice, { ...advice, rkey: 'a2' }, { ...zurich, rkey: 'l', tags: ['Life'] }];
-        expect(tagSuggestions(saves, '#lif')).toEqual(['life advice', 'Life']);
-        expect(tagSuggestions(saves, '#LIFE')).toEqual(['Life', 'life advice']);
+        const tags = ['life advice', 'Life'];
+        expect(tagSuggestions(tags, '#lif')).toEqual(['life advice', 'Life']);
+        expect(tagSuggestions(tags, '#LIFE')).toEqual(['Life', 'life advice']);
     });
 
     test('completing a tag replaces only the trailing #draft', () => {

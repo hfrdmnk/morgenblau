@@ -131,7 +131,7 @@ func TestGeneratedFeedsCarryTheirHealth(t *testing.T) {
 			w.Health, w.HealthReason, w.SetupHealth, w.CreatedByUserID = health, reason, health, creator.ID
 		})
 	}
-	webSource("unsure", models.WebSourceNeedsAttention, "Morgenblau isn't sure which links are posts")
+	webSource("unsure", models.WebSourceNeedsAttention, "Morgenblau isnât sure which links are posts")
 	webSource("fine", models.WebSourceOK, "")
 	follows(client, user, "1", func(f *models.Feed) { f.FeedURL = "https://app.example.com/feed/unsure" })
 	follows(client, user, "2", func(f *models.Feed) { f.FeedURL = "https://app.example.com/web/fine" })
@@ -139,7 +139,7 @@ func TestGeneratedFeedsCarryTheirHealth(t *testing.T) {
 
 	sources := sourcesByRkey(t, reader)
 
-	if g, _ := sources["1"]["generated"].(map[string]any); g["health"] != "needs_attention" || g["healthReason"] != "Morgenblau isn't sure which links are posts" {
+	if g, _ := sources["1"]["generated"].(map[string]any); g["health"] != "needs_attention" || g["healthReason"] != "Morgenblau isnât sure which links are posts" {
 		t.Errorf("unsure generated feed = %v", sources["1"])
 	}
 	if g, _ := sources["2"]["generated"].(map[string]any); g["health"] != "ok" {

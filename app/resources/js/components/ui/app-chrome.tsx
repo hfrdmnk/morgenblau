@@ -17,8 +17,16 @@ const banner = cva('app-banner px-5 pb-2 pt-(--banner-top) text-center text-sm f
     },
 });
 
-function Banner({ tone, children }: { tone: 'admin' | 'quiet'; children: ReactNode }) {
-    return <div className={banner({ tone })}>{children}</div>;
+function Banner({
+    tone,
+    children,
+    ...props
+}: Omit<ComponentProps<'div'>, 'className' | 'style'> & { tone: 'admin' | 'quiet' }) {
+    return (
+        <div className={banner({ tone })} {...props}>
+            {children}
+        </div>
+    );
 }
 
 function AppHeaderBar(props: Omit<ComponentProps<'header'>, 'className' | 'style'>) {

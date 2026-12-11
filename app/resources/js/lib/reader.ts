@@ -89,16 +89,8 @@ export function readerBody(
 
     const template = document.createElement('template');
     template.innerHTML = body;
-    if (entry.entrySlug && entry.contentType !== 'video' && !template.content.querySelector('img')) {
-        template.content.prepend(
-            ...(readerMetadata(entry.metadata).images ?? []).map((src) => {
-                const image = document.createElement('img');
-                image.setAttribute('src', src);
-                image.setAttribute('alt', '');
-                return image;
-            }),
-        );
-    }
+    if (entry.entrySlug && entry.contentType !== 'video') addMetadataImages(template.content, entry.metadata);
+    lazyLoadLaterImages(template.content);
     for (const attribute of ['href', 'src', 'cite']) {
         for (const element of template.content.querySelectorAll(`[${attribute}]`)) {
             const value = element.getAttribute(attribute)!;
@@ -113,6 +105,25 @@ export function readerBody(
         }
     }
     return template.innerHTML;
+}
+
+function addMetadataImages(content: DocumentFragment, metadata: ReaderEntry['metadata']) {
+    if (content.querySelector('img')) return;
+    content.prepend(
+        ...(readerMetadata(metadata).images ?? []).map((src) => {
+            const image = document.createElement('img');
+            image.setAttribute('src', src);
+            image.setAttribute('alt', '');
+            return image;
+        }),
+    );
+}
+
+function lazyLoadLaterImages(content: DocumentFragment) {
+    for (const image of [...content.querySelectorAll('img')].slice(1)) {
+        image.setAttribute('loading', 'lazy');
+        image.setAttribute('decoding', 'async');
+    }
 }
 
 export function httpURL(value?: string | null): string | null {

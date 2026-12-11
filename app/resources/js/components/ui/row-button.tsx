@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 import { cn } from 'cn';
 
 const rowButtonVariants = cva(
-    'flex cursor-pointer items-center text-left transition-[background-color] duration-(--motion-duration-fast) hover:bg-secondary-soft',
+    'flex cursor-pointer items-center text-left transition-[background-color] duration-(--motion-duration-fast) hover:bg-secondary-soft active:bg-secondary-soft',
     {
         variants: {
             size: {

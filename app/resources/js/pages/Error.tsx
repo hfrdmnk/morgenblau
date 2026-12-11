@@ -59,6 +59,7 @@ function NotFound() {
 }
 
 function Broken() {
+    useDocumentTitle('Page couldn’t be shown');
     return (
         <Frame align="center" as="main" id="main" justify="center" minHeight="screen">
             <ErrorState

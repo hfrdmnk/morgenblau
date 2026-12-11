@@ -36,7 +36,7 @@ function Composer({ dragging, ...props }: Omit<ComponentProps<'form'>, 'classNam
 function ComposerField(props: Omit<ComponentProps<'textarea'>, 'className' | 'style'>) {
     return (
         <textarea
-            className="field-sizing-content block max-h-(--composer-max-height) min-h-32 w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-base outline-none placeholder:text-subtle-foreground md:text-sm"
+            className="field-sizing-content block max-h-(--composer-max-height) min-h-32 w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-base outline-none placeholder:text-subtle-foreground md:pointer-fine:text-sm"
             {...props}
         />
     );

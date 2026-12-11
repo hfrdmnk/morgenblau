@@ -173,6 +173,36 @@ test('the publication follows its site’s second RSS feed through removal and r
     expect(screen().textContent).toContain(followedNote);
 });
 
+test('a feed already in the reader’s sources opens for editing and saves the change to that source', async () => {
+    const atom = 'https://news.example.com/atom.xml';
+    respond((url) => {
+        if (url.endsWith('/sources/candidates'))
+            return Response.json({
+                candidates: [{ feedUrl: atom, title: 'Example Atom' }],
+                existingSubscriptions: [{ feedUrl: atom, rkey: 'atom-rkey', title: 'Example Atom' }],
+            });
+        if (url.endsWith('/sources/feeds'))
+            return Response.json([
+                { rkey: 'atom-rkey', feedUrl: atom, title: 'Example Atom', primary: false, fetchStatus: 'ready' },
+            ]);
+        if (url.endsWith('/sources/profile')) return Response.json({ profile: null });
+        if (url.endsWith('/sources/previews')) return Response.json({ items: [] });
+        if (url.endsWith('/sources/tags')) return Response.json({ tags: [] });
+        throw new Error(`unexpected ${url}`);
+    });
+    await findFeeds('news.example.com');
+
+    await press('Example Atom');
+    await waitFor('Open source page');
+    expect(screen().textContent).toContain('In your sources');
+    expect(screen().textContent).not.toContain('Remove from sources');
+    expect(screen().querySelector('a[href="/sources/atom-rkey"]')).not.toBeNull();
+
+    await act(async () => screen().querySelector<HTMLElement>('[role="switch"]')!.click());
+    await press('Save changes');
+    expect(mutations()).toEqual([{ method: 'patch', url: '/sources/atom-rkey', data: { primary: true } }]);
+});
+
 test('a YouTube channel added without Shorts follows its long-form feed and reads as already followed', async () => {
     const all = 'https://www.youtube.com/feeds/videos.xml?channel_id=UCabcdefghijklmnopqrstuv';
     const longForm = 'https://www.youtube.com/feeds/videos.xml?playlist_id=UULFabcdefghijklmnopqrstuv';

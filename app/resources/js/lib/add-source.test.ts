@@ -84,10 +84,10 @@ test('generation failures read calmly by cause, in house copy', () => {
     expect(generationError(new ApiError(403, 'rate_limited', 'Daily cap reached'))).toBe(
         'You’ve generated a lot of feeds recently. Try again later.',
     );
-    expect(generationError(new ApiError(502, 'upstream_error', "Couldn't read that page"))).toBe(
+    expect(generationError(new ApiError(502, 'upstream_error', 'Couldnât read that page'))).toBe(
         'Couldn’t read that page.',
     );
-    expect(generationError(new ApiError(503, 'unavailable', "Feed generation isn't available yet"))).toBe(
+    expect(generationError(new ApiError(503, 'unavailable', 'Feed generation isnât available yet'))).toBe(
         'Feed generation isn’t available right now.',
     );
     expect(generationError(new ApiError(500, 'internal_error', 'internal error'))).toBe(
@@ -105,13 +105,13 @@ test('a site that builds its posts in the browser says so and offers no retry', 
     const built = new ApiError(
         422,
         'browser_built',
-        "This site builds its post list in the browser, so Morgenblau can't follow it yet.",
+        'This site builds its post list in the browser, so Morgenblau canât follow it yet.',
     );
     expect(generationError(built)).toBe(
         'This site builds its post list in the browser, so Morgenblau can’t follow it yet.',
     );
     expect(canRetryGeneration(built)).toBe(false);
-    expect(generationError(new ApiError(502, '', "Couldn't read that page"))).toBe('Couldn’t read that page.');
+    expect(generationError(new ApiError(502, '', 'Couldnât read that page'))).toBe('Couldn’t read that page.');
 });
 
 test('only a passing fault offers to generate again', () => {
@@ -171,7 +171,7 @@ test('only a bad post address is the reader’s to fix', () => {
         message: 'Enter the address of one post on that page.',
         invalid: true,
     });
-    expect(anchorError(new ApiError(503, 'unavailable', "Feed generation isn't available yet"))).toEqual({
+    expect(anchorError(new ApiError(503, 'unavailable', 'Feed generation isnât available yet'))).toEqual({
         message: 'Feed generation isn’t available right now.',
         invalid: false,
     });

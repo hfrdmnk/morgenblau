@@ -262,6 +262,29 @@ type urlSaveRow struct {
 }
 
 func URLSaves(ctx context.Context, userID int64) ([]LibrarySave, error) {
+	return urlSaves(ctx, urlSaveQuery(userID), true)
+}
+
+func URLSaveList(ctx context.Context, userID int64) ([]LibrarySave, error) {
+	return urlSaves(ctx, urlSaveQuery(userID), false)
+}
+
+func URLSaveMinutes(ctx context.Context, userID int64, rkeys []string) (map[string]int, error) {
+	if len(rkeys) == 0 {
+		return map[string]int{}, nil
+	}
+	saves, err := urlSaves(ctx, urlSaveQuery(userID).WhereIn("s.rkey", rkeys), true)
+	if err != nil {
+		return nil, err
+	}
+	minutes := make(map[string]int, len(saves))
+	for _, save := range saves {
+		minutes[save.Rkey] = save.Minutes
+	}
+	return minutes, nil
+}
+
+func urlSaveQuery(userID int64) *db.Query {
 	followed := db.Table("subscriptions as o").
 		SelectRaw("count(*)").
 		WhereColumn("o.user_id", "=", "s.user_id").
@@ -273,20 +296,27 @@ func URLSaves(ctx context.Context, userID int64) ([]LibrarySave, error) {
 		OrderByRaw("c.published_at desc nulls last").
 		OrderByDesc("c.id").
 		Limit(1)
-	rows, err := db.Table("saves as s").
+	return db.Table("saves as s").
 		LeftJoinOn("feed_entries as e", func(q *db.Query) *db.Query { return q.WhereEq("e.id", match) }).
 		LeftJoin("feeds as f", "f.id", "=", "e.feed_id").
 		LeftJoinOn("subscriptions as sub", func(q *db.Query) *db.Query {
 			return q.WhereColumn("sub.user_id", "=", "s.user_id").WhereColumn("sub.feed_id", "=", "e.feed_id")
 		}).
-		WhereEq("s.user_id", userID).
-		Select(
-			"s.rkey", "s.at_uri", "s.item_url", "s.feed_url", "s.tags", "s.created_at",
-			"e.title as entry_title", "e.slug as entry_slug", "e.url as entry_url", "f.feed_url as entry_feed_url",
-			"e.content_html as entry_content_html", "e.extracted_body as entry_body", "e.content_type as entry_content_type",
-			"f.title as catalog_title", "f.site_url as feed_site_url", "f.icon_url as feed_icon_url",
-			"sub.title as subscription_title", "sub.rkey as subscription_rkey",
-		).
+		WhereEq("s.user_id", userID)
+}
+
+func urlSaves(ctx context.Context, query *db.Query, withBodies bool) ([]LibrarySave, error) {
+	columns := []string{
+		"s.rkey", "s.at_uri", "s.item_url", "s.feed_url", "s.tags", "s.created_at",
+		"e.title as entry_title", "e.slug as entry_slug", "e.url as entry_url", "f.feed_url as entry_feed_url",
+		"e.content_type as entry_content_type",
+		"f.title as catalog_title", "f.site_url as feed_site_url", "f.icon_url as feed_icon_url",
+		"sub.title as subscription_title", "sub.rkey as subscription_rkey",
+	}
+	if withBodies {
+		columns = append(columns, "e.content_html as entry_content_html", "e.extracted_body as entry_body")
+	}
+	rows, err := query.Select(columns...).
 		OrderByDesc("s.created_at").
 		OrderByDesc("s.rkey").
 		Get[urlSaveRow](ctx)

@@ -31,7 +31,11 @@ function StateFrame({ action, description, gap, icon, role, title }: StateFrameP
                     </Text>
                 ) : null}
             </Frame>
-            {action ? <Frame paddingTop="2xs">{action}</Frame> : null}
+            {action ? (
+                <Frame align="center" maxWidth="sm" paddingTop="2xs" width="full">
+                    {action}
+                </Frame>
+            ) : null}
         </Frame>
     );
 }

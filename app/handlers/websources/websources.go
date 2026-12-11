@@ -100,7 +100,7 @@ func generationFailure(ctx context.Context, listingURL string, err error) failur
 	var limited *websource.RateLimitError
 	switch {
 	case errors.As(err, &limited):
-		f := coded(http.StatusTooManyRequests, "rate_limited", "You've generated a lot of feeds recently. Try again later.")
+		f := coded(http.StatusTooManyRequests, "rate_limited", "Youâve generated a lot of feeds recently. Try again later.")
 		f.retryAfter = strconv.Itoa(int(math.Ceil(limited.RetryAfter.Seconds())))
 		return f
 	case errors.Is(err, websource.ErrSetupInFlight):
@@ -115,14 +115,14 @@ func generationFailure(ctx context.Context, listingURL string, err error) failur
 		return failure{status: http.StatusBadRequest, code: "invalid_request", field: "url", message: "Enter a web address that starts with http:// or https://"}
 	case errors.Is(err, websource.ErrUnreachable):
 		slog.WarnContext(ctx, "web sources: site unreachable", "url", listingURL, "err", err)
-		return coded(http.StatusBadGateway, "upstream_error", "Couldn't reach that site")
+		return coded(http.StatusBadGateway, "upstream_error", "Couldnât reach that site")
 	case errors.Is(err, websource.ErrBrowserBuilt):
-		return coded(http.StatusUnprocessableEntity, "browser_built", "This site builds its post list in the browser, so Morgenblau can't follow it yet.")
+		return coded(http.StatusUnprocessableEntity, "browser_built", "This site builds its post list in the browser, so Morgenblau canât follow it yet.")
 	case errors.Is(err, websource.ErrGeneration):
 		slog.WarnContext(ctx, "web sources: generation failed", "url", listingURL, "err", err)
-		return coded(http.StatusBadGateway, "upstream_error", "Couldn't read that page")
+		return coded(http.StatusBadGateway, "upstream_error", "Couldnât read that page")
 	case errors.Is(err, websource.ErrUnavailable):
-		return coded(http.StatusServiceUnavailable, "unavailable", "Feed generation isn't available yet")
+		return coded(http.StatusServiceUnavailable, "unavailable", "Feed generation isnât available yet")
 	}
 	laravel.Report(ctx, fmt.Errorf("web sources: create %s: %w", listingURL, err))
 	return coded(http.StatusInternalServerError, "internal_error", "internal error")

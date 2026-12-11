@@ -181,6 +181,6 @@ test('a YouTube video shows its embed and asks the server for nothing more', asy
 
     expect(visits).toEqual([]);
     expect(page.container.querySelector('iframe')?.getAttribute('src')).toBe(
-        'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+        'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1',
     );
 });

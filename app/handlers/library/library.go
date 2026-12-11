@@ -15,10 +15,13 @@ import (
 
 func Index(r *web.Request) *web.Response {
 	reader := models.CurrentUser(r)
+	listing, page := listingOf(r.URL.Query()), r.Page(PageSize)
 	return inertia.Render("Library/Index", inertia.Props{
-		"saves": inertia.Lazy(func(ctx context.Context) ([]actions.LibrarySave, error) {
-			return Saves(ctx, reader.ID)
+		"saves": inertia.Scroll(func(ctx context.Context) (any, error) {
+			return Page(ctx, reader.ID, listing, page)
 		}),
+		"saveCount": inertia.Lazy(func(ctx context.Context) (int, error) { return Count(ctx, reader.ID) }),
+		"tags":      inertia.Lazy(func(ctx context.Context) ([]string, error) { return Tags(ctx, reader.ID) }),
 	}).WithHeader("Cache-Control", "private, no-store")
 }
 
@@ -31,11 +34,15 @@ func Saves(ctx context.Context, userID int64) ([]actions.LibrarySave, error) {
 	if err != nil {
 		return nil, err
 	}
+	return merged(saves, letters), nil
+}
+
+func merged(saves []actions.LibrarySave, letters []newsletters.SaveItem) []actions.LibrarySave {
 	for _, letter := range letters {
 		saves = append(saves, newsletterSave(letter))
 	}
 	slices.SortStableFunc(saves, func(a, b actions.LibrarySave) int { return b.SavedAt.Compare(a.SavedAt) })
-	return saves, nil
+	return saves
 }
 
 func newsletterSave(item newsletters.SaveItem) actions.LibrarySave {

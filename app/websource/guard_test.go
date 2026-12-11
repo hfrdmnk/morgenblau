@@ -97,7 +97,7 @@ func TestCreateRejectsAnAnchorOffTheListingsSite(t *testing.T) {
 func TestCreateKeepsTheOldSetupWhenTheNewOneIsNoBetter(t *testing.T) {
 	env := newTestEnv(t)
 	env.gen.generated.Health = HealthNeedsAttention
-	env.gen.generated.HealthReason = "Morgenblau isn't sure which links are posts"
+	env.gen.generated.HealthReason = "Morgenblau isnât sure which links are posts"
 	first, err := env.service.Create(env.ctx, env.uid(testDID), "https://news.example.com/", "")
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestCreateDoesNotRegenerateAfterATransientOutage(t *testing.T) {
 
 func TestPollDuePublishesAnUnsureSetupButKeepsItsDoubt(t *testing.T) {
 	env := newTestEnv(t)
-	const doubt = "Morgenblau isn't sure which links are posts"
+	const doubt = "Morgenblau isnât sure which links are posts"
 	env.gen.generated.Health = HealthNeedsAttention
 	env.gen.generated.HealthReason = doubt
 	id := followed(t, env)

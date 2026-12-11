@@ -1,7 +1,7 @@
-import { router } from '@inertiajs/react';
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { InfiniteScroll, router } from '@inertiajs/react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
-import { CopyIcon, ExternalLinkIcon, SearchIcon, TrashIcon } from '@/components/icons';
+import { CopyIcon, ExternalLinkIcon, LoadingIcon, SearchIcon, TrashIcon } from '@/components/icons';
 import { ItemList, ListItem } from '@/components/item-list';
 import { EmptyState } from '@/components/status-state';
 import { Button } from '@/components/ui/button';
@@ -34,11 +34,11 @@ import {
     libraryView,
     RECENT_SIZE,
     saveKey,
-    searchSaves,
     savedLabel,
     saveSourceLabel,
     saveTitle,
     tagSuggestions,
+    type LibraryPage,
     type LibrarySave,
     type LibrarySort,
 } from '@/lib/library';
@@ -48,9 +48,13 @@ type Removal = ReturnType<typeof useSaveRemoval>;
 
 const HEADINGS = { recent: 'Recent saves', everything: 'Everything in your Library' } as const;
 
-const reloadSaves = () => router.reload({ only: LIBRARY_PROPS });
+const reloadSaves = () => router.reload({ only: ['saves', ...LIBRARY_PROPS], reset: ['saves'] });
 
-export default function Library({ saves }: { saves?: LibrarySave[] }) {
+const SEARCH_DELAY = 300;
+
+type Loaded = { saves: LibraryPage; saveCount: number; tags: string[] };
+
+export default function Library({ saves, saveCount, tags }: Partial<Loaded>) {
     const search = useSearch();
     const view = libraryView(search);
     const sort = librarySort(search);
@@ -62,11 +66,24 @@ export default function Library({ saves }: { saves?: LibrarySave[] }) {
             <Text as="h1" visuallyHidden>
                 {HEADINGS[view]}
             </Text>
-            <Skeleton data={saves} label="Loading your Library" sample={SAMPLE_SAVES}>
+            <Skeleton
+                data={saves && saveCount !== undefined && tags ? { saves, saveCount, tags } : undefined}
+                label="Loading your Library"
+                sample={SAMPLE}
+            >
                 {(loaded) => {
-                    const shown = loaded.filter((save) => !removal.isRemoved(save));
+                    const shown = loaded.saves.data.filter((save) => !removal.isRemoved(save));
+                    const removed = loaded.saves.data.length - shown.length;
                     return view === 'everything' ? (
-                        <Everything initialQuery={query} removal={removal} saves={shown} sort={sort} />
+                        <Everything
+                            found={loaded.saves.total - removed}
+                            initialQuery={query}
+                            removal={removal}
+                            saveCount={loaded.saveCount}
+                            saves={shown}
+                            sort={sort}
+                            tags={loaded.tags}
+                        />
                     ) : (
                         <Recent removal={removal} saves={shown.slice(0, RECENT_SIZE)} />
                     );
@@ -91,18 +108,17 @@ const SAMPLE_SAVES: LibrarySave[] = [
     source: { title: 'Example Publication' },
 }));
 
+const SAMPLE: Loaded = {
+    saves: { data: SAMPLE_SAVES, total: SAMPLE_SAVES.length },
+    saveCount: SAMPLE_SAVES.length,
+    tags: [],
+};
+
 function Recent({ saves, removal }: { saves: LibrarySave[]; removal: Removal }) {
     const [, navigate] = useAppLocation();
     const searchEverything = () => navigate(libraryHref('everything'), { state: { openSearch: true } });
     useShortcuts({ '/': searchEverything, 'Shift+/': searchEverything });
-    if (!saves.length)
-        return (
-            <EmptyState
-                description="When you save a post while you read, it shows up here."
-                symbol="shelf"
-                title="Nothing saved yet."
-            />
-        );
+    if (!saves.length) return <EmptyLibrary />;
     return (
         <SaveList removal={removal} saves={saves}>
             <ItemList>
@@ -122,29 +138,31 @@ function Recent({ saves, removal }: { saves: LibrarySave[]; removal: Removal }) 
 
 function Everything({
     saves,
+    found,
+    saveCount,
+    tags,
     sort,
     initialQuery,
     removal,
 }: {
     saves: LibrarySave[];
+    found: number;
+    saveCount: number;
+    tags: string[];
     sort: LibrarySort;
     initialQuery: string;
     removal: Removal;
 }) {
     const { query, open, focus, input, toggle, change, close, flip } = useLibrarySearch(sort, initialQuery);
     useSortCommand(sort, query);
-    if (!saves.length)
-        return (
-            <EmptyState description="Everything you save shows up here." symbol="shelf" title="Nothing saved yet." />
-        );
-    const found = searchSaves(saves, query);
-    const groups = groupSaves(found, sort);
+    if (!saveCount) return <EmptyLibrary />;
+    const groups = groupSaves(saves, sort);
     return (
         <Frame gap="4xl">
             <Frame gap="l">
                 <Frame align="center" direction="row" gap="l" justify="between" minHeight="control">
                     <Text aria-live="polite" as="span" numeric="tabular" size="sm" tone="subtle">
-                        {countLabel(found.length, saves.length, query)}
+                        {countLabel(found, saveCount, initialQuery)}
                     </Text>
                     <Frame align="center" direction="row" gap="l">
                         <SortChoices query={query} sort={sort} />
@@ -166,40 +184,66 @@ function Everything({
                         onChange={change}
                         onClose={close}
                         query={query}
-                        saves={saves}
+                        tags={tags}
                     />
                 ) : null}
             </Frame>
-            {found.length ? (
+            {saves.length ? (
                 <SaveList removal={removal} saves={groups.flatMap((group) => group.saves)}>
-                    <Frame gap="7xl">
-                        {groups.map((group) => (
-                            <Frame aria-label={group.title} as="section" gap="2xl" key={group.title}>
-                                <Text as="h2" size="sm" tone="subtle" weight="medium">
-                                    {group.title}
-                                </Text>
-                                <ItemList>
-                                    {group.saves.map((save) => (
-                                        <SaveItem
-                                            detail={sort === 'time' ? undefined : savedLabel(save.createdAt)}
-                                            from={libraryHref('everything', { sort, query })}
-                                            key={saveKey(save)}
-                                            removal={removal}
-                                            save={save}
-                                        />
-                                    ))}
-                                </ItemList>
-                            </Frame>
-                        ))}
-                    </Frame>
+                    <InfiniteScroll buffer={600} data="saves" loading={<MoreLoading />} onlyNext preserveUrl>
+                        <Frame gap="7xl">
+                            {groups.map((group) => (
+                                <Frame aria-label={group.title} as="section" gap="2xl" key={group.title}>
+                                    <Text as="h2" size="sm" tone="subtle" weight="medium">
+                                        {group.title}
+                                    </Text>
+                                    <ItemList>
+                                        {group.saves.map((save) => (
+                                            <SaveItem
+                                                detail={sort === 'time' ? undefined : savedLabel(save.createdAt)}
+                                                from={libraryHref('everything', { sort, query })}
+                                                key={saveKey(save)}
+                                                removal={removal}
+                                                save={save}
+                                            />
+                                        ))}
+                                    </ItemList>
+                                </Frame>
+                            ))}
+                        </Frame>
+                    </InfiniteScroll>
                 </SaveList>
             ) : (
                 <EmptyState
+                    action={
+                        <Button onClick={close} variant="ghost">
+                            Clear search
+                        </Button>
+                    }
                     description="Search looks in titles, site names and tags."
                     symbol="shelf"
-                    title={`Nothing matches “${query.trim()}”.`}
+                    title={`Nothing matches “${initialQuery.trim()}”.`}
                 />
             )}
+        </Frame>
+    );
+}
+
+function EmptyLibrary() {
+    return (
+        <EmptyState
+            description="Use the bookmark while you read a post, and it shows up here."
+            symbol="shelf"
+            title="Nothing saved yet."
+        />
+    );
+}
+
+function MoreLoading() {
+    return (
+        <Frame align="center" paddingY="3xl" role="status">
+            <LoadingIcon size="md" spin tone="muted" />
+            <Text visuallyHidden>Loading more saves</Text>
         </Frame>
     );
 }
@@ -212,10 +256,15 @@ function useLibrarySearch(sort: LibrarySort, initialQuery: string) {
     const [, navigate] = useAppLocation();
     const input = useRef<HTMLInputElement>(null);
     const toggle = useRef<HTMLButtonElement>(null);
-    const change = (next: string) => {
-        setQuery(next);
-        navigate(libraryHref('everything', { sort, query: next }), { replace: true });
-    };
+    useEffect(() => {
+        if (query === initialQuery) return;
+        const timer = setTimeout(
+            () => navigate(libraryHref('everything', { sort, query }), { replace: true }),
+            SEARCH_DELAY,
+        );
+        return () => clearTimeout(timer);
+    }, [query, initialQuery, sort, navigate]);
+    const change = (next: string) => setQuery(next);
     const show = () => {
         setFocus(true);
         setOpen(true);
@@ -231,14 +280,14 @@ function useLibrarySearch(sort: LibrarySort, initialQuery: string) {
 }
 
 function SearchField({
-    saves,
+    tags: allTags,
     query,
     autoFocus,
     inputRef,
     onChange,
     onClose,
 }: {
-    saves: LibrarySave[];
+    tags: string[];
     query: string;
     autoFocus: boolean;
     inputRef: RefObject<HTMLInputElement | null>;
@@ -246,7 +295,7 @@ function SearchField({
     onClose: () => void;
 }) {
     const [open, setOpen] = useState(false);
-    const tags = tagSuggestions(saves, query);
+    const tags = tagSuggestions(allTags, query);
     const shown = open && tags.length > 0;
     return (
         <Autocomplete
@@ -262,6 +311,7 @@ function SearchField({
             <ComboboxInput
                 aria-label="Search your Library"
                 autoFocus={autoFocus}
+                enterKeyHint="search"
                 onKeyDown={(event) => {
                     if (event.key !== 'Escape' || shown) return;
                     event.preventDefault();

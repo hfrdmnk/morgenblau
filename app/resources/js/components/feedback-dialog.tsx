@@ -113,7 +113,11 @@ export function FeedbackDialog() {
                     </Button>
                 }
             />
-            <ComposerDialog initialFocus={textareaRef} title="Send feedback" {...intakeHandlers}>
+            <ComposerDialog
+                initialFocus={(interaction) => (interaction === 'touch' ? true : textareaRef.current)}
+                title="Send feedback"
+                {...intakeHandlers}
+            >
                 <Composer
                     dragging={dragging}
                     onSubmit={(event) => {

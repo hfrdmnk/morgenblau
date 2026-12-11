@@ -8,12 +8,14 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/digests"
 	"app/models"
 	"app/newsletters"
 )
 
 type Catchup struct {
-	Entries []any `json:"entries"`
+	Entries      []any `json:"entries"`
+	HasActiveJob bool  `json:"hasActiveJob"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -22,11 +24,18 @@ func Index(r *web.Request) *web.Response {
 		"catchup": inertia.Defer(func(ctx context.Context) (Catchup, error) {
 			return Week(ctx, reader.ID, zone)
 		}),
+		"hasSources": inertia.Defer(func(ctx context.Context) (bool, error) {
+			return digests.HasSources(ctx, reader.ID)
+		}),
 	}).WithHeader("Cache-Control", "private, no-store")
 }
 
 func Week(ctx context.Context, userID int64, zone string) (Catchup, error) {
 	window := actions.CatchupWeek(zone, date.Now(ctx))
+	run, err := actions.ActiveRun(ctx, userID)
+	if err != nil {
+		return Catchup{}, err
+	}
 	candidates, err := actions.CatchupCandidates(ctx, userID, window)
 	if err != nil {
 		return Catchup{}, err
@@ -49,5 +58,5 @@ func Week(ctx context.Context, userID int64, zone string) (Catchup, error) {
 		}
 		candidates = append(candidates, candidate)
 	}
-	return Catchup{Entries: actions.RankCatchup(candidates)}, nil
+	return Catchup{Entries: actions.RankCatchup(candidates), HasActiveJob: run != nil}, nil
 }

@@ -78,6 +78,42 @@ func SaveTags(ctx context.Context, userID int64) ([]string, error) {
 }
 
 func Saves(ctx context.Context, userID int64) ([]SaveItem, error) {
+	return saves(ctx, saveQuery(userID), true)
+}
+
+func SaveList(ctx context.Context, userID int64) ([]SaveItem, error) {
+	return saves(ctx, saveQuery(userID), false)
+}
+
+func SaveTexts(ctx context.Context, userID int64, ids []string) (map[string]string, error) {
+	if len(ids) == 0 {
+		return map[string]string{}, nil
+	}
+	items, err := saves(ctx, saveQuery(userID).WhereIn("sv.id", ids), true)
+	if err != nil {
+		return nil, err
+	}
+	texts := make(map[string]string, len(items))
+	for _, item := range items {
+		texts[item.ID] = item.Text
+	}
+	return texts, nil
+}
+
+func SaveCount(ctx context.Context, userID int64) (int, error) {
+	return owned("newsletter_saves", userID).Count(ctx)
+}
+
+func saveQuery(userID int64) *db.Query {
+	q := joinSameOwner(owned("newsletter_saves as sv", userID), "newsletter_messages as m", "sv", func(j *db.Query) *db.Query {
+		return j.WhereColumn("m.id", "=", "sv.message_id")
+	})
+	return joinSameOwner(q, "newsletter_sources as src", "m", func(j *db.Query) *db.Query {
+		return j.WhereColumn("src.id", "=", "m.source_id")
+	})
+}
+
+func saves(ctx context.Context, query *db.Query, withText bool) ([]SaveItem, error) {
 	type saveRow struct {
 		ID          string            `db:"id"`
 		MessageID   string            `db:"message_id"`
@@ -89,15 +125,11 @@ func Saves(ctx context.Context, userID int64) ([]SaveItem, error) {
 		SourceID    string            `db:"source_id"`
 		SourceTitle string            `db:"source_title"`
 	}
-	q := joinSameOwner(owned("newsletter_saves as sv", userID), "newsletter_messages as m", "sv", func(j *db.Query) *db.Query {
-		return j.WhereColumn("m.id", "=", "sv.message_id")
-	})
-	q = joinSameOwner(q, "newsletter_sources as src", "m", func(j *db.Query) *db.Query {
-		return j.WhereColumn("src.id", "=", "m.source_id")
-	})
-	rows, err := q.Select("sv.id", "sv.message_id", "sv.created_at", "sv.tags", "m.slug", "m.title", "m.body_text",
-		"src.id as source_id", "src.title as source_title").
-		OrderByDesc("sv.created_at").OrderByDesc("sv.id").Get[saveRow](ctx)
+	columns := []string{"sv.id", "sv.message_id", "sv.created_at", "sv.tags", "m.slug", "m.title", "src.id as source_id", "src.title as source_title"}
+	if withText {
+		columns = append(columns, "m.body_text")
+	}
+	rows, err := query.Select(columns...).OrderByDesc("sv.created_at").OrderByDesc("sv.id").Get[saveRow](ctx)
 	if err != nil {
 		return nil, err
 	}

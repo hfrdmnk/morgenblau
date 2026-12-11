@@ -270,6 +270,7 @@ function Shell({
                 aria-label={chip ?? 'Search commands'}
                 autoFocus
                 chip={chip}
+                enterKeyHint="go"
                 onKeyDown={(event) => {
                     if (event.key === 'Backspace' && !query && onBackspace) {
                         event.preventDefault();

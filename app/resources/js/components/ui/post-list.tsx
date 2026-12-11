@@ -60,14 +60,25 @@ function PostList({ children }: { children: ReactNode }) {
         function onPointerLeave() {
             if (source === 'pointer') select(null, null);
         }
+        let focused: { row: HTMLElement; index: number } | null = null;
         function onFocusIn(event: FocusEvent) {
             const row = rowOf(event.target);
             if (row) select(row, 'keys');
+            focused = row ? { row, index: rows().indexOf(row) } : null;
         }
         function onFocusOut(event: FocusEvent) {
-            if (source === 'keys' && !(event.relatedTarget instanceof Node && list.contains(event.relatedTarget)))
-                select(null, null);
+            const inside = event.relatedTarget instanceof Node && list.contains(event.relatedTarget);
+            if (source === 'keys' && !inside) select(null, null);
+            if (event.relatedTarget instanceof Node && !inside) focused = null;
         }
+        const refocus = new MutationObserver(() => {
+            if (!focused || focused.row.isConnected || document.activeElement !== document.body) return;
+            const all = rows();
+            const next = all[Math.min(focused.index, all.length - 1)];
+            focused = null;
+            if (next) link(next).focus({ preventScroll: true });
+        });
+        refocus.observe(list, { childList: true, subtree: true });
         function onClick(event: MouseEvent) {
             const row = rowOf(event.target);
             if (
@@ -86,6 +97,7 @@ function PostList({ children }: { children: ReactNode }) {
         list.addEventListener('focusout', onFocusOut);
         list.addEventListener('click', onClick);
         return () => {
+            refocus.disconnect();
             window.removeEventListener('keydown', onKeyDown);
             list.removeEventListener('pointermove', onPointerMove);
             list.removeEventListener('pointerleave', onPointerLeave);
@@ -146,7 +158,7 @@ function FoldedPosts({ children }: { children: ReactNode }) {
     );
 }
 
-type FeatureImage = { href: string; src: string; onError: () => void };
+type FeatureImage = { href: string; src: string; onError: () => void; eager?: boolean };
 
 function FeaturePost({
     source,
@@ -184,7 +196,8 @@ function FeaturePost({
                         alt=""
                         className="size-full object-cover"
                         decoding="async"
-                        loading="lazy"
+                        fetchPriority={image.eager ? 'high' : undefined}
+                        loading={image.eager ? 'eager' : 'lazy'}
                         onError={image.onError}
                         src={image.src}
                     />

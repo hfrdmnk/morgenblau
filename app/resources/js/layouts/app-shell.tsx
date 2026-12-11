@@ -4,6 +4,7 @@ import { AppHeader } from '@/components/app-header';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { AppShellLayout, Banner } from '@/components/ui/app-chrome';
 import { Link } from '@/components/ui/link';
+import { Text } from '@/design/text';
 import { useAppLocation, useNavigationScrollRestoration } from '@/hooks/use-app-location';
 import { useAppProfile } from '@/hooks/use-app-profile';
 import { useCommands } from '@/hooks/use-commands';
@@ -12,6 +13,8 @@ import { useModeShortcuts } from '@/hooks/use-shortcuts';
 import { GO_TO, type Command } from '@/lib/commands';
 import { isAdminPath, PATHS } from '@/lib/paths';
 import type { AppProfile } from '@/types/inertia';
+
+const OFFLINE = 'You’re offline. Morgenblau shows what it loaded last.';
 
 export function AppShell({ children }: { children: ReactNode }) {
     const profile = useAppProfile();
@@ -29,8 +32,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             {profile?.isAdmin && isAdminPath(location) ? (
                 <Banner tone="admin">Admin only</Banner>
             ) : online ? null : (
-                <Banner tone="quiet">You’re offline. Morgenblau shows what it loaded last.</Banner>
+                <Banner aria-hidden tone="quiet">
+                    {OFFLINE}
+                </Banner>
             )}
+            <Text role="status" visuallyHidden>
+                {online ? '' : OFFLINE}
+            </Text>
             <AppHeader />
             <ErrorBoundary key={location}>{children}</ErrorBoundary>
         </AppShellLayout>

@@ -412,7 +412,7 @@ test('an unreadable page can be tried again', async () => {
     respond(() => {
         attempt++;
         return attempt === 1
-            ? Response.json({ code: 'upstream_error', message: "Couldn't read that page" }, { status: 502 })
+            ? Response.json({ code: 'upstream_error', message: 'Couldnât read that page' }, { status: 502 })
             : Response.json(preview);
     });
     await generate();
@@ -427,7 +427,7 @@ test('an unreadable page can be tried again', async () => {
 test('a server that cannot regenerate keeps the preview and does not blame the address', async () => {
     respond(({ body }) =>
         body.anchorUrl
-            ? Response.json({ code: 'unavailable', message: "Feed generation isn't available yet" }, { status: 503 })
+            ? Response.json({ code: 'unavailable', message: 'Feed generation isnât available yet' }, { status: 503 })
             : Response.json(unsure),
     );
     await generate();
@@ -444,7 +444,7 @@ test('a server that cannot regenerate keeps the preview and does not blame the a
 
 test('a generator that is not available is not offered again at once', async () => {
     respond(() =>
-        Response.json({ code: 'unavailable', message: "Feed generation isn't available yet" }, { status: 503 }),
+        Response.json({ code: 'unavailable', message: 'Feed generation isnât available yet' }, { status: 503 }),
     );
     await generate();
     await settle();

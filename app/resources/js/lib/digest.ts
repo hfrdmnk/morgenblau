@@ -27,7 +27,7 @@ export type DigestData = {
 
 export type CatchupEntry = DigestEntry & { publishedAt: string };
 
-export type CatchupData = { entries: CatchupEntry[] };
+export type CatchupData = { entries: CatchupEntry[]; hasActiveJob: boolean };
 
 export function readerTimezone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;

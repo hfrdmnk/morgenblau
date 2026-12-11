@@ -57,19 +57,20 @@ export type SourceEntry = {
 
 type State<T> = { status: 'loading' } | { status: 'loaded'; data: T } | { status: 'error'; notFound?: boolean };
 
-export function useSources<T>(path: string) {
-    const [state, setState] = useState<State<T> & { path?: string }>({ status: 'loading' });
+export function useSources<T>(path: string | null) {
+    const [state, setState] = useState<State<T> & { path?: string | null }>({ status: 'loading' });
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
+        if (!path) return;
         const controller = new AbortController();
         const refresh = () => setAttempt((value) => value + 1);
         if (path === PATHS.sourceFeeds) {
             subscriptionChanges.addEventListener('change', refresh);
         }
-        async function load() {
+        async function load(from: string) {
             try {
-                const data = await api<T>(path, { signal: controller.signal, offline: true });
+                const data = await api<T>(from, { signal: controller.signal, offline: true });
                 if (!controller.signal.aborted) setState({ status: 'loaded', data, path });
             } catch (error) {
                 if (!controller.signal.aborted) {
@@ -82,7 +83,7 @@ export function useSources<T>(path: string) {
                 }
             }
         }
-        void load();
+        void load(path);
         return () => {
             controller.abort();
             subscriptionChanges.removeEventListener('change', refresh);

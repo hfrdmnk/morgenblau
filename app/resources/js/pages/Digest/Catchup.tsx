@@ -1,3 +1,4 @@
+import { AddSourceActions } from '@/components/add-source-dialog';
 import { BackLink } from '@/components/back-link';
 import { ItemList, ListItem } from '@/components/item-list';
 import { EmptyState } from '@/components/status-state';
@@ -5,14 +6,18 @@ import { Link } from '@/components/ui/link';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
+import { useCollectingUpdates } from '@/hooks/use-collecting-updates';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import type { CatchupData, CatchupEntry } from '@/lib/digest';
 import { entryHref, PATHS, readerSourceHref } from '@/lib/paths';
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+const CATCHUP_PROPS = ['catchup', 'hasSources'];
 
 const SAMPLE_SOURCE = { title: 'Example Publication', siteUrl: 'https://example.com', faviconUrl: null };
-const SAMPLE_CATCHUP: CatchupData = {
+const SAMPLE_CATCHUP: CatchupData & { hasSources: boolean } = {
+    hasSources: true,
+    hasActiveJob: false,
     entries: [
         'A sample headline that runs about as long as most do',
         'A shorter sample headline',
@@ -27,8 +32,9 @@ const SAMPLE_CATCHUP: CatchupData = {
     })),
 };
 
-export default function Catchup({ catchup }: { catchup?: CatchupData }) {
+export default function Catchup({ catchup, hasSources }: { catchup?: CatchupData; hasSources?: boolean }) {
     useDocumentTitle('From the past week');
+    useCollectingUpdates(catchup?.hasActiveJob ?? false, 'catchup', CATCHUP_PROPS);
     return (
         <Frame as="main" gap="3xl" id="main" maxWidth="3xl" paddingX={{ base: 'xl', sm: '3xl' }} width="full">
             <Frame align="start" aria-label="Past week" as="nav">
@@ -42,24 +48,51 @@ export default function Catchup({ catchup }: { catchup?: CatchupData }) {
                     A source that publishes less frequently ranks higher.
                 </Text>
             </Frame>
-            <Skeleton data={catchup} label="Loading the past week" sample={SAMPLE_CATCHUP}>
-                {({ entries }) =>
-                    entries.length === 0 ? (
-                        <EmptyState
-                            symbol="calm"
-                            title="A quiet week."
-                            description="None of your sources published anything in the seven days before today."
-                        />
-                    ) : (
-                        <ItemList ordered>
-                            {entries.map((entry) => (
-                                <CatchupItem entry={entry} key={entry.entrySlug} />
-                            ))}
-                        </ItemList>
-                    )
-                }
-            </Skeleton>
+            <CatchupContent catchup={catchup} hasSources={hasSources} />
         </Frame>
+    );
+}
+
+function loadedWeek(catchup?: CatchupData, hasSources?: boolean) {
+    if (!catchup || hasSources === undefined) return null;
+    if (catchup.hasActiveJob && catchup.entries.length === 0) return null;
+    return { ...catchup, hasSources };
+}
+
+function CatchupContent({ catchup, hasSources }: { catchup?: CatchupData; hasSources?: boolean }) {
+    return (
+        <Skeleton data={loadedWeek(catchup, hasSources)} label="Loading the past week" sample={SAMPLE_CATCHUP}>
+            {({ entries, hasSources }) =>
+                entries.length === 0 ? (
+                    <EmptyCatchup hasSources={hasSources} />
+                ) : (
+                    <ItemList ordered>
+                        {entries.map((entry) => (
+                            <CatchupItem entry={entry} key={entry.entrySlug} />
+                        ))}
+                    </ItemList>
+                )
+            }
+        </Skeleton>
+    );
+}
+
+function EmptyCatchup({ hasSources }: { hasSources: boolean }) {
+    if (!hasSources)
+        return (
+            <EmptyState
+                symbol="calm"
+                title="Nothing to catch up on yet."
+                description="Follow a site or a newsletter, and its posts from the past week show up here."
+                action={<AddSourceActions add="Add your first source" />}
+            />
+        );
+    return (
+        <EmptyState
+            symbol="calm"
+            title="A quiet week."
+            description="None of your sources published anything in the seven days before today."
+        />
     );
 }
 

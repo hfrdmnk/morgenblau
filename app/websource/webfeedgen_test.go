@@ -97,7 +97,7 @@ func TestWebfeedGeneratorSetupWordsItsDoubtsForReaders(t *testing.T) {
 	}
 
 	for _, reasons := range [][]webfeed.Reason{{webfeed.ReasonUnsure}, {"something new"}} {
-		if got := setupReason(false, reasons); got != "Morgenblau isn't sure which links are posts" {
+		if got := setupReason(false, reasons); got != "Morgenblau isnât sure which links are posts" {
 			t.Errorf("setupReason(%v) = %q", reasons, got)
 		}
 	}

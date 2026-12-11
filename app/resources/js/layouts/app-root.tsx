@@ -1,9 +1,11 @@
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useEffect, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { CommandMenu } from '@/components/command-menu';
 import { Toaster } from '@/components/ui/sonner';
+
+const UNREACHABLE = 'unreachable';
 
 export function AppRoot({ children }: { children: ReactNode }) {
     const { flash } = usePage();
@@ -11,6 +13,31 @@ export function AppRoot({ children }: { children: ReactNode }) {
     useEffect(() => {
         if (typeof flash.toast === 'string') toast.success(flash.toast);
     }, [flash]);
+
+    useEffect(() => {
+        let latest: { method: string; url: URL } | undefined;
+        const stopStarts = router.on('start', (event) => {
+            latest = event.detail.visit;
+        });
+        const stopFailures = router.on('networkError', (event) => {
+            event.preventDefault();
+            const failed = latest;
+            toast.error('Morgenblau couldn’t be reached. Check your connection and try again.', {
+                id: UNREACHABLE,
+                duration: Infinity,
+                action:
+                    failed?.method === 'get'
+                        ? { label: 'Try again', onClick: () => router.visit(failed.url.href, { preserveScroll: true }) }
+                        : undefined,
+            });
+        });
+        const stopRecoveries = router.on('success', () => toast.dismiss(UNREACHABLE));
+        return () => {
+            stopStarts();
+            stopFailures();
+            stopRecoveries();
+        };
+    }, []);
 
     return (
         <>

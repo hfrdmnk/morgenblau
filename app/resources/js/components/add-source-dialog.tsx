@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 
 import { GenerateFeed, GenerateOffer } from '@/components/generate-feed';
 import {
+    ArrowRightIcon,
     CheckIcon,
     ChevronDownIcon,
     CloseIcon,
@@ -55,7 +56,7 @@ import { useAppLocation } from '@/hooks/use-app-location';
 import { useGeneration, type GenerationStep } from '@/hooks/use-generation';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useReaderFont } from '@/hooks/use-reader-font';
-import type { FeedSource, NewsletterSource } from '@/hooks/use-sources';
+import { useSources, type FeedSource, type NewsletterSource } from '@/hooks/use-sources';
 import {
     addSource,
     discoveryError,
@@ -79,7 +80,7 @@ import {
     type SourceCandidate,
 } from '@/lib/add-source';
 import { ApiError, classifyMutationError, describeMutationError } from '@/lib/api';
-import { PATHS } from '@/lib/paths';
+import { PATHS, sourceHref } from '@/lib/paths';
 import { hasNewReaderContent, httpURL, readerBody } from '@/lib/reader';
 import { announceSourceAdded } from '@/lib/source-toast';
 import { displayURL } from '@/lib/source-display';
@@ -114,6 +115,7 @@ type Screen =
     | {
           kind: 'edit';
           source: FeedSource;
+          inSources?: boolean;
           onChanged: () => void;
           onRemoved: () => void;
           removedFocus?: RefObject<HTMLElement | null>;
@@ -146,6 +148,17 @@ type Sheet = {
     generate: (url: string) => void;
     pointAt: (url: string, anchor: string) => Promise<void>;
 };
+
+export function AddSourceActions({ add }: { add: string }) {
+    return (
+        <Frame direction="row" gap="s" justify="center" wrap>
+            <AddSourceDialog trigger={<Button>{add}</Button>} />
+            <Button render={<Link href={PATHS.import} variant="plain" />} nativeButton={false} variant="ghost">
+                Import sources
+            </Button>
+        </Frame>
+    );
+}
 
 export function AddSourceDialog({ trigger, initialUrl }: { trigger?: ReactElement; initialUrl?: string }) {
     const inputRef = useRef<HTMLInputElement>(null);
@@ -314,11 +327,12 @@ function SheetBody({
     const [url, setUrl] = useState(initialUrl);
     const request = useRef<AbortController | null>(null);
     const [discovery, setDiscovery] = useInitialLookup(initialUrl, request);
-    const { stack, canGoBack, push, pop, showGeneration } = useScreenStack(root);
+    const screens = useScreenStack(root);
+    const { canGoBack, push, pop, showGeneration } = screens;
     const generation = useGeneration(showGeneration);
     const { nameOf, formOf, rename } = useScreenNames();
     const [keyboard, setKeyboard] = useState(false);
-    const [subscriptions, setSubscriptions] = useState<Map<string, string | null>>(new Map());
+    const { stack, subscriptions, record } = useFollowedAsEdit(screens.stack);
     const reduced = useReducedMotion();
     useEffect(() => () => request.current?.abort(), []);
     const top = stack.at(-1);
@@ -332,7 +346,7 @@ function SheetBody({
         pop,
         close: onClose,
         onSavingChange,
-        record: (key, rkey) => setSubscriptions((previous) => new Map(previous).set(key, rkey)),
+        record,
         announce: (rkey, description) =>
             announceSourceAdded(
                 rkey,
@@ -414,6 +428,39 @@ function SheetBody({
             </DrawerContent>
         </Frame>
     );
+}
+
+function useFollowedAsEdit(screens: { id: number; screen: Screen }[]) {
+    const [subscriptions, setSubscriptions] = useState<Map<string, string | null>>(new Map());
+    const followedOpen = screens.some(
+        ({ screen }) =>
+            screen.kind === 'feed' && candidateStatus(screen.candidate, screen.site, subscriptions, screen.rkey).rkey,
+    );
+    const feeds = useSources<FeedSource[]>(followedOpen ? PATHS.sourceFeeds : null);
+    const record = (key: string, rkey: string | null) =>
+        setSubscriptions((previous) => new Map(previous).set(key, rkey));
+    const followed = feeds.status === 'loaded' ? feeds.data : [];
+    const stack = screens.map((entry) => ({ ...entry, screen: asEdit(entry.screen, subscriptions, followed, record) }));
+    return { stack, subscriptions, record };
+}
+
+function asEdit(
+    screen: Screen,
+    subscriptions: Map<string, string | null>,
+    feeds: FeedSource[],
+    record: (key: string, rkey: string | null) => void,
+): Screen {
+    if (screen.kind !== 'feed') return screen;
+    const { rkey } = candidateStatus(screen.candidate, screen.site, subscriptions, screen.rkey);
+    const source = rkey ? feeds.find((feed) => feed.rkey === rkey) : undefined;
+    if (!source) return screen;
+    return {
+        kind: 'edit',
+        source,
+        inSources: true,
+        onChanged: () => undefined,
+        onRemoved: () => record(sourceKey(screen.candidate), null),
+    };
 }
 
 function SheetHeader({
@@ -676,12 +723,12 @@ function SearchScreen({
                 />
             </Frame>
             <Frame>
+                <Text role="status" visuallyHidden>
+                    {discovery.stage === 'found' ? foundFeeds(discovery.site) : ''}
+                </Text>
                 {discovery.stage === 'loading' ? <Pending label="Looking for feeds" /> : null}
                 {discovery.stage === 'found' ? (
                     <Frame gap="l">
-                        <Text role="status" visuallyHidden>
-                            {foundFeeds(discovery.site)}
-                        </Text>
                         <SiteResults sheet={sheet} site={discovery.site} />
                         <Button disabled={sheet.saving} onClick={onReset} size="text" variant="quiet">
                             Add a newsletter instead
@@ -724,6 +771,7 @@ function UrlForm({
                     aria-invalid={invalid}
                     autoCapitalize="none"
                     autoComplete="url"
+                    enterKeyHint="go"
                     disabled={saving}
                     id="source-url"
                     inputMode="url"
@@ -1173,7 +1221,14 @@ function EditScreen({
             <SourceForm
                 action="Save changes"
                 busyLabel="Saving source"
-                errorLine={errorLine}
+                errorLine={
+                    <>
+                        {screen.inSources ? (
+                            <InSourcesLine href={sourceHref(source.rkey)} onOpen={sheet.close} />
+                        ) : null}
+                        {errorLine}
+                    </>
+                }
                 initial={{ tags: source.tags ?? [], primary: source.primary }}
                 changed={(options) => Object.keys(changeFor(options)).length > 0}
                 id={form}
@@ -1205,6 +1260,27 @@ function EditScreen({
                 removedFocus={removedFocus}
                 source={feedEditable(source, feedSourceName(source))}
             />
+        </Frame>
+    );
+}
+
+function InSourcesLine({ href, onOpen }: { href: string; onOpen: () => void }) {
+    return (
+        <Frame align="center" direction="row" gap="m" justify="between" paddingBottom="s">
+            <Frame align="center" direction="row" gap="xs">
+                <CheckIcon size="md" tone="success" />
+                <Text as="span" size="sm" tone="muted">
+                    In your sources
+                </Text>
+            </Frame>
+            <Text as="span" size="sm">
+                <Link href={href} onClick={onOpen} variant="muted">
+                    <Frame align="center" as="span" direction="row" display="inline-flex" gap="2xs">
+                        <Text as="span">Open source page</Text>
+                        <ArrowRightIcon size="sm" />
+                    </Frame>
+                </Link>
+            </Text>
         </Frame>
     );
 }
@@ -1407,7 +1483,7 @@ function SourceForm({
                         setDraft('');
                     }}
                     onDraft={setDraft}
-                    overlong={overlong}
+                    overlong={hasOverlongTag(draft)}
                     tags={tags}
                 />
                 {tags.length ? (
@@ -1548,7 +1624,7 @@ function PostPreview({
                                             <Text as="span" title={post.title} truncate>
                                                 {post.title || 'Untitled'}
                                             </Text>
-                                            <Text as="span" numeric="tabular" size="xs" tone="subtle">
+                                            <Text as="span" numeric="tabular" size="xs" tone="subtle" wrap="nowrap">
                                                 {postDate(post.publishedAt)}
                                             </Text>
                                         </RowButton>

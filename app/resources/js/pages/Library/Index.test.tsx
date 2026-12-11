@@ -46,7 +46,9 @@ const saves: LibrarySave[] = [
 ];
 
 test('the Library lists the saves it was given and reads no API', async () => {
-    const page = await renderPage(() => <Library saves={saves} />, { url: '/library' });
+    const page = await renderPage(() => <Library saveCount={1} saves={{ data: saves, total: 1 }} tags={[]} />, {
+        url: '/library',
+    });
     unmount = page.unmount;
 
     expect(page.container.textContent).toContain('An Example Post');
@@ -55,14 +57,18 @@ test('the Library lists the saves it was given and reads no API', async () => {
 });
 
 test('an empty Library says how saves get there', async () => {
-    const page = await renderPage(() => <Library saves={[]} />, { url: '/library' });
+    const page = await renderPage(() => <Library saveCount={0} saves={{ data: [], total: 0 }} tags={[]} />, {
+        url: '/library',
+    });
     unmount = page.unmount;
 
     expect(page.container.textContent).toContain('Nothing saved yet.');
 });
 
 test('removing a save hides it and deletes its record', async () => {
-    const page = await renderPage(() => <Library saves={saves} />, { url: '/library' });
+    const page = await renderPage(() => <Library saveCount={1} saves={{ data: saves, total: 1 }} tags={[]} />, {
+        url: '/library',
+    });
     unmount = page.unmount;
 
     await act(async () =>

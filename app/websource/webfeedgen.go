@@ -209,7 +209,7 @@ func setupReason(blocked bool, reasons []webfeed.Reason) string {
 	return unsureReason
 }
 
-const unsureReason = "Morgenblau isn't sure which links are posts"
+const unsureReason = "Morgenblau isnât sure which links are posts"
 
 func brokenReason(code webfeed.Reason, blocked bool) string {
 	switch code {

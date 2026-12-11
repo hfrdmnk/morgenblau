@@ -125,3 +125,35 @@ func TestTheReaderStepsThroughTheCatchupItCameFrom(t *testing.T) {
 		t.Errorf("entries = %v, want the past week without today", got)
 	}
 }
+
+func TestTheCatchupTellsAReaderWithoutSourcesFromAQuietWeek(t *testing.T) {
+	client, reader, user := signedIn(t)
+	hasSources := func() any {
+		return reader.Get("/catchup").AssertDeferred("hasSources").LoadDeferredProps().Prop[any]("hasSources")
+	}
+
+	if got := hasSources(); got != false {
+		t.Fatalf("hasSources = %v with nothing followed", got)
+	}
+	follow(client, user, "feed", nil)
+	if got := hasSources(); got != true {
+		t.Fatalf("hasSources = %v with a followed feed", got)
+	}
+}
+
+func TestTheCatchupReportsASyncThatIsStillCollecting(t *testing.T) {
+	client, reader, user := signedIn(t)
+	catchup := func() map[string]any {
+		return deferred[map[string]any](t, reader.Get("/catchup"), "Digest/Catchup", "catchup")
+	}
+
+	if got := catchup()["hasActiveJob"]; got != false {
+		t.Fatalf("hasActiveJob = %v before any sync", got)
+	}
+	trigger := "manual"
+	client.Create(factories.SyncRun, func(r *models.SyncRun) { r.UserID, r.Trigger, r.Status = &user.ID, &trigger, models.SyncRunRunning })
+
+	if got := catchup()["hasActiveJob"]; got != true {
+		t.Errorf("hasActiveJob = %v, want true while a sync runs", got)
+	}
+}

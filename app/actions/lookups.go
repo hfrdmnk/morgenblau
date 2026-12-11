@@ -60,7 +60,7 @@ func Discover(ctx context.Context, userID int64, rawURL string) (Discovery, erro
 	cands, err := services.From(ctx).FeedFinder.Resolve(ctx, rawURL)
 	if err != nil {
 		slog.WarnContext(ctx, "discover sources: finder failed", "url", rawURL, "err", err)
-		return Discovery{}, upstream("Couldn't reach that URL")
+		return Discovery{}, upstream("Couldnât reach that URL")
 	}
 
 	siblings := map[string][]SubscribedVia{}
@@ -122,10 +122,10 @@ func Preview(ctx context.Context, feedURL, publication string) ([]PreviewPost, e
 				slog.WarnContext(ctx, "preview source: youtube health failed", "err", healthErr)
 			}
 			if down {
-				return nil, &Failure{Status: http.StatusBadGateway, Code: "youtube_down", Message: "YouTube's feeds are down right now"}
+				return nil, &Failure{Status: http.StatusBadGateway, Code: "youtube_down", Message: "YouTubeâs feeds are down right now"}
 			}
 		}
-		return nil, upstream("Couldn't load recent posts")
+		return nil, upstream("Couldnât load recent posts")
 	}
 	slices.SortStableFunc(posts, func(a, b PreviewPost) int { return cmp.Compare(b.PublishedAt, a.PublishedAt) })
 	posts = posts[:min(len(posts), previewLimit)]
@@ -186,7 +186,7 @@ func PreviewArticle(ctx context.Context, rawURL string) (string, error) {
 	content, err := extractReadable(ctx, services.From(ctx).SafeHTTP(), u)
 	if err != nil {
 		slog.WarnContext(ctx, "preview article: extract failed", "url", u.String(), "err", err)
-		return "", upstream("Couldn't load the article")
+		return "", upstream("Couldnât load the article")
 	}
 	return content, nil
 }

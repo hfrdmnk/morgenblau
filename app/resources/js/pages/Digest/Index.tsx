@@ -1,6 +1,5 @@
-import { router, usePoll } from '@inertiajs/react';
 import { AnimatePresence, useReducedMotion } from 'motion/react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import { AddSourceDialog } from '@/components/add-source-dialog';
 import { ArrowRightIcon, ChevronDownIcon } from '@/components/icons';
@@ -15,10 +14,10 @@ import { Frame } from '@/design/frame';
 import { MotionFrame } from '@/design/motion';
 import { Text } from '@/design/text';
 import { useAppLocation, useSearch } from '@/hooks/use-app-location';
+import { useCollectingUpdates } from '@/hooks/use-collecting-updates';
 import { useCommands } from '@/hooks/use-commands';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useShortcuts } from '@/hooks/use-shortcuts';
-import { subscriptionChanges } from '@/lib/add-source';
 import { ACTIONS } from '@/lib/commands';
 import type { DigestData, DigestEntry } from '@/lib/digest';
 import { addCalendarDays, selectedDigestDate, startOfToday, toDateKey } from '@/lib/digest-dates';
@@ -28,7 +27,6 @@ import { showShortcutNotice } from '@/lib/shortcuts';
 
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
 const DIGEST_PROPS = ['digest', 'hasSources'];
-const COLLECTING_POLL_MS = 1_000;
 
 type DigestProps = { digest?: DigestData; hasSources?: boolean };
 
@@ -38,7 +36,7 @@ export default function Digest({ digest, hasSources }: DigestProps) {
     const selectedDate = selectedDigestDate(search, today);
     const selectedKey = toDateKey(selectedDate);
     const shown = digest?.date === selectedKey ? digest : undefined;
-    useDigestUpdates(shown?.hasActiveJob ?? false);
+    useCollectingUpdates(shown?.hasActiveJob ?? false, 'digest', DIGEST_PROPS);
     useDayShortcuts(selectedDate, today, shown?.entries ?? []);
     useDocumentTitle(dayName.format(selectedDate));
 
@@ -56,20 +54,6 @@ export default function Digest({ digest, hasSources }: DigestProps) {
             ) : null}
         </Frame>
     );
-}
-
-function useDigestUpdates(collecting: boolean) {
-    const { start, stop } = usePoll(COLLECTING_POLL_MS, { only: ['digest'] }, { autoStart: false });
-    useEffect(() => {
-        if (!collecting) return;
-        start();
-        return stop;
-    }, [collecting, start, stop]);
-    useEffect(() => {
-        const refresh = () => router.reload({ only: DIGEST_PROPS });
-        subscriptionChanges.addEventListener('change', refresh);
-        return () => subscriptionChanges.removeEventListener('change', refresh);
-    }, []);
 }
 
 function useDayShortcuts(selected: Date, today: Date, entries: DigestEntry[]) {
@@ -180,9 +164,10 @@ function LoadedDigest({
             <Frame gap="7xl">
                 {primary.length > 0 ? (
                     <Frame aria-label="Primary sources" as="ol" gap="5xl">
-                        {primary.map((group) => (
+                        {primary.map((group, index) => (
                             <PrimaryItem
                                 date={date}
+                                first={index === 0}
                                 group={group}
                                 key={group.key}
                                 onToggle={() => toggle(group.key)}
@@ -265,7 +250,7 @@ function greeting(now: Date): string {
 
 type GroupProps = { date: string; group: SourceGroup; onToggle: () => void; open: boolean };
 
-function PrimaryItem({ date, group, onToggle, open }: GroupProps) {
+function PrimaryItem({ date, group, onToggle, open, first }: GroupProps & { first: boolean }) {
     const entry = group.lead;
     const excerpt = useMemo(() => entryExcerpt(entry.body), [entry.body]);
     const [failedImage, setFailedImage] = useState<string | null>(null);
@@ -295,7 +280,7 @@ function PrimaryItem({ date, group, onToggle, open }: GroupProps) {
                         </Link>
                     </Text>
                 }
-                image={image ? { href, onError: () => setFailedImage(image), src: image } : null}
+                image={image ? { href, onError: () => setFailedImage(image), src: image, eager: first } : null}
                 source={<PrimarySource entry={entry} />}
             />
             {group.more.length > 0 ? (
@@ -432,18 +417,16 @@ function MoreList({
             {open ? (
                 <MotionFrame
                     animate={{
-                        height: 'auto',
                         opacity: 1,
+                        transform: 'translateY(0px)',
                         transition: { duration: reduced ? 0 : MORE_TIMING.open, ease: MORE_TIMING.ease },
                     }}
                     exit={{
-                        height: 0,
                         opacity: 0,
                         transition: { duration: reduced ? 0 : MORE_TIMING.close, ease: MORE_TIMING.ease },
                     }}
                     id={id}
-                    initial={{ height: 0, opacity: 0 }}
-                    overflow="hidden"
+                    initial={{ opacity: 0, transform: 'translateY(-4px)' }}
                 >
                     <FoldedPosts>
                         {entries.map((entry) => (

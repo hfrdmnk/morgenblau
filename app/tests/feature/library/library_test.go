@@ -1,6 +1,8 @@
 package library_test
 
 import (
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +18,7 @@ import (
 func library(t *testing.T, e env) []map[string]any {
 	t.Helper()
 	res := e.reader.Get("/library").AssertOK().AssertInertia("Library/Index").AssertHeader("Cache-Control", "private, no-store")
-	return res.Prop[[]map[string]any]("saves")
+	return res.Prop[[]map[string]any]("saves.data")
 }
 
 func feedAt(e env, feedURL string, states ...func(*models.Feed)) models.Feed {
@@ -163,7 +165,7 @@ func TestASaveFromAFeedTheReaderDoesNotFollowUsesTheCatalogTitle(t *testing.T) {
 func TestAnEmptyLibraryIsAnEmptyList(t *testing.T) {
 	e := signIn(t)
 
-	e.reader.Get("/library").AssertOK().AssertInertia("Library/Index").AssertProp("saves", []any{})
+	e.reader.Get("/library").AssertOK().AssertInertia("Library/Index").AssertProp("saves.data", []any{}).AssertProp("saveCount", 0)
 }
 
 func TestNewsletterSavesMergeIntoTheLibraryByDateWithTheirReadingTime(t *testing.T) {
@@ -185,6 +187,74 @@ func TestNewsletterSavesMergeIntoTheLibraryByDateWithTheirReadingTime(t *testing
 	if tags, _ := letter["tags"].([]any); len(tags) != 1 || tags[0] != "letters" {
 		t.Errorf("tags = %v", letter["tags"])
 	}
+}
+
+func TestTheLibraryLoadsItsSavesAPageAtATimeWithTheirReadingTime(t *testing.T) {
+	e := signIn(t)
+	feed := feedAt(e, exampleFeed)
+	body := "<p>" + strings.Repeat("word ", 500) + "</p>"
+	for i := range 45 {
+		slug := fmt.Sprintf("post-%02d", i)
+		url := "https://blog.example.com/" + slug
+		seedSave(t, e, fmt.Sprintf("3s%02d", i), url, func(s *models.Save) { s.CreatedAt = at("2026-06-01T00:00:00Z").Add(time.Duration(i) * time.Hour) })
+		entry(e, feed, slug, url, "Post "+slug, at("2026-06-01T00:00:00Z"), func(entry *models.FeedEntry) {
+			entry.ContentType, entry.ContentHTML = "blogpost", &body
+		})
+	}
+
+	first := e.reader.Get("/library?view=everything&sort=time").AssertOK().AssertProp("saveCount", 45).AssertProp("saves.total", 45)
+	page := first.Prop[[]map[string]any]("saves.data")
+	if len(page) != 40 || page[0]["rkey"] != "3s44" || page[39]["rkey"] != "3s05" || page[39]["minutes"] != float64(3) {
+		t.Fatalf("first page = %d saves from %v to %v, want the 40 newest with their reading time", len(page), page[0]["rkey"], page[len(page)-1])
+	}
+	rest := e.reader.Get("/library?view=everything&sort=time&page=2").AssertOK().Prop[[]map[string]any]("saves.data")
+	if len(rest) != 5 || rest[0]["rkey"] != "3s04" || rest[4]["rkey"] != "3s00" {
+		t.Fatalf("second page = %v, want the 5 oldest", rest)
+	}
+}
+
+func TestLibrarySearchAndSortRunAcrossEverySaveBeforePaging(t *testing.T) {
+	e := signIn(t)
+	feed := feedAt(e, exampleFeed)
+	for i, title := range []string{"zebra crossings", "Árbol", "apples", "Grüße aus Zürich"} {
+		slug := fmt.Sprintf("post-%d", i)
+		url := "https://blog.example.com/" + slug
+		seedSave(t, e, "3s"+slug, url, func(s *models.Save) {
+			s.CreatedAt = at("2026-06-01T00:00:00Z").Add(time.Duration(i) * time.Hour)
+			if i == 0 {
+				s.Tags = db.NewJSON([]string{"Life  advice"})
+			}
+		})
+		entry(e, feed, slug, url, title, at("2026-06-01T00:00:00Z"))
+	}
+	newsletterSave(t, e, "Apfelstrudel", "words", at("2026-06-09T00:00:00Z"), "life")
+
+	titles := func(path string) []any {
+		var out []any
+		for _, save := range e.reader.Get(path).AssertOK().Prop[[]map[string]any]("saves.data") {
+			out = append(out, save["title"])
+		}
+		return out
+	}
+	if got := titles("/library?view=everything"); !reflect.DeepEqual(got, []any{"Apfelstrudel", "apples", "Árbol", "Grüße aus Zürich", "zebra crossings"}) {
+		t.Errorf("by title = %v, want case and accents ignored", got)
+	}
+	if got := titles("/library?view=everything&q=zurich+GRÜßE"); !reflect.DeepEqual(got, []any{"Grüße aus Zürich"}) {
+		t.Errorf("search = %v", got)
+	}
+	if got := titles("/library?view=everything&q=%23life+advice"); !reflect.DeepEqual(got, []any{"zebra crossings"}) {
+		t.Errorf("multi-word tag = %v, want the save tagged Life advice, not the one tagged life", got)
+	}
+	e.reader.Get("/library?view=everything&q=nothing+here").AssertOK().AssertProp("saves.total", 0).AssertProp("saveCount", 5)
+}
+
+func TestLibraryTagsComeMostUsedFirst(t *testing.T) {
+	e := signIn(t)
+	seedSave(t, e, "3a", "https://blog.example.com/a", func(s *models.Save) { s.Tags = db.NewJSON([]string{"zeta", "Design"}) })
+	seedSave(t, e, "3b", "https://blog.example.com/b", func(s *models.Save) { s.Tags = db.NewJSON([]string{"design"}) })
+	newsletterSave(t, e, "Issue 1", "words", at("2026-06-02T00:00:00Z"), "Alpha")
+
+	e.reader.Get("/library").AssertOK().AssertProp("tags", []any{"Design", "Alpha", "zeta"})
 }
 
 func TestTheCommandMenuLooksUpTheSameSavesAsJSON(t *testing.T) {

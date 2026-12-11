@@ -222,7 +222,7 @@
     --muted: oklch(0.216 0.006 56.043);
     --muted-soft: color-mix(in oklab, var(--muted) 60%, transparent);
     --muted-foreground: oklch(0.869 0.005 56.366);
-    --subtle-foreground: oklch(0.553 0.013 58.071);
+    --subtle-foreground: oklch(0.64 0.013 58.071);
     --accent: oklch(0.268 0.007 34.298);
     --accent-foreground: oklch(0.97 0.001 106.424);
     --destructive: oklch(0.704 0.191 22.216);
@@ -248,7 +248,9 @@
     --sidebar-ring: oklch(0.923 0.003 48.717);
     --selection: oklch(from var(--color-atmosphere-blue) calc(l - 0.05) c calc(h + 7) / 0.8);
     --selection-foreground: oklch(from var(--color-atmosphere-blue) 0.97 0.02 calc(h - 7));
-    --popover-shadow: 0 12px 32px -8px oklch(0 0 0 / 0.56), 0 3px 8px -2px oklch(0 0 0 / 0.4);
+    --popover-shadow:
+        0 0 0 1px oklch(0.97 0.001 106.424 / 0.08), 0 12px 32px -8px oklch(0 0 0 / 0.56),
+        0 3px 8px -2px oklch(0 0 0 / 0.4);
     --state-art-digest: url('../js/assets/states/digest-dark.webp');
     --state-art-sources: url('../js/assets/states/sources-dark.webp');
     --state-art-library: url('../js/assets/states/library-dark.webp');
@@ -396,6 +398,25 @@
 /* Widens a box by the negative margin it bleeds into, such as -mx-3 with w-bleed-3, since a button does not stretch to fill it. */
 @utility w-bleed-* {
     width: calc(100% + var(--spacing) * --value(integer) * 2);
+}
+
+/* Touch gets a 44px target around small controls without changing their layout. */
+@utility touch-hitbox {
+    position: relative;
+
+    @media (pointer: coarse) {
+        &::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 100%;
+            height: 100%;
+            min-width: 44px;
+            min-height: 44px;
+            transform: translate(-50%, -50%);
+        }
+    }
 }
 
 /* The raised button: a top highlight and a 1px gradient rim, drawn by an ::after masked down to its padding. Variants set the surface. */
@@ -607,9 +628,14 @@ html:has(.app-header) {
     transition: --digest-date-edge var(--motion-duration-overlay) var(--ease-out);
 }
 
-.digest-date-nav:hover,
 .digest-date-nav:focus-within {
     --digest-date-edge: #000;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .digest-date-nav:hover {
+        --digest-date-edge: #000;
+    }
 }
 
 /* Nothing paints into a reserved scrollbar gutter, so admin pages give it up to let the banner reach the edge. */

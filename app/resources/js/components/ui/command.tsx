@@ -32,7 +32,7 @@ function CommandSearch({
     return (
         <div className="flex h-14 items-center gap-2 border-b border-border px-5">
             {chip ? (
-                <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-left-1 motion-safe:duration-(--motion-duration-ui)">
+                <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
                     {chip}
                     <ChevronDownIcon aria-hidden="true" rotate={270} size="sm" tone="subtle" />
                 </span>

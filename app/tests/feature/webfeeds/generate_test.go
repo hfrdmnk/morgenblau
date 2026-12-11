@@ -101,7 +101,7 @@ func TestASiteThatBlocksUsIsAPreviewNotAnError(t *testing.T) {
 
 func TestPointingAtAPostRegeneratesAroundIt(t *testing.T) {
 	unsure := exampleGenerated()
-	unsure.Health, unsure.HealthReason = websource.HealthNeedsAttention, "Morgenblau isn't sure which links are posts"
+	unsure.Health, unsure.HealthReason = websource.HealthNeedsAttention, "Morgenblau isnât sure which links are posts"
 	gen := &generator{generated: unsure}
 	reader, _ := generateFrom(t, gen, 0)
 
@@ -149,9 +149,9 @@ func TestGenerationFailuresComeBackAsErrorsKeyedByCode(t *testing.T) {
 		retryAfter  string
 	}{
 		{"invalid url", "ftp://news.example.com/", nil, http.StatusBadRequest, "invalid_request", "url", "Enter a web address that starts with http:// or https://", ""},
-		{"unreachable", "https://news.example.com/", fmt.Errorf("%w: dial tcp: connection refused", websource.ErrUnreachable), http.StatusBadGateway, "upstream_error", "upstream_error", "Couldn't reach that site", ""},
-		{"browser built", "https://news.example.com/", websource.ErrBrowserBuilt, http.StatusUnprocessableEntity, "browser_built", "browser_built", "This site builds its post list in the browser, so Morgenblau can't follow it yet.", ""},
-		{"generation failed", "https://news.example.com/", errors.New("refused"), http.StatusBadGateway, "upstream_error", "upstream_error", "Couldn't read that page", ""},
+		{"unreachable", "https://news.example.com/", fmt.Errorf("%w: dial tcp: connection refused", websource.ErrUnreachable), http.StatusBadGateway, "upstream_error", "upstream_error", "Couldnât reach that site", ""},
+		{"browser built", "https://news.example.com/", websource.ErrBrowserBuilt, http.StatusUnprocessableEntity, "browser_built", "browser_built", "This site builds its post list in the browser, so Morgenblau canât follow it yet.", ""},
+		{"generation failed", "https://news.example.com/", errors.New("refused"), http.StatusBadGateway, "upstream_error", "upstream_error", "Couldnât read that page", ""},
 		{"every setup slot busy", "https://news.example.com/", websource.ErrBusy, http.StatusServiceUnavailable, "unavailable", "unavailable", "Feed generation is busy. Try again in a minute.", "30"},
 		{"setup still running", "https://news.example.com/", websource.ErrSetupInFlight, http.StatusTooManyRequests, "setup_in_flight", "setup_in_flight", "Morgenblau is still generating your last feed. Try again when it finishes.", "10"},
 	} {
@@ -184,10 +184,10 @@ func TestGeneratingWithoutAGeneratorIsUnavailable(t *testing.T) {
 	install(client, nil, 0)
 
 	postSource(reader, url.Values{"url": {"https://news.example.com/"}}).AssertOK().
-		AssertInvalidMessage("unavailable", "Feed generation isn't available yet")
+		AssertInvalidMessage("unavailable", "Feed generation isnât available yet")
 	reader.PostJSON("/web-sources", map[string]string{"url": "https://news.example.com/"}).
 		AssertServiceUnavailable().
-		AssertExactJSON(map[string]string{"code": "unavailable", "message": "Feed generation isn't available yet"})
+		AssertExactJSON(map[string]string{"code": "unavailable", "message": "Feed generation isnât available yet"})
 }
 
 func TestAStorageFailureIsAnInternalError(t *testing.T) {
@@ -205,10 +205,10 @@ func TestEachReaderMayGenerateAFixedNumberOfFeedsAnHour(t *testing.T) {
 
 	postSource(reader, url.Values{"url": {"https://news.example.com/"}}).AssertOK().AssertValid()
 	postSource(reader, url.Values{"url": {"https://other.example.com/"}}).AssertOK().
-		AssertInvalidMessage("rate_limited", "You've generated a lot of feeds recently. Try again later.")
+		AssertInvalidMessage("rate_limited", "Youâve generated a lot of feeds recently. Try again later.")
 	res := reader.PostJSON("/web-sources", map[string]string{"url": "https://third.example.com/"}).
 		AssertTooManyRequests().
-		AssertExactJSON(map[string]string{"code": "rate_limited", "message": "You've generated a lot of feeds recently. Try again later."})
+		AssertExactJSON(map[string]string{"code": "rate_limited", "message": "Youâve generated a lot of feeds recently. Try again later."})
 	if got := res.Header.Get("Retry-After"); got != "3600" {
 		t.Errorf("Retry-After = %q, want the hour's whole seconds", got)
 	}

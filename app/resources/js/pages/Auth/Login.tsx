@@ -102,6 +102,8 @@ function HandleField({ error, handle }: { error?: ReactNode; handle: string }) {
                     type="text"
                     autoComplete="username"
                     autoCapitalize="none"
+                    autoCorrect="off"
+                    enterKeyHint="go"
                     autoFocus={!window.matchMedia('(pointer: coarse)').matches}
                     aria-describedby={error ? 'handle-error' : undefined}
                     aria-invalid={Boolean(error)}

@@ -311,6 +311,7 @@ function AnchorForm({
                     aria-busy={anchoring}
                     autoCapitalize="none"
                     data-focus="anchor"
+                    enterKeyHint="go"
                     disabled={disabled}
                     id={inputId}
                     inputMode="url"

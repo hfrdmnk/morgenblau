@@ -34,7 +34,7 @@ func Index(r *web.Request) *web.Response {
 			return Day(ctx, reader.ID, query.Date, zone)
 		}),
 		"hasSources": inertia.Defer(func(ctx context.Context) (bool, error) {
-			return hasSources(ctx, reader.ID)
+			return HasSources(ctx, reader.ID)
 		}),
 	}).WithHeader("Cache-Control", "private, no-store")
 }
@@ -60,7 +60,7 @@ func Day(ctx context.Context, userID int64, requested, zone string) (Digest, err
 	return Digest{Date: shown, Entries: actions.DigestOrder(listed), HasActiveJob: run != nil}, nil
 }
 
-func hasSources(ctx context.Context, userID int64) (bool, error) {
+func HasSources(ctx context.Context, userID int64) (bool, error) {
 	feeds, err := model.Query[models.Subscription]().WhereEq("user_id", userID).Exists(ctx)
 	if err != nil || feeds {
 		return feeds, err

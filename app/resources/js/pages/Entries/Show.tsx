@@ -406,7 +406,7 @@ function ReaderYouTube({ videoID, title }: { videoID: string; title: string }) {
     return (
         <Frame paddingBottom="4xl">
             <VideoEmbed
-                src={`https://www.youtube-nocookie.com/embed/${videoID}`}
+                src={`https://www.youtube-nocookie.com/embed/${videoID}?playsinline=1`}
                 title={title}
                 allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                 allowFullScreen

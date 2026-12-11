@@ -1,13 +1,12 @@
 import { router } from '@inertiajs/react';
 import { useRef, type ReactNode, type RefObject } from 'react';
 
-import { EditNewsletterSheet, EditSourceSheet } from '@/components/add-source-dialog';
+import { AddSourceActions, EditNewsletterSheet, EditSourceSheet } from '@/components/add-source-dialog';
 import { FeedHealth, GeneratedNote } from '@/components/feed-health';
 import { ItemList, ListItem } from '@/components/item-list';
+import { NewsletterAddressField } from '@/components/newsletter-address';
 import { EmptyState } from '@/components/status-state';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Link } from '@/components/ui/link';
 import { PageSection } from '@/components/page-section';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
@@ -16,7 +15,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useSourcePolling } from '@/hooks/use-source-polling';
 import type { FeedSource, NewsletterSource } from '@/hooks/use-sources';
-import { newsletterSourceHref, PATHS, sourceHref } from '@/lib/paths';
+import { newsletterSourceHref, sourceHref } from '@/lib/paths';
 import { displayURL, groupByInitial } from '@/lib/source-display';
 
 type RemovedFocus = RefObject<HTMLHeadingElement | null>;
@@ -38,12 +37,6 @@ function reloadFeeds() {
 function reloadNewsletters() {
     router.reload({ only: ['newsletters'] });
 }
-
-const IMPORT_ACTION = (
-    <Button render={<Link href={PATHS.import} variant="plain" />} nativeButton={false} variant="ghost">
-        Import sources
-    </Button>
-);
 
 export default function Sources({ sources, newsletters, pendingFetches = 0 }: SourcesProps) {
     const heading = useRef<HTMLHeadingElement>(null);
@@ -67,7 +60,7 @@ export default function Sources({ sources, newsletters, pendingFetches = 0 }: So
                     symbol="streams"
                     title="No sources yet."
                     description="Feeds you add and newsletters sent to your private address show up here."
-                    action={IMPORT_ACTION}
+                    action={<AddSourceActions add="Add your first source" />}
                 />
             ) : (
                 <TooltipProvider>
@@ -143,7 +136,7 @@ function FeedList({ feeds, removedFocus }: { feeds?: FeedSource[]; removedFocus:
                             symbol="streams"
                             title="No feeds yet."
                             description="Add a blog or a YouTube channel, and its posts show up in your digest."
-                            action={IMPORT_ACTION}
+                            action={<AddSourceActions add="Add a feed" />}
                         />
                     )
                 }
@@ -200,7 +193,8 @@ function ActiveNewsletters({
         <EmptyState
             symbol="streams"
             title="No newsletters yet."
-            description="Newsletters appear here when mail arrives at your private address."
+            description="Sign up to a newsletter with this address, and its issues show up here."
+            action={<NewsletterAddressField plain />}
         />
     );
 }

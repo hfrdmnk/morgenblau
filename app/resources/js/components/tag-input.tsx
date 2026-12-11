@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { CloseIcon, EnterIcon } from '@/components/icons';
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
@@ -9,6 +9,21 @@ import { Text } from '@/design/text';
 import { useSources } from '@/hooks/use-sources';
 import { MAX_TAG_LENGTH, MAX_TAGS } from '@/lib/source-edit';
 import { PATHS } from '@/lib/paths';
+
+const EXAMPLE_TAGS = [
+    'design',
+    'climate',
+    'cooking',
+    'essays',
+    'history',
+    'music',
+    'photography',
+    'science',
+    'travel',
+    'typography',
+    'cycling',
+    'gardening',
+];
 
 export function TagChips({
     tags,
@@ -90,6 +105,7 @@ export function TagInput({
     const anchor = useRef<HTMLDivElement>(null);
     const highlighted = useRef(false);
     const suggestions = useTagSuggestions(suggestionsPath, tags);
+    const [example] = useState(() => EXAMPLE_TAGS[Math.floor(Math.random() * EXAMPLE_TAGS.length)]);
     const full = tags.length >= MAX_TAGS;
     return (
         <Frame gap="s">
@@ -118,6 +134,8 @@ export function TagInput({
                     <ComboboxInput
                         aria-describedby={hintId}
                         aria-invalid={overlong}
+                        autoCapitalize="none"
+                        enterKeyHint="done"
                         disabled={full}
                         id={inputId}
                         onKeyDown={(event) => {
@@ -125,7 +143,7 @@ export function TagInput({
                             event.preventDefault();
                             onAdd(draft);
                         }}
-                        placeholder={full ? `Up to ${MAX_TAGS} tags` : hiddenLabel ? 'Add a tag' : 'e.g. design'}
+                        placeholder={full ? `Up to ${MAX_TAGS} tags` : hiddenLabel ? 'Add a tag' : `e.g. ${example}`}
                         ref={inputRef}
                         render={<InputGroupInput />}
                     />

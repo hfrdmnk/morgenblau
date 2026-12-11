@@ -8,6 +8,7 @@ animateWithoutWebAnimations();
 const { act } = await import('react');
 const { usePage } = await import('@inertiajs/react');
 const { default: Digest } = await import('./Index');
+const { default: Catchup } = await import('./Catchup');
 const { answerVisits, renderPage, visits } = await import('../../test/inertia');
 const { toDateKey } = await import('@/lib/digest-dates');
 const { subscriptionChanges } = await import('@/lib/add-source');
@@ -24,6 +25,10 @@ type DigestProps = Parameters<typeof Digest>[0];
 
 function DigestPage() {
     return <Digest {...(usePage().props as DigestProps)} />;
+}
+
+function CatchupPage() {
+    return <Catchup {...(usePage().props as Parameters<typeof Catchup>[0])} />;
 }
 
 const today = () => toDateKey(new Date());
@@ -251,4 +256,25 @@ test('only today links to the past week', async () => {
         act(() => cleanup());
         window.history.replaceState(null, '', '/');
     }
+});
+
+test('the past week tells a reader without sources apart from a quiet week, and waits while a sync collects', async () => {
+    const renderWeek = async (props: Record<string, unknown>) => {
+        const { container, unmount } = await renderPage(() => <CatchupPage />, { props });
+        cleanup = unmount;
+        await wait(20);
+        return container;
+    };
+    let container = await renderWeek({ hasSources: false, catchup: { entries: [], hasActiveJob: false } });
+    expect(container.textContent).toContain('Nothing to catch up on yet.');
+    expect(container.textContent).toContain('Add your first source');
+
+    act(() => cleanup());
+    container = await renderWeek({ hasSources: true, catchup: { entries: [], hasActiveJob: false } });
+    expect(container.textContent).toContain('A quiet week.');
+
+    act(() => cleanup());
+    container = await renderWeek({ hasSources: true, catchup: { entries: [], hasActiveJob: true } });
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('A quiet week.');
 });
