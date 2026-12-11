@@ -156,6 +156,9 @@ func lockMove(ctx context.Context, reader *models.User) (func(), error) {
 }
 
 func rememberMoved(ctx context.Context, userID int64, writes []atprepo.RecordWrite) error {
+	if len(writes) == 0 {
+		return nil
+	}
 	now := date.Now(ctx)
 	rows := make([]db.Values, 0, len(writes))
 	for _, write := range writes {
@@ -220,6 +223,9 @@ func (m movingRepo) DeleteRecord(ctx context.Context, sess *atsession.Session, c
 		return err
 	}
 	if inSpace {
+		if err := rememberMoved(ctx, m.reader.ID, []atprepo.RecordWrite{{Collection: collection, Rkey: syntax.RecordKey(rkey)}}); err != nil {
+			return err
+		}
 		return m.Space.DeleteRecord(ctx, sess, collection, rkey)
 	}
 	return m.SessionWriter.DeleteRecord(ctx, sess, collection, rkey)
@@ -300,6 +306,10 @@ func (m movingRepo) ApplyWrites(ctx context.Context, sess *atsession.Session, wr
 	}
 	switch inSpace {
 	case len(writes):
+		leaving := slices.DeleteFunc(slices.Clone(located), func(write atprepo.RecordWrite) bool { return !write.Delete })
+		if err := rememberMoved(ctx, m.reader.ID, leaving); err != nil {
+			return nil, err
+		}
 		return m.Space.ApplyWrites(ctx, sess, located)
 	case 0:
 		return m.SessionWriter.ApplyWrites(ctx, sess, located)

@@ -168,6 +168,29 @@ func TestASaveAnEditAndADeleteDuringTheMoveAllStayPrivate(t *testing.T) {
 	assertNoPublicReadingRecords(t, env.pds)
 }
 
+func TestAnEditedThenDeletedRecordDoesNotComeBack(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Save, "3edit", saveRecord("https://example.com/edit"))
+	env.pds.Put(lexicon.Save, "3kept", saveRecord("https://example.com/kept"))
+	env.mirror(t)
+	run := env.startMove(t)
+
+	env.request(t, http.MethodPatch, "/saves/3edit", map[string]any{"tags": []string{"later"}})
+	env.request(t, http.MethodDelete, "/saves/3edit", nil)
+
+	env.mirror(t)
+	if saves := readerSaves(t, env.client.Context(), env.user.ID); saves["3edit"].ID != 0 {
+		t.Errorf("a sync brought 3edit back from its public copy: %v", saves)
+	}
+	if run = env.runMove(t, run); run.Status != models.SyncRunDone {
+		t.Fatalf("move = %s, want done", run.Status)
+	}
+	if space := env.pds.SpaceRecords(lexicon.Save); space["3edit"] != nil {
+		t.Errorf("the move copied the deleted 3edit back into the space: %v", space["3edit"])
+	}
+	assertNoPublicReadingRecords(t, env.pds)
+}
+
 func TestAMoveThatFailsPartwayRerunsAndRemovesWhatTheReaderDeletedMeanwhile(t *testing.T) {
 	env := switchable(t)
 	env.pds.Put(lexicon.Save, "3copied", saveRecord("https://example.com/copied"))
