@@ -46,7 +46,7 @@ func deleteStandardSubscription(ctx context.Context, sess *atsession.Session, re
 	}
 	if _, err := pds.ApplyWritesInTurn(ctx, sess, repo, follows, metadata); err != nil {
 		slog.WarnContext(ctx, op+": delete failed", "err", err)
-		return upstream(upstreamPDSError)
+		return upstreamAfter(err, upstreamPDSError)
 	}
 	return nil
 }
@@ -88,7 +88,7 @@ func writeSidecarPair(ctx context.Context, sess *atsession.Session, repo pds.Rep
 			confirmed, ok := confirmAtomicWrites(ctx, sess, repo, writes)
 			if !ok {
 				slog.WarnContext(ctx, spec.SidecarOp, "err", err)
-				return out, upstream("could not confirm whether the PDS write committed")
+				return out, upstreamAfter(err, "could not confirm whether the PDS write committed")
 			}
 			refs = confirmed
 		}

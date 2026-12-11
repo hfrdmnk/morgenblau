@@ -5,9 +5,11 @@ import (
 	"slices"
 	"testing"
 
+	"go.laravel.com/eventtest"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
 
+	"app/events"
 	"app/lexicon"
 	"app/models"
 	"app/standardfeed"
@@ -86,6 +88,48 @@ func TestASyncNeverMakesAPrivateReaderPublic(t *testing.T) {
 	}
 }
 
+func TestAHalfLandedRemovalOfACustomizedFollowAsksForTheRepairSync(t *testing.T) {
+	client := tests.New(t)
+	queuetest.New(client)
+	reader, user, host := tests.SignIn(t, client, func(u *models.User) { u.Storage = new(models.StoragePrivate) })
+	host.KeepPrivate()
+	host.Put(standardfeed.CollectionSubscription, "3std", standardRecord(publication))
+	host.PutSpace(lexicon.Subscription, "3side", sidecarRecord(publication, "Example Publication"))
+	if run := syncWith(t, client, user, syncengine.Engine{}); run.Status != models.SyncRunDone {
+		t.Fatalf("status = %s, want done", run.Status)
+	}
+	host.RefuseCommitsAfter(1, http.StatusInternalServerError)
+	dispatched := eventtest.New(client, eventtest.Only(events.ReaderNeedsSync{}))
+
+	res := tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/sources"), http.MethodDelete, "/sources/3std", nil)
+
+	if len(tests.SessionErrors(res)) == 0 {
+		t.Errorf("response = %d %s, want a reported failure", res.Status, res.Body)
+	}
+	if follows := host.Records(standardfeed.CollectionSubscription); len(follows) != 0 {
+		t.Fatalf("public follows = %v, want the first commit to have removed the follow", follows)
+	}
+	assertRepairAsked(t, dispatched)
+
+	host.RefuseCommitsAfter(0, 0)
+	if run := syncWith(t, client, user, syncengine.Engine{}); run.Status != models.SyncRunDone {
+		t.Fatalf("status = %s, want done", run.Status)
+	}
+	if subs := readerSubscriptions(t, client.Context(), user.ID); len(subs) != 0 {
+		t.Errorf("subscriptions = %v, want the removed publication gone from the index", subs)
+	}
+	if left := host.SpaceRecords(lexicon.Subscription); len(left) != 0 {
+		t.Errorf("space = %v, want the orphaned metadata removed", left)
+	}
+}
+
+func assertRepairAsked(t *testing.T, dispatched *eventtest.Fake) {
+	t.Helper()
+	if !slices.ContainsFunc(dispatched.Dispatched[events.ReaderNeedsSync](), func(e events.ReaderNeedsSync) bool { return e.Trigger == events.SyncRepair }) {
+		t.Errorf("dispatched = %v, want a repair sync after the half-landed write", dispatched.Dispatched[events.ReaderNeedsSync]())
+	}
+}
+
 func methodsOf(commits []tests.Commit) []string {
 	methods := make([]string, 0, len(commits))
 	for _, commit := range commits {
@@ -100,6 +144,7 @@ func TestAFailedCustomizedFollowLeavesOnlyAPrivateOrphanThatTheSyncRemoves(t *te
 	reader, user, host := tests.SignIn(t, client)
 	host.KeepPrivate()
 	host.RefuseCommitsAfter(1, http.StatusInternalServerError)
+	dispatched := eventtest.New(client, eventtest.Only(events.ReaderNeedsSync{}))
 
 	res := tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/sources"), http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "Example Publication"})
 
@@ -118,6 +163,7 @@ func TestAFailedCustomizedFollowLeavesOnlyAPrivateOrphanThatTheSyncRemoves(t *te
 	if subs := readerSubscriptions(t, client.Context(), user.ID); len(subs) != 0 {
 		t.Errorf("subscriptions = %v, want none mirrored", subs)
 	}
+	assertRepairAsked(t, dispatched)
 
 	host.RefuseCommitsAfter(0, 0)
 	if run := syncWith(t, client, user, syncengine.Engine{}); run.Status != models.SyncRunDone {

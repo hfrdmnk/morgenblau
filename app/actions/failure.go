@@ -12,9 +12,12 @@ type Failure struct {
 	Code    string
 	Field   string
 	Message string
+	cause   error
 }
 
 func (f *Failure) Error() string { return f.Message }
+
+func (f *Failure) Unwrap() error { return f.cause }
 
 func (f *Failure) Respond(r *web.Request) *web.Response {
 	if r.ExpectsJSON() {
@@ -33,6 +36,12 @@ func notFound() *Failure {
 
 func upstream(message string) *Failure {
 	return &Failure{Status: http.StatusBadGateway, Code: "upstream_error", Message: message}
+}
+
+func upstreamAfter(cause error, message string) *Failure {
+	failure := upstream(message)
+	failure.cause = cause
+	return failure
 }
 
 func invalidRecord() *Failure {

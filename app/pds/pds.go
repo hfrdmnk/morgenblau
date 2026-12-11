@@ -34,6 +34,8 @@ type ConditionalRepo interface {
 
 var ErrCommitAlreadySpent = errors.New("PDS commit refused: a mutation request makes at most one")
 
+var ErrPartlyCommitted = errors.New("the first of two PDS commits landed and the second failed")
+
 type budgetKey struct{}
 
 func WithBudget(ctx context.Context) context.Context {
@@ -128,7 +130,7 @@ func ApplyWritesInTurn(ctx context.Context, sess *atsession.Session, repo Repo, 
 	refund(ctx)
 	thenRefs, err := repo.ApplyWrites(ctx, sess, then)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrPartlyCommitted, err)
 	}
 	return slices.Concat(firstRefs, thenRefs), nil
 }
@@ -147,14 +149,21 @@ func (g Gate) GetLatestCommit(ctx context.Context, sess *atsession.Session, coll
 
 func CommitThenMirror[T any](ctx context.Context, reader *models.User, op string, commit func() (T, error), mirror func(T) error) (T, error) {
 	out, err := commit()
+	if errors.Is(err, ErrPartlyCommitted) {
+		repair(ctx, reader, op+" second commit", err)
+	}
 	if err != nil {
 		return out, err
 	}
 	if err := mirror(out); err != nil {
-		laravel.Report(ctx, fmt.Errorf("%s mirror write failed; reconciling from the PDS: %w", op, err))
-		if err := event.Dispatch(ctx, events.ReaderNeedsSync{UserID: reader.ID, Trigger: events.SyncRepair}); err != nil {
-			laravel.Report(ctx, fmt.Errorf("%s mirror repair dispatch failed; the local index stays stale until the next sync: %w", op, err))
-		}
+		repair(ctx, reader, op+" mirror write", err)
 	}
 	return out, nil
+}
+
+func repair(ctx context.Context, reader *models.User, op string, err error) {
+	laravel.Report(ctx, fmt.Errorf("%s failed; reconciling from the PDS: %w", op, err))
+	if err := event.Dispatch(ctx, events.ReaderNeedsSync{UserID: reader.ID, Trigger: events.SyncRepair}); err != nil {
+		laravel.Report(ctx, fmt.Errorf("%s repair dispatch failed; the local index stays stale until the next sync: %w", op, err))
+	}
 }
