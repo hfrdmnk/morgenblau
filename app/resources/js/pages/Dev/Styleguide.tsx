@@ -4,9 +4,11 @@ import { toast } from 'sonner';
 import {
     ArrowRightIcon,
     CheckIcon,
+    ClockIcon,
     CopyIcon,
     ExternalLinkIcon,
     LoadingIcon,
+    LockIcon,
     TagIcon,
     TrashIcon,
 } from '@/components/icons';
@@ -30,6 +32,7 @@ import {
     ContextMenuSeparator,
     ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { FactCard, FactCards } from '@/components/ui/fact-card';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/components/ui/link';
 import { MarkLine } from '@/components/ui/mark-line';
@@ -43,6 +46,7 @@ import {
 } from '@/components/ui/popover';
 import { StateSymbol } from '@/components/ui/state-symbol';
 import { PostList } from '@/components/ui/post-list';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { SpecimenAside, SpecimenStrip, StateSpecimen, Swatch, ThemeScope } from '@/components/ui/specimen';
 import { Textarea } from '@/components/ui/textarea';
 import { Frame } from '@/design/frame';
@@ -497,6 +501,18 @@ function SurfaceSpecimens() {
                         A distinct elevated surface reserved for temporary context.
                     </Text>
                 </Frame>
+            </Frame>
+            <FactCards>
+                <FactCard icon={<LockIcon size="md" />} title="Blue fact card" tone="blue">
+                    Leads a confirmation with the change the reader is agreeing to.
+                </FactCard>
+                <FactCard icon={<ClockIcon size="md" />} iconLift="low" title="Neutral fact card">
+                    Adds what follows from it. Each icon sits centred on its title.
+                </FactCard>
+            </FactCards>
+            <Frame gap="s" justify="center">
+                <ProgressBar aria-label="Atmosphere progress" max={5} tone="atmosphere" value={2} />
+                <ProgressBar aria-label="Neutral progress" max={5} value={3} />
             </Frame>
         </Frame>
     );

@@ -1,6 +1,7 @@
 import '@inertiajs/core';
 
 import type { GeneratedSource } from '@/lib/add-source';
+import type { Storage } from '@/lib/private-storage';
 import type { ImportBatch, ImportPlan } from '@/lib/source-import';
 
 export type AppProfile = {
@@ -20,6 +21,7 @@ declare module '@inertiajs/core' {
             status?: string | null;
             auth: { user: AppProfile | null };
             publicFollowing?: boolean | null;
+            storage?: Storage | null;
         };
         flashDataType: {
             toast?: string;

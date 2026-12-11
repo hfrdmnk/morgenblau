@@ -1,4 +1,5 @@
 import { NewsletterAddress } from '@/components/newsletter-address';
+import { PrivateStorageSection } from '@/components/private-storage-section';
 import { Link } from '@/components/ui/link';
 import { RadioCard } from '@/components/ui/radio-card';
 import { Frame } from '@/design/frame';
@@ -6,10 +7,11 @@ import { Text } from '@/design/text';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { readerFontLabels, readerFonts, useReaderFont } from '@/hooks/use-reader-font';
 import { DataSettings } from '@/layouts/data-settings';
+import type { PrivateStorage } from '@/lib/private-storage';
 
 const SPECIMEN_FAMILY = { sans: 'sans', serif: 'serif', mono: 'duo' } as const;
 
-export default function Settings() {
+export default function Settings({ privateStorage }: { privateStorage?: PrivateStorage }) {
     const [readerFont, setReaderFont, fontError] = useReaderFont();
     useDocumentTitle('General settings');
 
@@ -20,6 +22,7 @@ export default function Settings() {
                     General settings
                 </Text>
                 <Frame maxWidth="xl" gap="5xl">
+                    {privateStorage ? <PrivateStorageSection data={privateStorage} /> : null}
                     <Frame as="fieldset" gap="xl">
                         <legend>
                             <Text as="span" display="block" size="lg" weight="medium">

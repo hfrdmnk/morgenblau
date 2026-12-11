@@ -33,6 +33,7 @@ export const PATHS = {
     digestRefresh: '/digest/refresh',
     feedback: '/feedback',
     publicFollowing: '/settings/public-following',
+    privateStorage: '/settings/private-storage',
     opmlExport: '/settings/export.opml',
 } as const;
 
