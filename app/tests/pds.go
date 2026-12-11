@@ -185,6 +185,7 @@ func (p *PDS) Put(collection, rkey string, record map[string]any) {
 	defer p.mu.Unlock()
 	p.rev++
 	if p.private && keptPrivate(collection) {
+		p.space.writes++
 		p.setSpace(collection, rkey, record)
 		return
 	}

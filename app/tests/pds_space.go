@@ -69,6 +69,7 @@ func (p *PDS) PutSpace(collection, rkey string, record map[string]any) {
 		p.space = &spaceState{records: map[string]map[string]storedRecord{}}
 	}
 	p.rev++
+	p.space.writes++
 	p.setSpace(collection, rkey, record)
 }
 
