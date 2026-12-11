@@ -201,8 +201,11 @@ func TestAddingACustomizedPublicationWritesTheExistenceRecordAndSidecarInOneComm
 		t.Fatalf("commits = %+v, want one applyWrites with the existence record and sidecar", commits)
 	}
 	existence, sidecar := commits[0].Writes[0], commits[0].Writes[1]
+	if existence.Collection != standardfeed.CollectionSubscription {
+		existence, sidecar = sidecar, existence
+	}
 	if existence.Collection != standardfeed.CollectionSubscription || sidecar.Collection != lexicon.Subscription {
-		t.Fatalf("writes = %+v, want the standard record first", commits[0].Writes)
+		t.Fatalf("writes = %+v, want the standard record and its sidecar", commits[0].Writes)
 	}
 	source, _ := sidecar.Record["source"].(map[string]any)
 	if source["$type"] != lexicon.SourceStandard || source["publication"] != publication || sidecar.Record["title"] != "My Name" || sidecar.Record["primary"] != true {

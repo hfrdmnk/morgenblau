@@ -1,12 +1,16 @@
 package sync_test
 
 import (
+	"net/http"
+	"slices"
 	"testing"
 
 	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
 
 	"app/lexicon"
 	"app/models"
+	"app/standardfeed"
 	"app/syncengine"
 	"app/tests"
 )
@@ -79,5 +83,47 @@ func TestASyncNeverMakesAPrivateReaderPublic(t *testing.T) {
 				t.Errorf("%s reached the PDS during a failed private sync", commit.Method)
 			}
 		})
+	}
+}
+
+func methodsOf(commits []tests.Commit) []string {
+	methods := make([]string, 0, len(commits))
+	for _, commit := range commits {
+		methods = append(methods, commit.Method)
+	}
+	return methods
+}
+
+func TestAFailedCustomizedFollowLeavesOnlyAPrivateOrphanThatTheSyncRemoves(t *testing.T) {
+	client := tests.New(t)
+	queuetest.New(client)
+	reader, user, host := tests.SignIn(t, client)
+	host.KeepPrivate()
+	host.RefuseCommitsAfter(1, http.StatusInternalServerError)
+
+	res := tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/sources"), http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "Example Publication"})
+
+	if len(tests.SessionErrors(res)) == 0 {
+		t.Errorf("response = %d %s, want a reported failure", res.Status, res.Body)
+	}
+	if got := methodsOf(host.Commits()); !slices.Equal(got, []string{"com.atproto.space.applyWrites", "com.atproto.repo.applyWrites"}) {
+		t.Fatalf("commits = %v, want the metadata in the space first, then the public follow", got)
+	}
+	if follows := host.Records(standardfeed.CollectionSubscription); len(follows) != 0 {
+		t.Errorf("public follows = %v, want none after the refused second commit", follows)
+	}
+	if orphans := host.SpaceRecords(lexicon.Subscription); len(orphans) != 1 {
+		t.Fatalf("space = %v, want only the orphaned metadata", orphans)
+	}
+	if subs := readerSubscriptions(t, client.Context(), user.ID); len(subs) != 0 {
+		t.Errorf("subscriptions = %v, want none mirrored", subs)
+	}
+
+	host.RefuseCommitsAfter(0, 0)
+	if run := syncWith(t, client, user, syncengine.Engine{}); run.Status != models.SyncRunDone {
+		t.Fatalf("status = %s, want done", run.Status)
+	}
+	if orphans := host.SpaceRecords(lexicon.Subscription); len(orphans) != 0 {
+		t.Errorf("space = %v, want the sync to remove the orphan", orphans)
 	}
 }

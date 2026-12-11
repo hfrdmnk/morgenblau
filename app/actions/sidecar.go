@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"log/slog"
+	"slices"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 
@@ -16,7 +17,7 @@ import (
 
 func deleteStandardSubscription(ctx context.Context, sess *atsession.Session, repo pds.Repo, publication, sidecarRkey string) error {
 	const op = "unsubscribe: standard subscription"
-	var writes []atprepo.RecordWrite
+	var follows, metadata []atprepo.RecordWrite
 	existence, err := repo.ListRecords(ctx, sess, syntax.NSID(standardfeed.CollectionSubscription))
 	if err != nil {
 		slog.WarnContext(ctx, op+": list failed", "err", err)
@@ -24,7 +25,7 @@ func deleteStandardSubscription(ctx context.Context, sess *atsession.Session, re
 	}
 	for _, rec := range existence {
 		if rec.Value["publication"] == publication {
-			writes = append(writes, atprepo.RecordWrite{Collection: syntax.NSID(standardfeed.CollectionSubscription), Rkey: syntax.RecordKey(atprepo.RkeyFromATURI(rec.URI)), Delete: true})
+			follows = append(follows, atprepo.RecordWrite{Collection: syntax.NSID(standardfeed.CollectionSubscription), Rkey: syntax.RecordKey(atprepo.RkeyFromATURI(rec.URI)), Delete: true})
 		}
 	}
 	if sidecarRkey != "" {
@@ -35,15 +36,15 @@ func deleteStandardSubscription(ctx context.Context, sess *atsession.Session, re
 		}
 		for _, rec := range sidecars {
 			if atprepo.RkeyFromATURI(rec.URI) == sidecarRkey {
-				writes = append(writes, atprepo.RecordWrite{Collection: syntax.NSID(lexicon.Subscription), Rkey: syntax.RecordKey(sidecarRkey), Delete: true})
+				metadata = append(metadata, atprepo.RecordWrite{Collection: syntax.NSID(lexicon.Subscription), Rkey: syntax.RecordKey(sidecarRkey), Delete: true})
 				break
 			}
 		}
 	}
-	if len(writes) == 0 {
+	if len(follows)+len(metadata) == 0 {
 		return nil
 	}
-	if _, err := repo.ApplyWrites(ctx, sess, writes); err != nil {
+	if _, err := pds.ApplyWritesInTurn(ctx, sess, repo, follows, metadata); err != nil {
 		slog.WarnContext(ctx, op+": delete failed", "err", err)
 		return upstream(upstreamPDSError)
 	}
@@ -74,15 +75,15 @@ func writeSidecarPair(ctx context.Context, sess *atsession.Session, repo pds.Rep
 		slog.WarnContext(ctx, spec.SidecarOp, "err", "atomic record creation requires client-chosen rkeys")
 		return out, upstream(upstreamPDSError)
 	}
-	var writes []atprepo.RecordWrite
-	if spec.Existence != nil && spec.ExistenceRkey != "" {
-		writes = append(writes, atprepo.RecordWrite{Collection: spec.ExistenceCollection, Rkey: spec.ExistenceRkey, Record: spec.Existence})
-	}
+	var metadata, follow []atprepo.RecordWrite
 	if spec.Sidecar != nil && spec.ExistingSidecarRkey == "" && spec.SidecarCreateRkey != "" {
-		writes = append(writes, atprepo.RecordWrite{Collection: spec.SidecarCollection, Rkey: spec.SidecarCreateRkey, Record: spec.Sidecar})
+		metadata = append(metadata, atprepo.RecordWrite{Collection: spec.SidecarCollection, Rkey: spec.SidecarCreateRkey, Record: spec.Sidecar})
 	}
-	if len(writes) > 0 {
-		refs, err := repo.ApplyWrites(ctx, sess, writes)
+	if spec.Existence != nil && spec.ExistenceRkey != "" {
+		follow = append(follow, atprepo.RecordWrite{Collection: spec.ExistenceCollection, Rkey: spec.ExistenceRkey, Record: spec.Existence})
+	}
+	if writes := slices.Concat(metadata, follow); len(writes) > 0 {
+		refs, err := pds.ApplyWritesInTurn(ctx, sess, repo, metadata, follow)
 		if err != nil {
 			confirmed, ok := confirmAtomicWrites(ctx, sess, repo, writes)
 			if !ok {

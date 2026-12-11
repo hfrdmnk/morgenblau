@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -63,6 +64,12 @@ func spend(ctx context.Context) error {
 	return nil
 }
 
+func refund(ctx context.Context) {
+	if remaining, _ := ctx.Value(budgetKey{}).(*atomic.Int64); remaining != nil {
+		remaining.Add(1)
+	}
+}
+
 func (g Gate) CreateRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any) (*atprepo.RecordRef, error) {
 	if err := spend(ctx); err != nil {
 		return nil, err
@@ -102,7 +109,28 @@ func (g Gate) ApplyWrites(ctx context.Context, sess *atsession.Session, writes [
 	if err := spend(ctx); err != nil {
 		return nil, err
 	}
-	return g.Repo.ApplyWrites(ctx, sess, writes)
+	refs, err := g.Repo.ApplyWrites(ctx, sess, writes)
+	if errors.Is(err, atprepo.ErrSplitWrite) {
+		refund(ctx)
+	}
+	return refs, err
+}
+
+func ApplyWritesInTurn(ctx context.Context, sess *atsession.Session, repo Repo, first, then []atprepo.RecordWrite) ([]*atprepo.RecordRef, error) {
+	refs, err := repo.ApplyWrites(ctx, sess, slices.Concat(first, then))
+	if !errors.Is(err, atprepo.ErrSplitWrite) {
+		return refs, err
+	}
+	firstRefs, err := repo.ApplyWrites(ctx, sess, first)
+	if err != nil {
+		return nil, err
+	}
+	refund(ctx)
+	thenRefs, err := repo.ApplyWrites(ctx, sess, then)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(firstRefs, thenRefs), nil
 }
 
 func (g Gate) ListRecords(ctx context.Context, sess *atsession.Session, collection syntax.NSID) ([]atprepo.ListedRecord, error) {

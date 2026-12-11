@@ -37,7 +37,7 @@ type pdsRoute struct {
 	bulk       bool
 	reported   func(t *testing.T, env routeEnv) bool
 	pdsAfter   func(t *testing.T, pds *tests.PDS)
-	publicOnly string
+	split      bool
 }
 
 type storageMode struct {
@@ -50,8 +50,6 @@ var storageModes = []storageMode{
 	{name: "private", prepare: (*tests.PDS).KeepPrivate},
 }
 
-const twoCommitFollow = "a customized Standardfeed follow keeps its metadata private and its follow public, which takes two commits"
-
 var pdsRoutes = []pdsRoute{
 	{
 		name: "add feed", pattern: "POST /sources", method: http.MethodPost, path: "/sources",
@@ -61,10 +59,10 @@ var pdsRoutes = []pdsRoute{
 	{
 		name: "add customized publication", pattern: "POST /sources", method: http.MethodPost, path: "/sources",
 		body:       map[string]any{"publication": publication, "title": "Example Publication", "tags": []string{"news"}},
-		maxCommits: 1, mirrors: true, publicOnly: twoCommitFollow,
+		maxCommits: 1, mirrors: true, split: true,
 		pdsAfter: func(t *testing.T, pds *tests.PDS) {
-			if len(pds.Records(standardfeed.CollectionSubscription)) != 1 || len(pds.Records(lexicon.Subscription)) != 1 {
-				t.Errorf("PDS = %v %v, want the existence record and its sidecar", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription))
+			if len(pds.Records(standardfeed.CollectionSubscription)) != 1 || len(pds.Records(lexicon.Subscription))+len(pds.SpaceRecords(lexicon.Subscription)) != 1 {
+				t.Errorf("PDS = %v %v %v, want the existence record and its sidecar", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription), pds.SpaceRecords(lexicon.Subscription))
 			}
 		},
 	},
@@ -106,10 +104,10 @@ var pdsRoutes = []pdsRoute{
 	{
 		name: "remove publication with duplicate and sidecar", pattern: "DELETE /sources/{rkey}", method: http.MethodDelete, path: "/sources/3std",
 		seed:       seedPublicationRoute,
-		maxCommits: 1, mirrors: true, publicOnly: twoCommitFollow,
+		maxCommits: 1, mirrors: true, split: true,
 		pdsAfter: func(t *testing.T, pds *tests.PDS) {
-			if len(pds.Records(standardfeed.CollectionSubscription)) != 0 || len(pds.Records(lexicon.Subscription)) != 0 {
-				t.Errorf("PDS = %v %v, want the existence records and sidecar gone", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription))
+			if len(pds.Records(standardfeed.CollectionSubscription)) != 0 || len(pds.Records(lexicon.Subscription))+len(pds.SpaceRecords(lexicon.Subscription)) != 0 {
+				t.Errorf("PDS = %v %v %v, want the existence records and sidecar gone", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription), pds.SpaceRecords(lexicon.Subscription))
 			}
 		},
 	},
@@ -146,6 +144,13 @@ var pdsRoutes = []pdsRoute{
 	},
 }
 
+func (route pdsRoute) commitsIn(mode storageMode) int {
+	if route.split && mode.name == "private" {
+		return route.maxCommits + 1
+	}
+	return route.maxCommits
+}
+
 func seedSaveRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
 	pds.Put(lexicon.Save, "3save", map[string]any{"itemUrl": "https://blog.example.com/post", "createdAt": seededAt})
 	client.Create(factories.Save.For("user", user), func(s *models.Save) {
@@ -180,9 +185,6 @@ func eachRoute(t *testing.T, run func(t *testing.T, route pdsRoute, mode storage
 	for _, mode := range storageModes {
 		for _, route := range pdsRoutes {
 			t.Run(mode.name+"/"+route.name, func(t *testing.T) {
-				if mode.name == "private" && route.publicOnly != "" {
-					t.Skip(route.publicOnly)
-				}
 				run(t, route, mode)
 			})
 		}
@@ -263,8 +265,8 @@ func TestPDSRoutesCommitAtMostOnceThenMirror(t *testing.T) {
 		if route.reported != nil && route.reported(t, env) {
 			t.Errorf("a source reported a failure; a bulk route commits every source it was given")
 		}
-		if got := len(env.pds.Commits()); got > route.maxCommits {
-			t.Errorf("PDS commits = %d, want at most %d; one commit per request keeps a reported failure meaning nothing committed (law 1)", got, route.maxCommits)
+		if got, want := len(env.pds.Commits()), route.commitsIn(mode); got > want {
+			t.Errorf("PDS commits = %d, want at most %d; one commit per request keeps a reported failure meaning nothing committed (law 1)", got, want)
 		}
 		if changed := snapshot(t, env.client) != before; changed != route.mirrors {
 			t.Errorf("index changed = %v, want %v", changed, route.mirrors)
@@ -319,8 +321,12 @@ func TestPDSRoutesReportACommittedWriteWhenTheMirrorFails(t *testing.T) {
 		if len(env.pds.Commits()) == 0 {
 			t.Fatal("no PDS commit reached the PDS")
 		}
-		if got, want := repairs(env), len(env.pds.Commits()); got != want {
-			t.Errorf("repair dispatches = %d, want %d, one per committed write", got, want)
+		want := 1
+		if route.bulk {
+			want = len(env.pds.Commits())
+		}
+		if got := repairs(env); got != want {
+			t.Errorf("repair dispatches = %d, want %d, one per mirrored write", got, want)
 		}
 	})
 }

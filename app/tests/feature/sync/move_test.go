@@ -2,6 +2,7 @@ package sync_test
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"go.laravel.com/laraveltest"
@@ -187,6 +188,46 @@ func TestAnEditedThenDeletedRecordDoesNotComeBack(t *testing.T) {
 	}
 	if space := env.pds.SpaceRecords(lexicon.Save); space["3edit"] != nil {
 		t.Errorf("the move copied the deleted 3edit back into the space: %v", space["3edit"])
+	}
+	assertNoPublicReadingRecords(t, env.pds)
+}
+
+func TestAReaderFollowsAndRemovesACustomizedPublicationDuringTheMove(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
+	env.mirror(t)
+	run := env.startMove(t)
+
+	before := len(env.pds.Commits())
+	env.request(t, http.MethodPost, "/sources", map[string]any{"publication": publication, "title": "Example Publication"})
+	if got := methodsOf(env.pds.Commits()[before:]); !slices.Equal(got, []string{"com.atproto.space.applyWrites", "com.atproto.repo.applyWrites"}) {
+		t.Fatalf("follow commits = %v, want the metadata in the space first, then the public follow", got)
+	}
+	if len(env.pds.SpaceRecords(lexicon.Subscription)) != 1 || len(env.pds.Records(standardfeed.CollectionSubscription)) != 1 || len(env.pds.Records(lexicon.Subscription)) != 0 {
+		t.Fatalf("space %v, public %v %v; want the metadata private and the follow public", env.pds.SpaceRecords(lexicon.Subscription), env.pds.Records(standardfeed.CollectionSubscription), env.pds.Records(lexicon.Subscription))
+	}
+	var rkey string
+	for key := range readerSubscriptions(t, env.client.Context(), env.user.ID) {
+		rkey = key
+	}
+
+	before = len(env.pds.Commits())
+	env.request(t, http.MethodDelete, "/sources/"+rkey, nil)
+	if got := methodsOf(env.pds.Commits()[before:]); !slices.Equal(got, []string{"com.atproto.repo.applyWrites", "com.atproto.space.applyWrites"}) {
+		t.Fatalf("removal commits = %v, want the public follow removed first, then the metadata", got)
+	}
+	if len(env.pds.SpaceRecords(lexicon.Subscription)) != 0 || len(env.pds.Records(standardfeed.CollectionSubscription)) != 0 {
+		t.Fatalf("space %v, public %v; want both gone", env.pds.SpaceRecords(lexicon.Subscription), env.pds.Records(standardfeed.CollectionSubscription))
+	}
+	if subs := readerSubscriptions(t, env.client.Context(), env.user.ID); len(subs) != 0 {
+		t.Errorf("subscriptions = %v, want none", subs)
+	}
+
+	if run = env.runMove(t, run); run.Status != models.SyncRunDone {
+		t.Fatalf("move = %s, want done", run.Status)
+	}
+	if subs := env.pds.SpaceRecords(lexicon.Subscription); len(subs) != 0 {
+		t.Errorf("space subscriptions = %v, want the removed metadata not back", subs)
 	}
 	assertNoPublicReadingRecords(t, env.pds)
 }
