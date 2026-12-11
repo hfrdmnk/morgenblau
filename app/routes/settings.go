@@ -9,6 +9,7 @@ import (
 	"app/handlers/feedback"
 	"app/handlers/followinglists"
 	"app/handlers/generalsettings"
+	"app/handlers/importgrants"
 	"app/handlers/importplans"
 	"app/handlers/imports"
 	"app/handlers/privatestorage"
@@ -31,6 +32,8 @@ func settings(route *routing.Router, cfg *config.Config) {
 	session.JSON().Get("/settings/export.opml", exports.Show)
 	session.Post("/sources/import/prepare", importplans.Store)
 	session.Post("/sources/import", imports.Store)
+	session.Post("/sources/import/private", importgrants.Store)
+	session.Get("/sources/import/private", importgrants.Show)
 	session.Post("/settings/private-storage", privatestorage.Store)
 }
 

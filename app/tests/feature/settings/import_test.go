@@ -203,7 +203,7 @@ func TestPreparingFromAnotherAppReadsItsRecordsFromThePDS(t *testing.T) {
 
 			env.pds.Close()
 			submit(t, env.reader, "/sources/import/prepare", map[string]any{"provider": provider}).
-				AssertInvalidMessage("upstream_error", "Could not read subscriptions from your PDS")
+				AssertInvalidMessage("upstream_error", "Could not read the subscriptions in your account. Try again.")
 		})
 	}
 }
@@ -258,7 +258,7 @@ func TestImportReportsEachSourceThatFailsToCommit(t *testing.T) {
 
 	got := env.importSources(t, importSource{FeedURL: exampleFeed}, importSource{FeedURL: otherFeed})
 
-	if got.Added != 0 || len(got.Failures) != 2 || got.Failures[0].FeedURL != exampleFeed || got.Failures[0].Message != "Could not confirm the PDS write. Retry safely to check or finish this source." {
+	if got.Added != 0 || len(got.Failures) != 2 || got.Failures[0].FeedURL != exampleFeed || got.Failures[0].Message != "Could not confirm that this source was saved. Retry safely to check or finish it." {
 		t.Errorf("result = %#v, want each source reported as failed", got)
 	}
 	env.client.AssertDatabaseCount("subscriptions", 0)
@@ -287,7 +287,7 @@ func TestImportLeavesARecordWithInvalidMetadataAlone(t *testing.T) {
 
 	got := env.importSources(t, importSource{FeedURL: exampleFeed})
 
-	want := []importFailure{{FeedURL: exampleFeed, Message: "An existing subscription has invalid metadata. Repair or remove it in your PDS before importing this source."}}
+	want := []importFailure{{FeedURL: exampleFeed, Message: "Your existing subscription to this source has details Morgenblau can’t read, so it left the source as it is."}}
 	if !reflect.DeepEqual(got.Failures, want) || len(env.pds.Commits()) != 0 {
 		t.Errorf("result = %#v, commits = %v", got, env.pds.Commits())
 	}

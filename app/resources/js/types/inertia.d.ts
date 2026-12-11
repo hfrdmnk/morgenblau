@@ -2,7 +2,7 @@ import '@inertiajs/core';
 
 import type { GeneratedSource } from '@/lib/add-source';
 import type { Storage } from '@/lib/private-storage';
-import type { ImportBatch, ImportPlan } from '@/lib/source-import';
+import type { ImportBatch, ImportPlan, ListProvider } from '@/lib/source-import';
 
 export type AppProfile = {
     did: string;
@@ -30,6 +30,7 @@ declare module '@inertiajs/core' {
             newsletterSaveId?: string;
             saved?: { rkey: string; tags: string[] };
             importPlan?: ImportPlan;
+            importFailure?: { provider: ListProvider; message: string };
             imported?: ImportBatch;
         };
     }

@@ -10,7 +10,18 @@ export type ImportSource = {
     tags?: string[];
 };
 
-export type ImportPlan = { sources: ImportSource[]; warnings: string[] };
+export type ImportProvider = 'opml' | 'youtube' | 'skyreader' | 'glean';
+export type ListProvider = Extract<ImportProvider, 'skyreader' | 'glean'>;
+export type PrivateList = 'ask' | 'read' | 'declined' | 'unsupported' | 'unreadable';
+
+export const LIST_NAMES: Record<ListProvider, string> = { skyreader: 'Skyreader', glean: 'Glean' };
+
+export type ImportPlan = {
+    sources: ImportSource[];
+    warnings: string[];
+    provider?: ListProvider;
+    privateList?: PrivateList;
+};
 export type ImportBatch = {
     added: number;
     updated: number;
@@ -23,8 +34,6 @@ export type ImportOutcome = ImportBatch & {
     error?: string;
 };
 
-export type ImportProvider = 'opml' | 'youtube' | 'skyreader' | 'glean';
-
 const IMPORT_PROPS = ['pendingFetches'];
 
 export async function prepareImport(body: {
@@ -36,6 +45,10 @@ export async function prepareImport(body: {
     const plan = page.flash.importPlan;
     if (!plan) throw new Error('Couldn’t read these sources. Try again.');
     return plan;
+}
+
+export async function allowPrivateList(provider: ListProvider): Promise<void> {
+    await submit('post', PATHS.importPrivate, { data: { provider } });
 }
 
 async function importBatch(sources: ImportSource[]): Promise<ImportBatch> {

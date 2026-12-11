@@ -24,6 +24,7 @@ export const PATHS = {
     siteProfile: '/sources/profile',
     sourceImport: '/sources/import',
     importPrepare: '/sources/import/prepare',
+    importPrivate: '/sources/import/private',
     newsletterSources: '/sources/newsletters',
     webSources: '/web-sources',
     saves: '/saves',

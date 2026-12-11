@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -47,19 +48,33 @@ func (w SpaceWriter) Probe(ctx context.Context, sess *atsession.Session) (SpaceS
 }
 
 func spacesUnavailable(err error) bool {
+	return HostLacksSpaces(err) || SpaceAccessMissing(err) || IsAPIError(err, "InvalidToken")
+}
+
+func HostLacksSpaces(err error) bool {
+	var apiErr *atclient.APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	switch {
+	case apiErr.Name == "MethodNotImplemented", apiErr.Name == "MethodNotFound":
+		return true
+	case apiErr.Name == "InvalidRequest" && strings.HasPrefix(apiErr.Message, "No service configured"):
+		return true
+	}
+	return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusNotImplemented
+}
+
+func SpaceAccessMissing(err error) bool {
 	var apiErr *atclient.APIError
 	if !errors.As(err, &apiErr) {
 		return false
 	}
 	switch apiErr.Name {
-	case "MethodNotImplemented", "MethodNotFound", "InvalidToken", "ScopeMissingError":
+	case "ScopeMissingError", "InsufficientScope", "NotAuthorized":
 		return true
 	}
-	switch apiErr.StatusCode {
-	case http.StatusForbidden, http.StatusNotFound, http.StatusNotImplemented:
-		return true
-	}
-	return false
+	return apiErr.StatusCode == http.StatusForbidden
 }
 
 func (w SpaceWriter) CreateSpace(ctx context.Context, sess *atsession.Session) error {

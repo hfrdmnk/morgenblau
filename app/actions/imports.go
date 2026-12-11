@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	laravel "go.laravel.com"
 	"go.laravel.com/date"
@@ -26,6 +27,7 @@ import (
 	"app/atsession"
 	"app/lexicon"
 	"app/models"
+	"app/oauth/scopes"
 	"app/opml"
 	"app/pds"
 )
@@ -37,7 +39,7 @@ type ImportSource struct {
 	Tags    []string `json:"tags,omitempty"`
 }
 
-const unreadableSubscriptions = "Could not read subscriptions from your PDS"
+const unreadableSubscriptions = "Could not read the subscriptions in your account. Try again."
 
 func ExportOPML(ctx context.Context, sess *atsession.Session) (string, error) {
 	records, err := atprepo.SessionWriter{}.ListRecords(ctx, sess, syntax.NSID(lexicon.Subscription))
@@ -95,9 +97,19 @@ func recordTags(record map[string]any) []string {
 }
 
 type ImportPlan struct {
-	Sources  []ImportSource `json:"sources"`
-	Warnings []string       `json:"warnings"`
+	Sources     []ImportSource `json:"sources"`
+	Warnings    []string       `json:"warnings"`
+	Provider    string         `json:"provider,omitempty"`
+	PrivateList string         `json:"privateList,omitempty"`
 }
+
+const (
+	PrivateListAsk         = "ask"
+	PrivateListRead        = "read"
+	PrivateListDeclined    = "declined"
+	PrivateListUnsupported = "unsupported"
+	PrivateListUnreadable  = "unreadable"
+)
 
 type ImportFailure struct {
 	FeedURL string `json:"feedUrl"`
@@ -115,13 +127,10 @@ const (
 	MaxImportBatch        = 5
 	importTimeout         = 20 * time.Second
 	importAttempts        = 3
-	importConflictMessage = "Your subscriptions changed during import. Retry to merge with the latest records."
+	importConflictMessage = "Your subscriptions changed during the import. Retry to merge with the latest changes."
 )
 
-var (
-	youtubeChannelID = regexp.MustCompile(`^UC[A-Za-z0-9_-]{22}$`)
-	importProviders  = map[string]string{"skyreader": "app.skyreader.feed.subscription", "glean": "at.glean.subscription"}
-)
+var youtubeChannelID = regexp.MustCompile(`^UC[A-Za-z0-9_-]{22}$`)
 
 func PrepareImport(ctx context.Context, sess *atsession.Session, provider, opmlDocument, csvDocument string) (ImportPlan, error) {
 	switch provider {
@@ -138,18 +147,84 @@ func PrepareImport(ctx context.Context, sess *atsession.Session, provider, opmlD
 	case "youtube":
 		return parseYouTubeCSV(csvDocument)
 	}
-	collection, ok := importProviders[provider]
+	list, ok := scopes.ImportLists[provider]
 	if !ok {
 		return ImportPlan{}, fmt.Errorf("import: unknown provider %q", provider)
 	}
-	records, err := atprepo.SessionWriter{}.ListRecords(ctx, sess, syntax.NSID(collection))
+	private, state := readPrivateList(ctx, sess, list)
+	if state == PrivateListAsk {
+		return ImportPlan{Sources: []ImportSource{}, Warnings: []string{}, Provider: provider, PrivateList: state}, nil
+	}
+	return planListImport(ctx, sess, provider, private, state)
+}
+
+func PrepareGrantedImport(ctx context.Context, sess, grant *atsession.Session, provider string, grantErr error) (ImportPlan, error) {
+	list, ok := scopes.ImportLists[provider]
+	if !ok {
+		return ImportPlan{}, fmt.Errorf("import: unknown provider %q", provider)
+	}
+	if grantErr != nil {
+		slog.InfoContext(ctx, "import: no grant to read the private list", "provider", provider, "err", grantErr)
+		return planListImport(ctx, sess, provider, nil, grantRefusal(grantErr))
+	}
+	private, state := readPrivateList(ctx, grant, list)
+	if state == PrivateListAsk {
+		state = PrivateListUnreadable
+	}
+	return planListImport(ctx, sess, provider, private, state)
+}
+
+func grantRefusal(err error) string {
+	callbackErr, ok := errors.AsType[*oauth.AuthRequestCallbackError](err)
+	switch {
+	case ok && callbackErr.ErrorCode == "access_denied":
+		return PrivateListDeclined
+	case ok && callbackErr.ErrorCode == "invalid_scope":
+		return PrivateListUnsupported
+	}
+	return PrivateListUnreadable
+}
+
+func readPrivateList(ctx context.Context, sess *atsession.Session, list scopes.ImportList) ([]atprepo.ListedRecord, string) {
+	space := atprepo.SpaceWriter{Type: syntax.NSID(list.SpaceType), Skey: "self"}
+	collection := syntax.NSID(list.Collection)
+	records, err := space.ListRecords(ctx, sess, collection)
+	switch {
+	case err == nil:
+	case atprepo.IsAPIError(err, "SpaceNotFound"), atprepo.IsAPIError(err, "SpaceDeleted"):
+		return nil, PrivateListRead
+	case atprepo.HostLacksSpaces(err):
+		return nil, PrivateListUnsupported
+	case atprepo.SpaceAccessMissing(err):
+		return nil, PrivateListAsk
+	default:
+		slog.WarnContext(ctx, "import: list the private list failed", "list", list.SpaceType, "err", err)
+		return nil, PrivateListUnreadable
+	}
+	for i, record := range records {
+		if record.Value != nil {
+			continue
+		}
+		full, err := space.GetRecord(ctx, sess, collection, syntax.RecordKey(atprepo.RkeyFromATURI(record.URI)))
+		if err != nil {
+			slog.WarnContext(ctx, "import: get a private record without a value failed", "list", list.SpaceType, "err", err)
+			return nil, PrivateListUnreadable
+		}
+		records[i].Value = full.Value
+	}
+	return records, PrivateListRead
+}
+
+func planListImport(ctx context.Context, sess *atsession.Session, provider string, private []atprepo.ListedRecord, state string) (ImportPlan, error) {
+	list := scopes.ImportLists[provider]
+	public, err := atprepo.SessionWriter{}.ListRecords(ctx, sess, syntax.NSID(list.Collection))
 	if err != nil {
 		slog.WarnContext(ctx, "import: list foreign subscriptions failed", "provider", provider, "err", err)
 		return ImportPlan{}, upstream(unreadableSubscriptions)
 	}
 	var sources []ImportSource
 	var warnings []string
-	for _, record := range records {
+	for _, record := range slices.Concat(public, private) {
 		v := record.Value
 		if kind := recordString(v, "sourceType"); provider == "skyreader" && kind != "" && kind != "rss" {
 			warnings = append(warnings, "Skipped a Skyreader source that is not an RSS or Atom feed")
@@ -167,6 +242,7 @@ func PrepareImport(ctx context.Context, sess *atsession.Session, provider, opmlD
 	}
 	plan := prepareImportSources(withHTTPS(ctx, sources))
 	plan.Warnings = append(plan.Warnings, warnings...)
+	plan.Provider, plan.PrivateList = provider, state
 	return plan, nil
 }
 
@@ -218,12 +294,12 @@ func importSubscription(ctx context.Context, reader *models.User, sess *atsessio
 		head, err := repo.GetLatestCommit(ctx, sess, syntax.NSID(lexicon.Subscription))
 		if err != nil {
 			laravel.Report(ctx, fmt.Errorf("import: read the PDS repository head: %w", err))
-			return "", errors.New("Could not read your PDS repository head. Please retry.")
+			return "", errors.New("Could not read your account. Please retry.")
 		}
 		records, err := repo.ListRecords(ctx, sess, syntax.NSID(lexicon.Subscription))
 		if err != nil {
 			laravel.Report(ctx, fmt.Errorf("import: list existing PDS subscriptions: %w", err))
-			return "", errors.New("Could not read existing subscriptions from your PDS. Please retry.")
+			return "", errors.New("Could not read the subscriptions already in your account. Please retry.")
 		}
 		old, found, err := existingImportSubscription(records, append([]string{incoming.FeedURL}, feedAliases(ctx, incoming.FeedURL)...))
 		if err != nil {
@@ -329,7 +405,7 @@ func writeImportSubscription(ctx context.Context, reader *models.User, sess *ats
 		return "", errors.New(importConflictMessage)
 	case err != nil:
 		slog.WarnContext(ctx, "subscription import: PDS write failed", "err", err)
-		return "", errors.New("Could not confirm the PDS write. Retry safely to check or finish this source.")
+		return "", errors.New("Could not confirm that this source was saved. Retry safely to check or finish it.")
 	}
 	if feedID != 0 {
 		startFetch(ctx, reader.ID, feedID)
@@ -354,7 +430,7 @@ func existingImportSubscription(records []atprepo.ListedRecord, feedURLs []strin
 		}
 	}
 	if !found && invalidRecord {
-		return chosen, false, errors.New("An existing subscription has invalid metadata. Repair or remove it in your PDS before importing this source.")
+		return chosen, false, errors.New("Your existing subscription to this source has details Morgenblau can’t read, so it left the source as it is.")
 	}
 	return chosen, found, nil
 }

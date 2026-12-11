@@ -17,6 +17,56 @@ type spaceState struct {
 	writes  int
 }
 
+const grantToken = "Bearer grant-"
+
+func (p *PDS) PutForeign(spaceType, collection, rkey string, record map[string]any) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.foreign == nil {
+		p.foreign = map[string]map[string]storedRecord{}
+	}
+	if p.foreign[spaceType] == nil {
+		p.foreign[spaceType] = map[string]storedRecord{}
+	}
+	p.rev++
+	p.foreign[spaceType][collection+"/"+rkey] = storedRecord{cid: "bafyforeign" + rkey, value: record}
+}
+
+func (p *PDS) LackSpacesLikeAnOlderHost() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.noSpaceService = true
+}
+
+func (p *PDS) serveForeignSpace(w http.ResponseWriter, r *http.Request, method, spaceType string) {
+	if !strings.HasPrefix(r.Header.Get("Authorization"), grantToken) {
+		fail(w, http.StatusForbidden, "ScopeMissingError")
+		return
+	}
+	if method != "com.atproto.space.listRecords" {
+		fail(w, http.StatusBadRequest, "InvalidRequest")
+		return
+	}
+	query := r.URL.Query()
+	records := []map[string]any{}
+	for _, key := range slices.Sorted(maps.Keys(p.foreign[spaceType])) {
+		collection, rkey, _ := strings.Cut(key, "/")
+		if collection == query.Get("collection") {
+			record := p.foreign[spaceType][key]
+			records = append(records, map[string]any{"collection": collection, "rkey": rkey, "cid": record.cid, "value": record.value})
+		}
+	}
+	reply(w, map[string]any{"records": records})
+}
+
+func spaceTypeOf(space string) string {
+	parts := strings.Split(strings.TrimPrefix(space, "at:space/"), "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[1]
+}
+
 func (p *PDS) SupportSpaces() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -100,6 +150,10 @@ func keptPrivate(collection string) bool {
 }
 
 func (p *PDS) serveSpace(w http.ResponseWriter, r *http.Request, method string) {
+	if spaceType := spaceTypeOf(r.URL.Query().Get("space")); spaceType != "" && spaceType != lexicon.Personal {
+		p.serveForeignSpace(w, r, method, spaceType)
+		return
+	}
 	if p.spaceDenied {
 		fail(w, http.StatusForbidden, "ScopeMissingError")
 		return

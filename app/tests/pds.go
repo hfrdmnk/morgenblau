@@ -58,6 +58,9 @@ type PDS struct {
 	spaceDenied    bool
 	space          *spaceState
 	spaceCreations int
+	foreign        map[string]map[string]storedRecord
+	noSpaceService bool
+	requested      []string
 }
 
 type Commit struct {
@@ -230,6 +233,9 @@ func (p *PDS) serve(w http.ResponseWriter, r *http.Request) {
 		p.didDocument(w, syntax.DID("did:"+did))
 		return
 	}
+	if p.serveOAuth(w, r) {
+		return
+	}
 	method, ok := strings.CutPrefix(r.URL.Path, "/xrpc/")
 	if !ok {
 		http.NotFound(w, r)
@@ -237,6 +243,10 @@ func (p *PDS) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.spaces && isSpaceMethod(method) {
 		p.serveSpace(w, r, method)
+		return
+	}
+	if p.noSpaceService && isSpaceMethod(method) {
+		failWith(w, http.StatusBadRequest, "InvalidRequest", "No service configured for "+method)
 		return
 	}
 	query := r.URL.Query()
@@ -495,7 +505,11 @@ func reply(w http.ResponseWriter, body any) {
 }
 
 func fail(w http.ResponseWriter, status int, name string) {
+	failWith(w, status, name, name)
+}
+
+func failWith(w http.ResponseWriter, status int, name, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"error": name, "message": name})
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"error": name, "message": message})
 }

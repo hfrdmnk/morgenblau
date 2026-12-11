@@ -49,4 +49,15 @@ Newsletter addresses, sources, messages, assets and saves are server-owned and s
 - Private saves: `TestNewsletterSaveStaysPrivateWhenTheMessageHasAPublicWebURL`.
 - Remote images: `TestBlockedNewsletterBodyFetchesNothingRemote` in `newsletters/mime_test.go`, `TestRemoteImagePermissionIsRememberedPerMessage` and `TestRemoteImagesLoadOnlyForTheMessageTheReaderAllows`.
 
+## 4. Another app's private list is read once, with a grant sign-in never asks for
+
+Importing from Skyreader or Glean reads that app's private list only after the reader agrees in Morgenblau and then on their host's consent screen, with a read-only `space:` scope for that one space. Sign-in never requests it and `blue.morgen.access` never grants it. The token reads the list in the request that receives it, is revoked there, and never reaches `oauth_sessions`, so no queued job or later request can use it. Morgenblau never writes to another app's space.
+
+[`oauth/scopes/scopes.go`](oauth/scopes/scopes.go) owns `ImportLists` and the declared scopes; [`oauth/grants/grants.go`](oauth/grants/grants.go) owns the trip and keeps its token in memory; [`handlers/importgrants/`](handlers/importgrants/) owns the routes, and `PrepareGrantedImport` in [`actions/imports.go`](actions/imports.go) only lists records.
+
+**Enforced by:**
+
+- Sign-in asks for nothing else: `TestOrdinarySignInNeverAsksForAnotherAppsList` in [`tests/feature/oauth_client_test.go`](tests/feature/oauth_client_test.go) captures the scopes the real sign-in and the real import trip send to the host, and expects a stray import callback to store no session.
+- One read, then revoked: `TestAPrivateSkyreaderListIsImportedAfterTheReaderAllowsIt` in [`tests/feature/settings/import_private_test.go`](tests/feature/settings/import_private_test.go) expects nothing requested before the reader agrees, the grant revoked once read, no new stored session and no commit.
+
 An intentional change to a law updates [SPEC.md](../SPEC.md), this file, and the checks that enforce it together.

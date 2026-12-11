@@ -1,19 +1,26 @@
+import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { describeMutationError } from '@/lib/api';
 import {
+    allowPrivateList,
     importSources,
     prepareImport,
     type ImportOutcome,
     type ImportPlan,
     type ImportProvider,
+    type ListProvider,
+    type PrivateList,
 } from '@/lib/source-import';
 
 export type ImportState =
     | { kind: 'idle' }
     | { kind: 'preparing'; provider: string }
     | { kind: 'failed'; provider: string; message: string }
+    | { kind: 'asking'; provider: ListProvider }
+    | { kind: 'leaving'; provider: ListProvider }
+    | { kind: 'unread'; provider: ListProvider; privateList: Exclude<PrivateList, 'ask' | 'read'> }
     | { kind: 'confirm'; plan: ImportPlan }
     | { kind: 'importing'; completed: number; total: number }
     | { kind: 'done'; outcome: ImportOutcome };
@@ -32,13 +39,24 @@ function preparationError(error: unknown) {
 }
 
 function confirmPlan(plan: ImportPlan): ImportState {
+    const { provider, privateList } = plan;
+    if (provider && privateList === 'ask') return { kind: 'asking', provider };
     if (plan.sources.length > 0) return { kind: 'confirm', plan };
+    if (provider && privateList && privateList !== 'read' && privateList !== 'ask')
+        return { kind: 'unread', provider, privateList };
     toast('No sources to import');
     return { kind: 'idle' };
 }
 
+function returnedState(flash: ReturnType<typeof usePage>['flash']): ImportState {
+    if (flash.importFailure) return { kind: 'failed', ...flash.importFailure };
+    if (flash.importPlan) return confirmPlan(flash.importPlan);
+    return { kind: 'idle' };
+}
+
 export function useSourceImport() {
-    const [state, setState] = useState<ImportState>({ kind: 'idle' });
+    const { flash } = usePage();
+    const [state, setState] = useState<ImportState>(() => returnedState(flash));
     const request = useRef<AbortController | null>(null);
     useEffect(() => () => request.current?.abort(), []);
 
@@ -104,9 +122,19 @@ export function useSourceImport() {
         }
     }
 
+    async function allow(provider: ListProvider) {
+        setState({ kind: 'leaving', provider });
+        try {
+            await allowPrivateList(provider);
+        } catch (error) {
+            setState({ kind: 'failed', provider, message: preparationError(error) });
+        }
+    }
+
     return {
         state,
         prepare,
+        allow,
         startImport,
         cancel: () => setState({ kind: 'idle' }),
     };
