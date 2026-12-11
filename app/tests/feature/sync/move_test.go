@@ -269,6 +269,29 @@ func TestOneCommitDuringTheMoveCanDropAPublicDuplicateBesideARecordInTheSpace(t 
 	}
 }
 
+func TestARefusedCommitDuringTheMoveKeepsThePublicDuplicateListed(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Subscription, "3sub", rssRecord(httpFeedURL))
+	env.pds.Put(lexicon.Subscription, "3twin", rssRecord(httpsFeedURL))
+	save := saveRecord("https://blog.example.com/post")
+	save["feedUrl"] = httpFeedURL
+	env.pds.Put(lexicon.Save, "3save", save)
+	env.mirror(t)
+	if _, err := db.Table("feeds").WhereEq("feed_url", httpFeedURL).Update(env.client.Context(), db.Values{"serves_https": true}); err != nil {
+		t.Fatal(err)
+	}
+	env.startMove(t)
+	env.request(t, http.MethodPatch, "/saves/3save", map[string]any{"tags": []string{"later"}})
+
+	env.pds.RefuseCommitsAfter(0, http.StatusInternalServerError)
+	syncWith(t, env.client, env.user, syncengine.Engine{})
+	syncWith(t, env.client, env.user, syncengine.Engine{})
+
+	if subs := readerSubscriptions(t, env.client.Context(), env.user.ID); subs["3sub"].ID == 0 {
+		t.Errorf("subscriptions = %v, want the public duplicate still listed after the refused commit", subs)
+	}
+}
+
 func TestAMoveThatFailsPartwayRerunsAndRemovesWhatTheReaderDeletedMeanwhile(t *testing.T) {
 	env := switchable(t)
 	env.pds.Put(lexicon.Save, "3copied", saveRecord("https://example.com/copied"))

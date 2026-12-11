@@ -313,17 +313,22 @@ func (m movingRepo) ApplyWrites(ctx context.Context, sess *atsession.Session, wr
 	case public > 0:
 		return nil, atprepo.ErrSplitWrite
 	}
-	leaving := slices.DeleteFunc(slices.Clone(located), func(write atprepo.RecordWrite) bool { return !write.Delete })
+	spaceWrites := slices.Clone(located)
+	var publicOnly []atprepo.RecordWrite
+	for _, i := range slices.Backward(publicDeletes) {
+		publicOnly = append(publicOnly, located[i])
+		spaceWrites = slices.Delete(spaceWrites, i, i+1)
+	}
+	leaving := slices.DeleteFunc(slices.Clone(spaceWrites), func(write atprepo.RecordWrite) bool { return !write.Delete })
 	if err := rememberMoved(ctx, m.reader.ID, leaving); err != nil {
 		return nil, err
-	}
-	spaceWrites := slices.Clone(located)
-	for _, i := range slices.Backward(publicDeletes) {
-		spaceWrites = slices.Delete(spaceWrites, i, i+1)
 	}
 	refs, err := m.Space.ApplyWrites(ctx, sess, spaceWrites)
 	if err != nil {
 		return nil, err
+	}
+	if err := rememberMoved(ctx, m.reader.ID, publicOnly); err != nil {
+		repair(ctx, m.reader, "public delete during the move", err)
 	}
 	for _, i := range publicDeletes {
 		refs = slices.Insert(refs, min(i, len(refs)), nil)
