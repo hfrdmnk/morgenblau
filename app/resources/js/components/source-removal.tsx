@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog';
+import { DialogPanel } from '@/components/ui/dialog';
 import { Link } from '@/components/ui/link';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
@@ -90,6 +90,15 @@ function RemovalDialog({
             open={open}
             pending={mutation.pending}
             title={copy.title(source.title)}
+            buttons={
+                <DialogActions
+                    destructive
+                    label={copy.action}
+                    onCancel={onClose}
+                    onConfirm={() => void mutation.run(confirm)}
+                    pending={mutation.pending}
+                />
+            }
         >
             {children || mutation.error ? (
                 <Frame gap="m">
@@ -97,13 +106,6 @@ function RemovalDialog({
                     <ErrorLine error={mutation.error} />
                 </Frame>
             ) : null}
-            <DialogActions
-                destructive
-                label={copy.action}
-                onCancel={onClose}
-                onConfirm={() => void mutation.run(confirm)}
-                pending={mutation.pending}
-            />
         </SourceDialog>
     );
 }
@@ -175,6 +177,7 @@ function SourceDialog({
     open,
     pending,
     onClose,
+    buttons,
     children,
 }: {
     title: string;
@@ -184,6 +187,7 @@ function SourceDialog({
     open: boolean;
     pending: boolean;
     onClose: () => void;
+    buttons: ReactNode;
     children: ReactNode;
 }) {
     return (
@@ -194,24 +198,16 @@ function SourceDialog({
             }}
             open={open}
         >
-            <Dialog.Portal>
-                <DialogBackdrop />
-                <DialogPopup finalFocus={finalFocus} initialFocus={initialFocus} size="md">
-                    <Frame gap="2xl">
-                        <Frame gap="2xs">
-                            <Dialog.Title render={<Text as="h2" break="words" size="lg" weight="medium" />}>
-                                {title}
-                            </Dialog.Title>
-                            {description ? (
-                                <Dialog.Description render={<Text size="sm" tone="muted" />}>
-                                    {description}
-                                </Dialog.Description>
-                            ) : null}
-                        </Frame>
-                        {children}
-                    </Frame>
-                </DialogPopup>
-            </Dialog.Portal>
+            <DialogPanel
+                buttons={buttons}
+                description={description}
+                finalFocus={finalFocus}
+                initialFocus={initialFocus}
+                size="md"
+                title={title}
+            >
+                {children}
+            </DialogPanel>
         </Dialog.Root>
     );
 }
@@ -241,7 +237,7 @@ function DialogActions({
     onConfirm?: () => void;
 }) {
     return (
-        <Frame direction="row" gap="s" justify="end">
+        <>
             <Button disabled={pending} onClick={onCancel} type="button" variant="ghost">
                 Cancel
             </Button>
@@ -253,6 +249,6 @@ function DialogActions({
             >
                 {label}
             </Button>
-        </Frame>
+        </>
     );
 }

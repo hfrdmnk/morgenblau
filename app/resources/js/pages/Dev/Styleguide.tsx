@@ -1,7 +1,9 @@
+import { Dialog } from '@base-ui/react/dialog';
 import { useId, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import {
+    AlertIcon,
     ArrowRightIcon,
     CheckIcon,
     ClockIcon,
@@ -32,6 +34,7 @@ import {
     ContextMenuSeparator,
     ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { DialogPanel } from '@/components/ui/dialog';
 import { FactCard, FactCards } from '@/components/ui/fact-card';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/components/ui/link';
@@ -509,6 +512,9 @@ function SurfaceSpecimens() {
                 <FactCard icon={<ClockIcon size="md" />} iconLift="low" title="Neutral fact card">
                     Adds what follows from it. Each icon sits centred on its title.
                 </FactCard>
+                <FactCard icon={<AlertIcon size="md" tone="warning" />}>
+                    Without a title it’s a notice, such as the sources a dialog left out.
+                </FactCard>
             </FactCards>
             <Frame gap="s" justify="center">
                 <ProgressBar aria-label="Atmosphere progress" max={5} tone="atmosphere" value={2} />
@@ -767,6 +773,38 @@ export default function Styleguide() {
                             </Popover>
                             <Text size="sm" tone="muted">
                                 Uses Base UI positioning and focus management.
+                            </Text>
+                        </Frame>
+                        <Frame
+                            direction="row"
+                            align="center"
+                            gap="l"
+                            radius="xl"
+                            background="muted"
+                            padding={{ base: 'xl', sm: '2xl' }}
+                        >
+                            <Dialog.Root>
+                                <Dialog.Trigger render={<Button variant="secondary" />}>Open dialog</Dialog.Trigger>
+                                <DialogPanel
+                                    size="md"
+                                    title="Import 2 sources?"
+                                    description="Morgenblau adds the new sources."
+                                    buttons={
+                                        <>
+                                            <Dialog.Close render={<Button variant="ghost" />}>Cancel</Dialog.Close>
+                                            <Dialog.Close render={<Button />}>Import sources</Dialog.Close>
+                                        </>
+                                    }
+                                >
+                                    <FactCards>
+                                        <FactCard icon={<LockIcon size="md" />} title="Content sits between">
+                                            Cards, a list or a progress bar go here.
+                                        </FactCard>
+                                    </FactCards>
+                                </DialogPanel>
+                            </Dialog.Root>
+                            <Text size="sm" tone="muted">
+                                A dialog is its title, content and buttons, and nothing sits above the title.
                             </Text>
                         </Frame>
                         <Frame direction="row" wrap gap="m">

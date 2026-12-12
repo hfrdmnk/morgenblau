@@ -25,6 +25,8 @@ export function Toaster() {
                     content: 'flex min-w-0 flex-1 flex-col gap-1',
                     title: 'font-medium',
                     description: 'text-muted-foreground',
+                    actionButton:
+                        '-my-1 ml-auto shrink-0 cursor-pointer rounded-sm px-2 py-1 text-sm font-medium hover:bg-secondary',
                 },
             }}
         />

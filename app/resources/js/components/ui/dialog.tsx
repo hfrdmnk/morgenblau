@@ -1,4 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
+import type { ReactNode } from 'react';
 
 import { cn } from 'cn';
 
@@ -38,4 +39,42 @@ function DialogPopup({
     );
 }
 
-export { DialogBackdrop, DialogPopup };
+function DialogPanel({
+    title,
+    description,
+    buttons,
+    children,
+    size,
+    short,
+    initialFocus,
+    finalFocus,
+}: Pick<Dialog.Popup.Props, 'initialFocus' | 'finalFocus'> & {
+    title: ReactNode;
+    description?: ReactNode;
+    buttons?: ReactNode;
+    children?: ReactNode;
+    size?: 'md';
+    short?: boolean;
+}) {
+    return (
+        <Dialog.Portal>
+            <DialogBackdrop />
+            <DialogPopup finalFocus={finalFocus} initialFocus={initialFocus} short={short} size={size}>
+                <div className="flex flex-col gap-6">
+                    <div className="flex flex-col gap-1">
+                        <Dialog.Title className="text-lg font-medium text-balance break-words">{title}</Dialog.Title>
+                        {description ? (
+                            <Dialog.Description className="text-sm text-muted-foreground">
+                                {description}
+                            </Dialog.Description>
+                        ) : null}
+                    </div>
+                    {children}
+                    {buttons ? <div className="flex justify-end gap-2">{buttons}</div> : null}
+                </div>
+            </DialogPopup>
+        </Dialog.Portal>
+    );
+}
+
+export { DialogBackdrop, DialogPanel, DialogPopup };

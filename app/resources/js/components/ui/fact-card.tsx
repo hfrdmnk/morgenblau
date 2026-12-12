@@ -16,7 +16,7 @@ const lifts = { centred: 'translate-y-(--fact-icon-lift)', low: 'translate-y-(--
 
 type FactCardProps = {
     icon: ReactNode;
-    title: ReactNode;
+    title?: ReactNode;
     children: ReactNode;
     tone?: keyof typeof inks;
     iconLift?: keyof typeof lifts;
@@ -30,7 +30,7 @@ function FactCard({ icon, title, children, tone = 'neutral', iconLift = 'centred
                 {icon}
             </span>
             <span className="flex flex-col gap-0.5">
-                <span className={cn('text-sm font-medium', ink.title)}>{title}</span>
+                {title ? <span className={cn('text-sm font-medium', ink.title)}>{title}</span> : null}
                 <span className={cn('text-sm text-pretty', ink.body)}>{children}</span>
             </span>
         </li>

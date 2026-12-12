@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 import { AlertIcon, BookmarkPlusIcon, CheckIcon, ClockIcon, EyeIcon, InfoIcon, LockIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog';
+import { DialogPanel } from '@/components/ui/dialog';
 import { FactCard, FactCards } from '@/components/ui/fact-card';
 import { Link } from '@/components/ui/link';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -74,57 +74,49 @@ function Offer({ data }: { data: PrivateStorage }) {
                 Make them private
             </Button>
             <Dialog.Root open={open} onOpenChange={setOpen}>
-                <Dialog.Portal>
-                    <DialogBackdrop />
-                    <DialogPopup size="md">
-                        <Frame gap="2xl">
-                            <Dialog.Title render={<Text as="h2" size="lg" weight="medium" wrap="balance" />}>
-                                Store your sources and saved articles privately?
-                            </Dialog.Title>
-                            <FactCards>
-                                <FactCard
-                                    icon={<LockIcon size="md" />}
-                                    title="Your sources and saved articles become private"
-                                    tone="blue"
-                                >
-                                    Morgenblau moves {whatMoves(data)} to private storage in your account, where nobody
-                                    else can look them up.
-                                </FactCard>
-                                <FactCard icon={<BookmarkPlusIcon size="md" />} title="Private from now on">
-                                    Anything you add or save is private right away, even while Morgenblau is moving the
-                                    rest.
-                                </FactCard>
-                                <FactCard
-                                    icon={<ClockIcon size="md" />}
-                                    iconLift="low"
-                                    title="Switching takes a minute"
-                                >
-                                    You can keep reading in the meantime.
-                                </FactCard>
-                                {data.standardfeed > 0 ? (
-                                    <FactCard icon={<EyeIcon size="md" />} title="Standardfeed follows stay public">
-                                        Standardfeed has no private follows, so anyone can still see the{' '}
-                                        {data.standardfeed === 1
-                                            ? 'publication'
-                                            : `${formatCount(data.standardfeed)} publications`}{' '}
-                                        you follow there.
-                                    </FactCard>
-                                ) : null}
-                            </FactCards>
-                            <Frame direction="row" gap="s" justify="end">
-                                <Dialog.Close render={<Button variant="ghost" />}>Cancel</Dialog.Close>
-                                <Button
-                                    onClick={() => {
-                                        setOpen(false);
-                                        startMove();
-                                    }}
-                                >
-                                    Make them private
-                                </Button>
-                            </Frame>
-                        </Frame>
-                    </DialogPopup>
-                </Dialog.Portal>
+                <DialogPanel
+                    size="md"
+                    title="Store your sources and saved articles privately?"
+                    buttons={
+                        <>
+                            <Dialog.Close render={<Button variant="ghost" />}>Cancel</Dialog.Close>
+                            <Button
+                                onClick={() => {
+                                    setOpen(false);
+                                    startMove();
+                                }}
+                            >
+                                Make them private
+                            </Button>
+                        </>
+                    }
+                >
+                    <FactCards>
+                        <FactCard
+                            icon={<LockIcon size="md" />}
+                            title="Your sources and saved articles become private"
+                            tone="blue"
+                        >
+                            Morgenblau moves {whatMoves(data)} to private storage in your account, where nobody else can
+                            look them up.
+                        </FactCard>
+                        <FactCard icon={<BookmarkPlusIcon size="md" />} title="Private from now on">
+                            Anything you add or save is private right away, even while Morgenblau is moving the rest.
+                        </FactCard>
+                        <FactCard icon={<ClockIcon size="md" />} iconLift="low" title="Switching takes a minute">
+                            You can keep reading in the meantime.
+                        </FactCard>
+                        {data.standardfeed > 0 ? (
+                            <FactCard icon={<EyeIcon size="md" />} title="Standardfeed follows stay public">
+                                Standardfeed has no private follows, so anyone can still see the{' '}
+                                {data.standardfeed === 1
+                                    ? 'publication'
+                                    : `${formatCount(data.standardfeed)} publications`}{' '}
+                                you follow there.
+                            </FactCard>
+                        ) : null}
+                    </FactCards>
+                </DialogPanel>
             </Dialog.Root>
         </Frame>
     );
