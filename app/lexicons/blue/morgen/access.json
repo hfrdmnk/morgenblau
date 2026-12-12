@@ -5,7 +5,7 @@
     "main": {
       "type": "permission-set",
       "title": "Morgenblau",
-      "detail": "Manage your Morgenblau subscriptions, saves, shares, and follows.",
+      "detail": "Manage your Morgenblau subscriptions, saves, shares, and follows, including the ones you keep private.",
       "permissions": [
         {
           "type": "permission",
@@ -16,6 +16,16 @@
             "blue.morgen.feed.share",
             "blue.morgen.graph.follow"
           ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "blue.morgen.personal",
+          "authority": "self",
+          "skey": "self",
+          "collection": ["blue.morgen.feed.subscription", "blue.morgen.feed.save"],
+          "action": ["read", "create", "update", "delete"],
+          "manage": ["create"]
         }
       ]
     }

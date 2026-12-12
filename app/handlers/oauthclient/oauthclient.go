@@ -4,18 +4,28 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"go.laravel.com/web"
 
+	oauthconfig "app/oauth/config"
 	"app/services"
 )
 
 func Metadata(r *web.Request) *web.Response {
+	return metadata(r, func(cfg *oauthconfig.Config) *oauth.ClientConfig { return cfg.Indigo })
+}
+
+func ImportMetadata(r *web.Request) *web.Response {
+	return metadata(r, func(cfg *oauthconfig.Config) *oauth.ClientConfig { return cfg.Imports })
+}
+
+func metadata(r *web.Request, client func(*oauthconfig.Config) *oauth.ClientConfig) *web.Response {
 	svc := services.From(r)
 	if svc.OAuthClient == nil {
 		return web.Fail(svc.OAuthErr)
 	}
 	cfg := svc.OAuthClient
-	meta := cfg.Indigo.ClientMetadata()
+	meta := client(cfg).ClientMetadata()
 	if cfg.JWKSURI != "" {
 		meta.JWKSURI = &cfg.JWKSURI
 	}

@@ -11,6 +11,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/web"
 
@@ -184,4 +185,33 @@ func refuseGuest(r *web.Request) *web.Response {
 
 func isAPI(r *web.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/api/") || r.Route().JSON
+}
+
+func ResumeStoredSession(ctx context.Context, user models.User) (*atsession.Session, error) {
+	did, err := syntax.ParseDID(user.DID)
+	if err != nil {
+		return nil, err
+	}
+	sessionID, err := db.Table("oauth_sessions").
+		WhereEq("user_id", user.ID).
+		OrderByDesc("updated_at").
+		OrderByDesc("id").
+		Value[string](ctx, "session_id")
+	if err != nil {
+		return nil, err
+	}
+	svc := services.From(ctx)
+	unlock, err := svc.SessionStore.LockSession(ctx, did, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	sess, err := svc.Sessions.ResumeSession(ctx, did, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if err := sess.RefreshTokens(ctx); err != nil {
+		slog.WarnContext(ctx, "stored session: eager token refresh failed", "user", user.ID, "err", err)
+	}
+	return sess, nil
 }

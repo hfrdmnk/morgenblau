@@ -9,6 +9,10 @@ import { IconArrowRight as CentralArrowRightIcon } from '@central-icons-react/ro
 import { IconArrowUpWall as CentralUploadIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowUpWall';
 import { IconTag as CentralTagIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconTag';
 import { IconTrashCan as CentralTrashIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconTrashCan';
+import { IconBookmarkPlus as CentralBookmarkPlusIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconBookmarkPlus';
+import { IconClock as CentralClockIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconClock';
+import { IconEyeOpen as CentralEyeIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconEyeOpen';
+import { IconLock as CentralLockIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconLock';
 import { IconBookmark as CentralBookmarkIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconBookmark';
 import { IconBooks as CentralLibraryActiveIcon } from '@central-icons-react/round-filled-radius-2-stroke-1.5/IconBooks';
 import { IconBooks as CentralLibraryIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconBooks';
@@ -51,6 +55,7 @@ const tones = {
     neutral: 'text-neutral',
     'source-primary': 'text-source-primary',
     'source-generated': 'text-source-generated',
+    atmosphere: 'text-atmosphere-blue',
 };
 
 export type IconProps = Omit<CentralIconProps, 'className' | 'style' | 'size'> & {
@@ -109,6 +114,10 @@ export const SettingsIcon = icon(CentralSettingsIcon);
 export const ShieldIcon = icon(CentralShieldIcon);
 export const ExternalLinkIcon = icon(CentralExternalLinkIcon);
 export const CopyIcon = icon(CentralCopyIcon);
+export const LockIcon = icon(CentralLockIcon);
+export const BookmarkPlusIcon = icon(CentralBookmarkPlusIcon);
+export const ClockIcon = icon(CentralClockIcon);
+export const EyeIcon = icon(CentralEyeIcon);
 
 export function DigestIcon({ size, tone, spin, rotate, ...props }: IconProps) {
     const className = iconClass({ size, tone, spin, rotate });

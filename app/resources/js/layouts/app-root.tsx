@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { CommandMenu } from '@/components/command-menu';
-import { Toaster } from '@/components/ui/sonner';
+import { Toaster, ToastAction } from '@/components/ui/sonner';
 
 const UNREACHABLE = 'unreachable';
 
@@ -26,9 +26,14 @@ export function AppRoot({ children }: { children: ReactNode }) {
                 id: UNREACHABLE,
                 duration: Infinity,
                 action:
-                    failed?.method === 'get'
-                        ? { label: 'Try again', onClick: () => router.visit(failed.url.href, { preserveScroll: true }) }
-                        : undefined,
+                    failed?.method === 'get' ? (
+                        <ToastAction
+                            id={UNREACHABLE}
+                            onClick={() => router.visit(failed.url.href, { preserveScroll: true })}
+                        >
+                            Try again
+                        </ToastAction>
+                    ) : undefined,
             });
         });
         const stopRecoveries = router.on('success', () => toast.dismiss(UNREACHABLE));

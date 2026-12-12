@@ -10,10 +10,18 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/bluesky-social/indigo/atproto/syntax"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
+	"app/database/factories"
+	"app/oauth/store"
 	"app/tests"
 )
 
@@ -65,6 +73,20 @@ func TestTheClientMetadataDescribesThePublishedClient(t *testing.T) {
 	assertEncoderOutput(t, res.Body)
 }
 
+func TestOnlyTheImportClientAsksForOtherAppsSpaces(t *testing.T) {
+	client := tests.New(t, oauthClientEnv(t, true))
+
+	res := client.Get("/oauth-import-client-metadata.json").AssertOK().
+		AssertHeader("Content-Type", "application/json").
+		AssertJSONPath("client_id", "https://app.example.com/oauth-import-client-metadata.json").
+		AssertJSONPath("redirect_uris", []any{"https://app.example.com/oauth/callback"}).
+		AssertJSONPath("jwks_uri", "https://app.example.com/oauth-jwks.json").
+		AssertJSONPath("token_endpoint_auth_method", "private_key_jwt").
+		AssertJSONPath("scope", "atproto space:at.glean.personal?skey=self&collection=at.glean.subscription&action=read space:app.skyreader.space.subscriptions?skey=self&collection=app.skyreader.feed.subscription&action=read").
+		AssertJSONPath("client_name", "Morgenblau")
+	assertEncoderOutput(t, res.Body)
+}
+
 func TestTheLoopbackClientMetadataHasNoJWKSURI(t *testing.T) {
 	client := tests.New(t, oauthClientEnv(t, false))
 
@@ -88,7 +110,7 @@ func TestTheJWKSPublishesOnlyThePublicKey(t *testing.T) {
 func TestTheOAuthClientDocumentsAllowAnyOrigin(t *testing.T) {
 	client := tests.New(t, oauthClientEnv(t, true))
 
-	for _, path := range []string{"/oauth-client-metadata.json", "/oauth-jwks.json"} {
+	for _, path := range []string{"/oauth-client-metadata.json", "/oauth-import-client-metadata.json", "/oauth-jwks.json"} {
 		client.WithHeader("Origin", "https://client.example.com").Get(path).AssertOK().
 			AssertHeader("Access-Control-Allow-Origin", "*").
 			AssertHeaderMissing("Access-Control-Allow-Credentials")
@@ -167,4 +189,63 @@ func TestWithoutAnOriginSecretNothingButTheHealthCheckIsServed(t *testing.T) {
 	client.Get("/login").AssertForbidden()
 	client.WithHeader("X-Morgenblau-Origin-Secret", "").Get("/login").AssertForbidden()
 	client.Get("/up").AssertOK()
+}
+
+func TestOrdinarySignInNeverAsksForAnotherAppsList(t *testing.T) {
+	const (
+		signIn    = "atproto include:blue.morgen.access repo:site.standard.graph.subscription"
+		glean     = "space:at.glean.personal?skey=self&collection=at.glean.subscription&action=read"
+		skyreader = "space:app.skyreader.space.subscriptions?skey=self&collection=app.skyreader.feed.subscription&action=read"
+	)
+	client := tests.New(t, oauthClientEnv(t, false))
+	user := client.Create(factories.User)
+	pds := tests.NewPDS(t)
+	pds.InstallOAuth(client)
+	pds.AddAccount(syntax.DID(user.DID), *user.Handle)
+
+	client.WithoutRedirects().Post("/oauth/login", url.Values{"handle": {*user.Handle}}).AssertFound()
+	reader := pds.SignIn(t, client, user)
+	tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/settings/import").WithHeader("X-Inertia-Version", tests.AssetVersion(reader, "/settings/import")),
+		http.MethodPost, "/sources/import/private", map[string]any{"provider": "glean"}).AssertConflict()
+
+	if got := pds.RequestedScopes(); !slices.Equal(got, []string{signIn, "atproto " + glean}) {
+		t.Errorf("requested scopes = %q, want sign-in without any other app's list and the import trip with only its own", got)
+	}
+	if got := pds.RequestedClients(); len(got) != 2 || !strings.Contains(got[0], "scope="+url.QueryEscape(signIn)) || !strings.Contains(got[1], url.QueryEscape(glean)) || strings.Contains(got[0], url.QueryEscape(glean)) {
+		t.Errorf("client ids = %q, want sign-in through a client declaring only its own scopes and the import trip through the import client", got)
+	}
+	client.Get("/oauth-client-metadata.json").AssertOK().AssertJSONPath("scope", signIn)
+	client.Get("/oauth-import-client-metadata.json").AssertOK().AssertJSONPath("scope", "atproto "+glean+" "+skyreader)
+
+	sessions := countRows(t, client, "oauth_sessions")
+	stray := url.Values{"state": {importAuthRequest(t, client, glean)}, "iss": {pds.URL}, "code": {"c1"}}
+	client.WithoutRedirects().Get("/oauth/callback?" + stray.Encode()).
+		AssertStatus(http.StatusSeeOther).AssertRedirect("/sources/import/private?" + stray.Encode())
+	if countRows(t, client, "oauth_sessions") != sessions {
+		t.Error("a callback for an import grant without its reader's session stored a session")
+	}
+}
+
+func countRows(t *testing.T, client *laraveltest.Client, table string) int {
+	t.Helper()
+	count, err := db.Table(table).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func importAuthRequest(t *testing.T, client *laraveltest.Client, scope string) string {
+	t.Helper()
+	states, err := db.Table("oauth_auth_requests").Pluck[string](client.Context(), "state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range states {
+		if info, err := (store.Store{}).GetAuthRequestInfo(client.Context(), state); err == nil && slices.Contains(info.Scopes, scope) {
+			return state
+		}
+	}
+	t.Fatalf("no auth request asked for %s", scope)
+	return ""
 }

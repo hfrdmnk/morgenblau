@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -28,10 +29,12 @@ type Repo interface {
 type ConditionalRepo interface {
 	Repo
 	CreateRecordIfCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any, commit string) (*atprepo.RecordRef, error)
-	GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error)
+	GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error)
 }
 
 var ErrCommitAlreadySpent = errors.New("PDS commit refused: a mutation request makes at most one")
+
+var ErrPartlyCommitted = errors.New("the first of two PDS commits landed and the second failed")
 
 type budgetKey struct{}
 
@@ -61,6 +64,12 @@ func spend(ctx context.Context) error {
 		return ErrCommitAlreadySpent
 	}
 	return nil
+}
+
+func refund(ctx context.Context) {
+	if remaining, _ := ctx.Value(budgetKey{}).(*atomic.Int64); remaining != nil {
+		remaining.Add(1)
+	}
 }
 
 func (g Gate) CreateRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, record map[string]any) (*atprepo.RecordRef, error) {
@@ -102,7 +111,28 @@ func (g Gate) ApplyWrites(ctx context.Context, sess *atsession.Session, writes [
 	if err := spend(ctx); err != nil {
 		return nil, err
 	}
-	return g.Repo.ApplyWrites(ctx, sess, writes)
+	refs, err := g.Repo.ApplyWrites(ctx, sess, writes)
+	if errors.Is(err, atprepo.ErrSplitWrite) {
+		refund(ctx)
+	}
+	return refs, err
+}
+
+func ApplyWritesInTurn(ctx context.Context, sess *atsession.Session, repo Repo, first, then []atprepo.RecordWrite) ([]*atprepo.RecordRef, error) {
+	refs, err := repo.ApplyWrites(ctx, sess, slices.Concat(first, then))
+	if !errors.Is(err, atprepo.ErrSplitWrite) {
+		return refs, err
+	}
+	firstRefs, err := repo.ApplyWrites(ctx, sess, first)
+	if err != nil {
+		return nil, err
+	}
+	refund(ctx)
+	thenRefs, err := repo.ApplyWrites(ctx, sess, then)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrPartlyCommitted, err)
+	}
+	return slices.Concat(firstRefs, thenRefs), nil
 }
 
 func (g Gate) ListRecords(ctx context.Context, sess *atsession.Session, collection syntax.NSID) ([]atprepo.ListedRecord, error) {
@@ -113,20 +143,27 @@ func (g Gate) GetRecord(ctx context.Context, sess *atsession.Session, collection
 	return g.Repo.GetRecord(ctx, sess, collection, rkey)
 }
 
-func (g Gate) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {
-	return g.Repo.GetLatestCommit(ctx, sess)
+func (g Gate) GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error) {
+	return g.Repo.GetLatestCommit(ctx, sess, collection)
 }
 
 func CommitThenMirror[T any](ctx context.Context, reader *models.User, op string, commit func() (T, error), mirror func(T) error) (T, error) {
 	out, err := commit()
+	if errors.Is(err, ErrPartlyCommitted) {
+		repair(ctx, reader, op+" second commit", err)
+	}
 	if err != nil {
 		return out, err
 	}
 	if err := mirror(out); err != nil {
-		laravel.Report(ctx, fmt.Errorf("%s mirror write failed; reconciling from the PDS: %w", op, err))
-		if err := event.Dispatch(ctx, events.ReaderNeedsSync{UserID: reader.ID, Trigger: events.SyncRepair}); err != nil {
-			laravel.Report(ctx, fmt.Errorf("%s mirror repair dispatch failed; the local index stays stale until the next sync: %w", op, err))
-		}
+		repair(ctx, reader, op+" mirror write", err)
 	}
 	return out, nil
+}
+
+func repair(ctx context.Context, reader *models.User, op string, err error) {
+	laravel.Report(ctx, fmt.Errorf("%s failed; reconciling from the PDS: %w", op, err))
+	if err := event.Dispatch(ctx, events.ReaderNeedsSync{UserID: reader.ID, Trigger: events.SyncRepair}); err != nil {
+		laravel.Report(ctx, fmt.Errorf("%s repair dispatch failed; the local index stays stale until the next sync: %w", op, err))
+	}
 }

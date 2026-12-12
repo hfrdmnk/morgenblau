@@ -45,6 +45,13 @@ func SharedPublicFollowing(ctx context.Context) any {
 	return models.CurrentUser(ctx).PublicFollowing
 }
 
+func SharedStorage(ctx context.Context) any {
+	if atsession.From(ctx) == nil {
+		return nil
+	}
+	return models.CurrentUser(ctx).Storage
+}
+
 func CurrentProfile(ctx context.Context) Profile {
 	user := models.CurrentUser(ctx)
 	did := syntax.DID(user.DID)

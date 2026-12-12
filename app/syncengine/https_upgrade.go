@@ -35,7 +35,7 @@ func (e Engine) upgradeToHTTPS(ctx context.Context, user models.User, sess *atse
 		return nil, err
 	}
 
-	head, err := e.repo().GetLatestCommit(ctx, sess)
+	head, err := e.repo().GetLatestCommit(ctx, sess, lexicon.Subscription)
 	if err != nil {
 		return nil, fmt.Errorf("read repository head: %w", err)
 	}

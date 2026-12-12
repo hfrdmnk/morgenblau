@@ -9,7 +9,6 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
@@ -53,7 +52,7 @@ type runSecrets struct {
 	AppKey        string
 	OAuthKey      string
 	WebhookSecret string
-	AppPassword   string
+	DevPassword   string
 	Admins        string
 }
 
@@ -86,7 +85,7 @@ func (u *VerifyUp) Run(ctx context.Context, c *console.Console) error {
 	if u.admin && !dev {
 		return errors.New("--admin needs the run's own account, which needs the local PDS")
 	}
-	scope, err := runScope(ck, dev)
+	scope, err := runScope(ck)
 	if err != nil {
 		return err
 	}
@@ -190,7 +189,7 @@ func (u *VerifyUp) start(ctx context.Context, c *console.Console, ck checkout, s
 			return err
 		}
 		state.PDS.Handle, state.PDS.DID = acct.Handle, acct.DID
-		secrets.AppPassword = acct.AppPassword
+		secrets.DevPassword = acct.Password
 		if u.admin {
 			secrets.Admins = acct.DID
 		}
@@ -239,6 +238,7 @@ func startPDS(ctx context.Context, ck checkout, state *runState) error {
 		{"PLC_PORT", portOf(state.PDS.PLCURL)},
 		{"PDS_ADMIN_PASSWORD", randomHex(32)},
 		{"PDS_JWT_SECRET", randomHex(32)},
+		{"PDS_LEXICONS", filepath.Join(ck.app, "lexicons", "blue", "morgen")},
 	}, "node", "boot.mjs")
 }
 
@@ -299,7 +299,7 @@ func serverEnv(state *runState, secrets runSecrets, basePath, dbURL, scope strin
 		{"ADMIN_DIDS", secrets.Admins},
 		{"DEV_LOGIN_ENABLED", strconv.FormatBool(dev)},
 		{"ATPROTO_HANDLE", ""},
-		{"ATPROTO_PASSWORD", secrets.AppPassword},
+		{"ATPROTO_PASSWORD", secrets.DevPassword},
 		{"ATPROTO_PDS", ""},
 		{"PLC_URL", ""},
 		{"FEED_FIXTURE_ORIGIN", ""},
@@ -445,69 +445,18 @@ func postJSON(ctx context.Context, target, bearer string, body, into any) error 
 	return json.UnmarshalRead(res.Body, into)
 }
 
-func runScope(ck checkout, dev bool) (string, error) {
-	scope := strings.TrimSpace(os.Getenv("BLUESKY_OAUTH_SCOPE"))
-	if scope == "" {
-		example, err := os.ReadFile(filepath.Join(ck.app, ".env.example"))
-		if err != nil {
-			return "", err
-		}
-		for line := range strings.Lines(string(example)) {
-			if value, ok := strings.CutPrefix(strings.TrimSpace(line), "BLUESKY_OAUTH_SCOPE="); ok {
-				scope = strings.Trim(value, `"`)
-			}
-		}
-	}
-	if !dev {
+func runScope(ck checkout) (string, error) {
+	if scope := strings.TrimSpace(os.Getenv("BLUESKY_OAUTH_SCOPE")); scope != "" {
 		return scope, nil
 	}
-	access, err := os.ReadFile(filepath.Join(ck.app, "lexicons", "blue", "morgen", "access.json"))
+	example, err := os.ReadFile(filepath.Join(ck.app, ".env.example"))
 	if err != nil {
 		return "", err
 	}
-	return localOAuthScope(scope, access)
-}
-
-func localOAuthScope(scope string, accessJSON []byte) (string, error) {
-	var set struct {
-		ID   string `json:"id"`
-		Defs struct {
-			Main struct {
-				Permissions []struct {
-					Resource   string         `json:"resource"`
-					Action     jsontext.Value `json:"action"`
-					Collection []string       `json:"collection"`
-				} `json:"permissions"`
-			} `json:"main"`
-		} `json:"defs"`
-	}
-	if err := json.Unmarshal(accessJSON, &set); err != nil {
-		return "", fmt.Errorf("read the permission set: %w", err)
-	}
-	var expanded []string
-	for _, permission := range set.Defs.Main.Permissions {
-		if permission.Resource != "repo" || permission.Action != nil {
-			return "", fmt.Errorf("verify cannot expand a %s permission of %s", permission.Resource, set.ID)
-		}
-		for _, collection := range permission.Collection {
-			expanded = append(expanded, "repo:"+collection)
+	for line := range strings.Lines(string(example)) {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "BLUESKY_OAUTH_SCOPE="); ok {
+			return strings.Trim(value, `"`), nil
 		}
 	}
-	var out []string
-	found := false
-	for _, token := range strings.Fields(scope) {
-		switch {
-		case token == "include:"+set.ID:
-			out = append(out, expanded...)
-			found = true
-		case strings.HasPrefix(token, "include:"):
-			return "", fmt.Errorf("verify cannot expand %s from BLUESKY_OAUTH_SCOPE for the local PDS; only a bare include:%s has an expansion", token, set.ID)
-		default:
-			out = append(out, token)
-		}
-	}
-	if !found {
-		return "", fmt.Errorf("BLUESKY_OAUTH_SCOPE has no include:%s to expand", set.ID)
-	}
-	return strings.Join(out, " "), nil
+	return "", errors.New(".env.example sets no BLUESKY_OAUTH_SCOPE")
 }

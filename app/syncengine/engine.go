@@ -7,16 +7,15 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/syntax"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/task"
 
-	"app/atprepo"
 	"app/atsession"
 	"app/models"
-	"app/services"
+	"app/pds"
+	"app/readers"
 )
 
 const (
@@ -112,7 +111,7 @@ func (e Engine) pass(ctx context.Context, user models.User, fetches *feedFetches
 		return syncReceipt{}, err
 	}
 	fetches.add(due...)
-	sess, err := resumeReaderSession(ctx, user)
+	sess, err := readers.ResumeStoredSession(ctx, user)
 	if err != nil {
 		return syncReceipt{}, fmt.Errorf("resume session: %w", err)
 	}
@@ -134,36 +133,11 @@ func feedsDue(ctx context.Context, userID int64) ([]string, error) {
 		Pluck[string](ctx, "feed_url")
 }
 
-func resumeReaderSession(ctx context.Context, user models.User) (*atsession.Session, error) {
-	did, err := syntax.ParseDID(user.DID)
-	if err != nil {
-		return nil, err
-	}
-	sessionID, err := db.Table("oauth_sessions").
-		WhereEq("user_id", user.ID).
-		OrderByDesc("updated_at").
-		OrderByDesc("id").
-		Value[string](ctx, "session_id")
-	if err != nil {
-		return nil, err
-	}
-	svc := services.From(ctx)
-	unlock, err := svc.SessionStore.LockSession(ctx, did, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	sess, err := svc.Sessions.ResumeSession(ctx, did, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if err := sess.RefreshTokens(ctx); err != nil {
-		slog.WarnContext(ctx, "sync_user: eager token refresh failed", "user", user.ID, "err", err)
-	}
-	return sess, nil
-}
-
 func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *atsession.Session, fetches *feedFetches) (syncReceipt, error) {
+	if e.PDS == nil {
+		recheckStorage(ctx, &user, sess)
+		e.PDS = pds.ReaderRepo{Reader: &user}
+	}
 	moved, err := e.upgradeToHTTPS(ctx, user, sess)
 	if err != nil {
 		slog.WarnContext(ctx, "sync_user: https upgrade failed, the next sync retries", "user", user.ID, "err", err)
@@ -206,6 +180,15 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 	return receipt, errors.Join(reconcileErrs...)
 }
 
+func recheckStorage(ctx context.Context, user *models.User, sess *atsession.Session) {
+	if storage := pds.StorageOf(user); storage != "" && storage != models.StoragePublic {
+		return
+	}
+	if _, err := pds.DecideStorage(ctx, user, sess); err != nil {
+		slog.WarnContext(ctx, "sync_user: storage check failed", "user", user.ID, "err", err)
+	}
+}
+
 func (e Engine) fetchWindow() time.Duration {
 	if e.FetchWindow == 0 {
 		return fetchWindow
@@ -214,9 +197,6 @@ func (e Engine) fetchWindow() time.Duration {
 }
 
 func (e Engine) repo() Repo {
-	if e.PDS == nil {
-		return atprepo.SessionWriter{}
-	}
 	return e.PDS
 }
 

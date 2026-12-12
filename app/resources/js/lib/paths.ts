@@ -24,6 +24,7 @@ export const PATHS = {
     siteProfile: '/sources/profile',
     sourceImport: '/sources/import',
     importPrepare: '/sources/import/prepare',
+    importPrivate: '/sources/import/private',
     newsletterSources: '/sources/newsletters',
     webSources: '/web-sources',
     saves: '/saves',
@@ -33,6 +34,7 @@ export const PATHS = {
     digestRefresh: '/digest/refresh',
     feedback: '/feedback',
     publicFollowing: '/settings/public-following',
+    privateStorage: '/settings/private-storage',
     opmlExport: '/settings/export.opml',
 } as const;
 

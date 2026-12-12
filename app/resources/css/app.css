@@ -115,6 +115,11 @@
     --color-background-soft: color-mix(in oklab, var(--background) 75%, transparent);
     --color-secondary-soft: color-mix(in oklab, var(--secondary) 60%, transparent);
     --color-track: color-mix(in oklab, var(--secondary) 50%, transparent);
+    --color-fact-blue: var(--fact-blue);
+    --color-fact-blue-icon: var(--fact-blue-icon);
+    --color-fact-blue-title: var(--fact-blue-title);
+    --color-fact-blue-body: var(--fact-blue-body);
+    --color-pill: var(--pill);
     --color-input-soft: color-mix(in oklab, var(--input) 50%, transparent);
     --color-input-veil: color-mix(in oklab, var(--input) 90%, transparent);
     --color-subtle-line: color-mix(in oklab, var(--subtle-foreground) 40%, transparent);
@@ -191,6 +196,14 @@
     --sidebar-border: oklch(0.923 0.003 48.717);
     --sidebar-ring: oklch(0.268 0.007 34.298);
     --atmosphere-blue-off: oklch(78.4% 0.165 220.2);
+    /* Inks on the blue fact card keep the blue's hue and change only lightness and chroma, so the text reads as part of the tint. */
+    --fact-blue: color-mix(in oklab, var(--color-atmosphere-blue) 8%, var(--popover));
+    --fact-blue-icon: var(--color-atmosphere-blue);
+    --fact-blue-title: oklch(from var(--color-atmosphere-blue) 0.3 calc(c * 0.4) h);
+    --fact-blue-body: oklch(from var(--color-atmosphere-blue) 0.42 calc(c * 0.45) h);
+    --fact-icon-lift: -0.08em;
+    --fact-icon-lift-low: calc(-0.08em + 0.75px);
+    --pill: var(--muted);
     /* Lighter steps of a cool ramp turn their hue down and darker steps turn it up, so the pair stays in the blue's family. */
     --selection: oklch(from var(--color-atmosphere-blue) 0.88 0.06 calc(h - 7) / 0.8);
     --selection-foreground: oklch(from var(--color-atmosphere-blue) calc(l - 0.12) c calc(h + 7));
@@ -254,6 +267,11 @@
     --state-art-digest: url('../js/assets/states/digest-dark.webp');
     --state-art-sources: url('../js/assets/states/sources-dark.webp');
     --state-art-library: url('../js/assets/states/library-dark.webp');
+    --fact-blue: color-mix(in oklab, var(--color-atmosphere-blue) 16%, var(--popover));
+    --fact-blue-icon: oklch(from var(--color-atmosphere-blue) 0.72 calc(c * 0.7) h);
+    --fact-blue-title: oklch(from var(--color-atmosphere-blue) 0.96 calc(c * 0.08) h);
+    --fact-blue-body: oklch(from var(--color-atmosphere-blue) 0.84 calc(c * 0.2) h);
+    --pill: var(--secondary);
 }
 
 @layer base {
@@ -401,6 +419,15 @@
 }
 
 /* Touch gets a 44px target around small controls without changing their layout. */
+@utility fact-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 1lh;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+}
+
 @utility touch-hitbox {
     position: relative;
 

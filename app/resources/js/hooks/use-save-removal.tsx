@@ -1,8 +1,11 @@
 import { useReducer, useRef } from 'react';
 import { toast } from 'sonner';
 
+import { ToastAction } from '@/components/ui/sonner';
 import { describeMutationError } from '@/lib/api';
 import { deleteSave, saveAgain, saveKey, saveTitle, type LibrarySave } from '@/lib/library';
+
+const REMOVED_TOAST = 'library-removed';
 
 export function useSaveRemoval(refresh: () => void) {
     const removed = useRef(new Set<string>());
@@ -16,29 +19,30 @@ export function useSaveRemoval(refresh: () => void) {
         done.catch((error: unknown) => {
             removed.current.delete(key);
             rerender();
-            toast.dismiss('library-removed');
+            toast.dismiss(REMOVED_TOAST);
             toast.error(describeMutationError(error, 'Couldn’t remove this save. Try again.'));
         });
         toast('Removed from Library', {
-            id: 'library-removed',
+            id: REMOVED_TOAST,
             description: saveTitle(save),
-            action: {
-                label: 'Undo',
-                onClick: () =>
-                    void done
-                        .then(() => saveAgain(save))
-                        .then(() => {
-                            removed.current.delete(key);
-                            refresh();
-                        })
-                        .catch((error: unknown) =>
-                            toast.error(describeMutationError(error, 'Couldn’t put this back in your Library.')),
-                        ),
-            },
-            classNames: {
-                actionButton:
-                    '-my-1 ml-auto shrink-0 cursor-pointer rounded-sm px-2 py-1 text-sm font-medium hover:bg-secondary',
-            },
+            action: (
+                <ToastAction
+                    id={REMOVED_TOAST}
+                    onClick={() =>
+                        void done
+                            .then(() => saveAgain(save))
+                            .then(() => {
+                                removed.current.delete(key);
+                                refresh();
+                            })
+                            .catch((error: unknown) =>
+                                toast.error(describeMutationError(error, 'Couldn’t put this back in your Library.')),
+                            )
+                    }
+                >
+                    Undo
+                </ToastAction>
+            ),
         });
     }
 

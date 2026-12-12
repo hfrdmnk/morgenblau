@@ -17,6 +17,7 @@ import (
 	"app/fetcher"
 	"app/lexicon"
 	"app/models"
+	"app/pds"
 	"app/syncengine"
 	"app/tests"
 )
@@ -151,10 +152,13 @@ type upgradeFixture struct {
 	unopened models.FeedEntry
 }
 
-func followHTTPFeed(t *testing.T, servesHTTPS bool) upgradeFixture {
+func followHTTPFeed(t *testing.T, servesHTTPS bool, prepare ...func(*tests.PDS)) upgradeFixture {
 	t.Helper()
 	client := tests.New(t).TravelTo(pipelineNow)
 	_, user, pds := tests.SignIn(t, client)
+	for _, p := range prepare {
+		p(pds)
+	}
 	pds.Put(lexicon.Subscription, "3sub", rssRecord(httpFeedURL))
 	save := saveRecord("https://blog.example.com/opened")
 	save["feedUrl"] = httpFeedURL
@@ -235,6 +239,30 @@ func TestTheSyncMovesAReaderFromAnHTTPFeedToTheHTTPSFeedItServes(t *testing.T) {
 	}
 }
 
+func TestTheSyncMovesAPrivateReadersRecordsToTheHTTPSFeedInTheirSpace(t *testing.T) {
+	f := followHTTPFeed(t, true, (*tests.PDS).KeepPrivate)
+	commitsBefore := len(f.pds.Commits())
+
+	f.sync(t, syncengine.Engine{})
+
+	if got := recordFeedURL(f.pds.SpaceRecords(lexicon.Subscription)["3sub"]); got != httpsFeedURL {
+		t.Errorf("space subscription feedUrl = %q, want %q", got, httpsFeedURL)
+	}
+	if got, _ := f.pds.SpaceRecords(lexicon.Save)["3save"]["feedUrl"].(string); got != httpsFeedURL {
+		t.Errorf("space save feedUrl = %q, want %q", got, httpsFeedURL)
+	}
+	commits := f.pds.Commits()[commitsBefore:]
+	if len(commits) != 1 || commits[0].Method != "com.atproto.space.applyWrites" || len(commits[0].Writes) != 2 {
+		t.Fatalf("commits = %+v, want one space applyWrites that rewrites both records together", commits)
+	}
+	if len(f.pds.Records(lexicon.Subscription)) != 0 || len(f.pds.Records(lexicon.Save)) != 0 {
+		t.Errorf("public repository = %v %v, want nothing", f.pds.Records(lexicon.Subscription), f.pds.Records(lexicon.Save))
+	}
+	if sub := readerSubscriptions(t, f.client.Context(), f.user.ID)["3sub"]; sub.FeedID != feedAt(t, f.client.Context(), httpsFeedURL).ID {
+		t.Errorf("subscription follows feed %d, want the https feed", sub.FeedID)
+	}
+}
+
 func TestAnHTTPOnlyFeedKeepsItsRecords(t *testing.T) {
 	f := followHTTPFeed(t, false)
 	commitsBefore := len(f.pds.Commits())
@@ -251,27 +279,35 @@ func TestAnHTTPOnlyFeedKeepsItsRecords(t *testing.T) {
 }
 
 func TestARecordChangedDuringTheUpgradeIsLeftForTheNextSync(t *testing.T) {
-	f := followHTTPFeed(t, true)
-	repo := newHookedRepo()
-	repo.beforeList[lexicon.Save] = func(context.Context) {
-		f.pds.Put(lexicon.Save, "3other", saveRecord("https://example.com/other"))
-	}
+	for mode, prepare := range map[string]func(*tests.PDS){"public": func(*tests.PDS) {}, "private": (*tests.PDS).KeepPrivate} {
+		t.Run(mode, func(t *testing.T) {
+			f := followHTTPFeed(t, true, prepare)
+			records := f.pds.Records
+			repo := newHookedRepo()
+			if mode == "private" {
+				records, repo.Repo = f.pds.SpaceRecords, pds.ReaderRepo{Reader: &f.user}
+			}
+			repo.beforeList[lexicon.Save] = func(context.Context) {
+				f.pds.Put(lexicon.Save, "3other", saveRecord("https://example.com/other"))
+			}
 
-	f.sync(t, syncengine.Engine{PDS: repo})
+			f.sync(t, syncengine.Engine{PDS: repo})
 
-	if got := recordFeedURL(f.pds.Records(lexicon.Subscription)["3sub"]); got != httpFeedURL {
-		t.Errorf("PDS subscription feedUrl = %q, want the write refused by the moved repository head", got)
-	}
-	ctx := f.client.Context()
-	if sub := readerSubscriptions(t, ctx, f.user.ID)["3sub"]; sub.FeedID != f.httpFeed.ID {
-		t.Errorf("subscription follows feed %d, want the http feed %d until the PDS takes the write", sub.FeedID, f.httpFeed.ID)
-	}
-	f.client.AssertDatabaseMissing("feeds", db.Values{"feed_url": httpsFeedURL})
+			if got := recordFeedURL(records(lexicon.Subscription)["3sub"]); got != httpFeedURL {
+				t.Errorf("PDS subscription feedUrl = %q, want the write refused by the moved head", got)
+			}
+			ctx := f.client.Context()
+			if sub := readerSubscriptions(t, ctx, f.user.ID)["3sub"]; sub.FeedID != f.httpFeed.ID {
+				t.Errorf("subscription follows feed %d, want the http feed %d until the PDS takes the write", sub.FeedID, f.httpFeed.ID)
+			}
+			f.client.AssertDatabaseMissing("feeds", db.Values{"feed_url": httpsFeedURL})
 
-	f.sync(t, syncengine.Engine{})
+			f.sync(t, syncengine.Engine{})
 
-	if got := recordFeedURL(f.pds.Records(lexicon.Subscription)["3sub"]); got != httpsFeedURL {
-		t.Errorf("PDS subscription feedUrl after the next sync = %q, want %q", got, httpsFeedURL)
+			if got := recordFeedURL(records(lexicon.Subscription)["3sub"]); got != httpsFeedURL {
+				t.Errorf("PDS subscription feedUrl after the next sync = %q, want %q", got, httpsFeedURL)
+			}
+		})
 	}
 }
 

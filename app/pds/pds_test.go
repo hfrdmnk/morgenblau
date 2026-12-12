@@ -44,7 +44,7 @@ func (c *countingRepo) CreateRecordIfCommit(context.Context, *atsession.Session,
 	return &atprepo.RecordRef{}, nil
 }
 
-func (c *countingRepo) GetLatestCommit(context.Context, *atsession.Session) (string, error) {
+func (c *countingRepo) GetLatestCommit(context.Context, *atsession.Session, syntax.NSID) (string, error) {
 	return "bafyhead", nil
 }
 
@@ -164,7 +164,7 @@ func TestReadsNeverSpendTheBudget(t *testing.T) {
 	if _, err := gate.GetRecord(ctx, nil, collection, "3la"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gate.GetLatestCommit(ctx, nil); err != nil {
+	if _, err := gate.GetLatestCommit(ctx, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := gate.CreateRecord(ctx, nil, collection, map[string]any{}); err != nil {

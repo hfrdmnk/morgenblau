@@ -53,6 +53,8 @@ func TestRkeyFromATURI(t *testing.T) {
 		{in: "at://did:plc:example/blue.morgen.feed.subscription/3la", want: "3la"},
 		{in: "not-an-at-uri", want: ""},
 		{in: "at://did:plc:example/blue.morgen.feed.subscription/", want: ""},
+		{in: "at:space/did:plc:example/blue.morgen.personal/self/did:plc:example/blue.morgen.feed.save/3lb", want: "3lb"},
+		{in: "at:space/did:plc:example/blue.morgen.personal/self", want: ""},
 	}
 
 	for _, tt := range cases {
@@ -68,7 +70,7 @@ func TestConditionalRecordWrites(t *testing.T) {
 	pds, ok := any(SessionWriter{}).(interface {
 		CreateRecordIfCommit(context.Context, *atsession.Session, syntax.NSID, map[string]any, string) (*RecordRef, error)
 		PutRecordIfCID(context.Context, *atsession.Session, syntax.NSID, string, map[string]any, string) (*RecordRef, error)
-		GetLatestCommit(context.Context, *atsession.Session) (string, error)
+		GetLatestCommit(context.Context, *atsession.Session, syntax.NSID) (string, error)
 		ApplyWritesIfCommit(context.Context, *atsession.Session, []RecordWrite, string) ([]*RecordRef, error)
 	})
 	if !ok {
@@ -94,7 +96,7 @@ func TestConditionalRecordWrites(t *testing.T) {
 	defer srv.Close()
 	sess := newTestSession(t, srv)
 	ctx := context.Background()
-	head, err := pds.GetLatestCommit(ctx, sess)
+	head, err := pds.GetLatestCommit(ctx, sess, "blue.morgen.feed.subscription")
 	if err != nil || head != "head-cid" {
 		t.Fatalf("head=%q err=%v", head, err)
 	}

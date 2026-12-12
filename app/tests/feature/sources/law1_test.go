@@ -37,6 +37,17 @@ type pdsRoute struct {
 	bulk       bool
 	reported   func(t *testing.T, env routeEnv) bool
 	pdsAfter   func(t *testing.T, pds *tests.PDS)
+	split      bool
+}
+
+type storageMode struct {
+	name    string
+	prepare func(pds *tests.PDS)
+}
+
+var storageModes = []storageMode{
+	{name: "public", prepare: func(*tests.PDS) {}},
+	{name: "private", prepare: (*tests.PDS).KeepPrivate},
 }
 
 var pdsRoutes = []pdsRoute{
@@ -48,10 +59,10 @@ var pdsRoutes = []pdsRoute{
 	{
 		name: "add customized publication", pattern: "POST /sources", method: http.MethodPost, path: "/sources",
 		body:       map[string]any{"publication": publication, "title": "Example Publication", "tags": []string{"news"}},
-		maxCommits: 1, mirrors: true,
+		maxCommits: 1, mirrors: true, split: true,
 		pdsAfter: func(t *testing.T, pds *tests.PDS) {
-			if len(pds.Records(standardfeed.CollectionSubscription)) != 1 || len(pds.Records(lexicon.Subscription)) != 1 {
-				t.Errorf("PDS = %v %v, want the existence record and its sidecar", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription))
+			if len(pds.Records(standardfeed.CollectionSubscription)) != 1 || len(pds.Records(lexicon.Subscription))+len(pds.SpaceRecords(lexicon.Subscription)) != 1 {
+				t.Errorf("PDS = %v %v %v, want the existence record and its sidecar", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription), pds.SpaceRecords(lexicon.Subscription))
 			}
 		},
 	},
@@ -93,10 +104,10 @@ var pdsRoutes = []pdsRoute{
 	{
 		name: "remove publication with duplicate and sidecar", pattern: "DELETE /sources/{rkey}", method: http.MethodDelete, path: "/sources/3std",
 		seed:       seedPublicationRoute,
-		maxCommits: 1, mirrors: true,
+		maxCommits: 1, mirrors: true, split: true,
 		pdsAfter: func(t *testing.T, pds *tests.PDS) {
-			if len(pds.Records(standardfeed.CollectionSubscription)) != 0 || len(pds.Records(lexicon.Subscription)) != 0 {
-				t.Errorf("PDS = %v %v, want the existence records and sidecar gone", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription))
+			if len(pds.Records(standardfeed.CollectionSubscription)) != 0 || len(pds.Records(lexicon.Subscription))+len(pds.SpaceRecords(lexicon.Subscription)) != 0 {
+				t.Errorf("PDS = %v %v %v, want the existence records and sidecar gone", pds.Records(standardfeed.CollectionSubscription), pds.Records(lexicon.Subscription), pds.SpaceRecords(lexicon.Subscription))
 			}
 		},
 	},
@@ -133,6 +144,13 @@ var pdsRoutes = []pdsRoute{
 	},
 }
 
+func (route pdsRoute) commitsIn(mode storageMode) int {
+	if route.split && mode.name == "private" {
+		return route.maxCommits + 1
+	}
+	return route.maxCommits
+}
+
 func seedSaveRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
 	pds.Put(lexicon.Save, "3save", map[string]any{"itemUrl": "https://blog.example.com/post", "createdAt": seededAt})
 	client.Create(factories.Save.For("user", user), func(s *models.Save) {
@@ -163,11 +181,22 @@ type routeEnv struct {
 	events *eventtest.Fake
 }
 
-func newRouteEnv(t *testing.T, route pdsRoute) routeEnv {
+func eachRoute(t *testing.T, run func(t *testing.T, route pdsRoute, mode storageMode)) {
+	for _, mode := range storageModes {
+		for _, route := range pdsRoutes {
+			t.Run(mode.name+"/"+route.name, func(t *testing.T) {
+				run(t, route, mode)
+			})
+		}
+	}
+}
+
+func newRouteEnv(t *testing.T, route pdsRoute, mode storageMode) routeEnv {
 	t.Helper()
 	client := tests.New(t)
 	dispatched := eventtest.New(client, eventtest.Only(events.ReaderNeedsSync{}, events.FeedNeedsFetch{}))
 	reader, user, pds := tests.SignIn(t, client)
+	mode.prepare(pds)
 	if route.seed != nil {
 		route.seed(t, client, user, pds)
 	}
@@ -202,84 +231,104 @@ func repairs(env routeEnv) int {
 	return count
 }
 
-func TestPDSRoutesCommitAtMostOnceThenMirror(t *testing.T) {
-	for _, route := range pdsRoutes {
-		t.Run(route.name, func(t *testing.T) {
-			env := newRouteEnv(t, route)
-			before := snapshot(t, env.client)
-			res := env.serve(t, route)
-
-			if res.status != http.StatusSeeOther && res.status != http.StatusFound {
-				t.Fatalf("status = %d, want a redirect back; body = %s", res.status, res.body)
+func assertKeptPrivate(t *testing.T, pds *tests.PDS, committed bool) {
+	t.Helper()
+	inSpace := false
+	for _, commit := range pds.Commits() {
+		inSpace = inSpace || strings.HasPrefix(commit.Method, "com.atproto.space.")
+		for _, write := range commit.Writes {
+			if strings.HasPrefix(commit.Method, "com.atproto.repo.") && (write.Collection == lexicon.Subscription || write.Collection == lexicon.Save) {
+				t.Errorf("%s wrote %s/%s to the public repository; a private reader's sources and saves stay in their space", commit.Method, write.Collection, write.Rkey)
 			}
-			if route.invalid != "" && !res.invalid(route.invalid) {
-				t.Errorf("want an error on %s", route.invalid)
-			}
-			if route.invalid == "" && res.invalid("") {
-				t.Errorf("want no errors")
-			}
-			if route.reported != nil && route.reported(t, env) {
-				t.Errorf("a source reported a failure; a bulk route commits every source it was given")
-			}
-			if got := len(env.pds.Commits()); got > route.maxCommits {
-				t.Errorf("PDS commits = %d, want at most %d; one commit per request keeps a reported failure meaning nothing committed (law 1)", got, route.maxCommits)
-			}
-			if changed := snapshot(t, env.client) != before; changed != route.mirrors {
-				t.Errorf("index changed = %v, want %v", changed, route.mirrors)
-			}
-			if got := repairs(env); got != 0 {
-				t.Errorf("repair dispatches = %d, want 0 when the mirror succeeds", got)
-			}
-			if route.pdsAfter != nil {
-				route.pdsAfter(t, env.pds)
-			}
-		})
+		}
 	}
+	if committed && !inSpace {
+		t.Errorf("no commit reached the space; a private reader's write goes to their space")
+	}
+}
+
+func TestPDSRoutesCommitAtMostOnceThenMirror(t *testing.T) {
+	eachRoute(t, func(t *testing.T, route pdsRoute, mode storageMode) {
+		env := newRouteEnv(t, route, mode)
+		before := snapshot(t, env.client)
+		res := env.serve(t, route)
+
+		if res.status != http.StatusSeeOther && res.status != http.StatusFound {
+			t.Fatalf("status = %d, want a redirect back; body = %s", res.status, res.body)
+		}
+		if route.invalid != "" && !res.invalid(route.invalid) {
+			t.Errorf("want an error on %s", route.invalid)
+		}
+		if route.invalid == "" && res.invalid("") {
+			t.Errorf("want no errors")
+		}
+		if route.reported != nil && route.reported(t, env) {
+			t.Errorf("a source reported a failure; a bulk route commits every source it was given")
+		}
+		if got, want := len(env.pds.Commits()), route.commitsIn(mode); got > want {
+			t.Errorf("PDS commits = %d, want at most %d; one commit per request keeps a reported failure meaning nothing committed (law 1)", got, want)
+		}
+		if changed := snapshot(t, env.client) != before; changed != route.mirrors {
+			t.Errorf("index changed = %v, want %v", changed, route.mirrors)
+		}
+		if got := repairs(env); got != 0 {
+			t.Errorf("repair dispatches = %d, want 0 when the mirror succeeds", got)
+		}
+		if route.pdsAfter != nil {
+			route.pdsAfter(t, env.pds)
+		}
+		if mode.name == "private" {
+			assertKeptPrivate(t, env.pds, route.mirrors)
+		}
+	})
 }
 
 func TestPDSRoutesLeaveTheIndexUntouchedWhenTheCommitFails(t *testing.T) {
-	for _, route := range pdsRoutes {
-		t.Run(route.name, func(t *testing.T) {
-			env := newRouteEnv(t, route)
-			env.pds.FailCommits(true)
-			before := snapshot(t, env.client)
-			res := env.serve(t, route)
+	eachRoute(t, func(t *testing.T, route pdsRoute, mode storageMode) {
+		env := newRouteEnv(t, route, mode)
+		env.pds.FailCommits(true)
+		before := snapshot(t, env.client)
+		res := env.serve(t, route)
 
-			if after := snapshot(t, env.client); after != before {
-				t.Errorf("index changed after a failed commit; it may only mirror a committed PDS write (law 1):\nbefore %s\nafter  %s", before, after)
-			}
-			if len(env.pds.Commits()) > 0 && !res.invalid("") && (route.reported == nil || !route.reported(t, env)) {
-				t.Errorf("status = %d with no errors after the commit failed, want a reported failure", res.status)
-			}
-			if got := repairs(env); got != 0 {
-				t.Errorf("repair dispatches = %d, want 0 when nothing committed", got)
-			}
-			env.events.AssertNotDispatched(func(events.FeedNeedsFetch) bool { return true })
-		})
-	}
+		if after := snapshot(t, env.client); after != before {
+			t.Errorf("index changed after a failed commit; it may only mirror a committed PDS write (law 1):\nbefore %s\nafter  %s", before, after)
+		}
+		if len(env.pds.Commits()) > 0 && !res.invalid("") && (route.reported == nil || !route.reported(t, env)) {
+			t.Errorf("status = %d with no errors after the commit failed, want a reported failure", res.status)
+		}
+		if got := repairs(env); got != 0 {
+			t.Errorf("repair dispatches = %d, want 0 when nothing committed", got)
+		}
+		env.events.AssertNotDispatched(func(events.FeedNeedsFetch) bool { return true })
+		if mode.name == "private" {
+			assertKeptPrivate(t, env.pds, false)
+		}
+	})
 }
 
 func TestPDSRoutesReportACommittedWriteWhenTheMirrorFails(t *testing.T) {
-	for _, route := range pdsRoutes {
+	eachRoute(t, func(t *testing.T, route pdsRoute, mode storageMode) {
 		if !route.mirrors {
-			continue
+			return
 		}
-		t.Run(route.name, func(t *testing.T) {
-			env := newRouteEnv(t, route)
-			failMirrors(t, env.client)
-			res := env.serve(t, route)
+		env := newRouteEnv(t, route, mode)
+		failMirrors(t, env.client)
+		res := env.serve(t, route)
 
-			if (res.status != http.StatusSeeOther && res.status != http.StatusFound) || res.invalid("") {
-				t.Fatalf("status = %d, want a clean redirect back; a committed PDS write must be reported as committed. body = %s", res.status, res.body)
-			}
-			if len(env.pds.Commits()) == 0 {
-				t.Fatal("no PDS commit reached the PDS")
-			}
-			if got, want := repairs(env), len(env.pds.Commits()); got != want {
-				t.Errorf("repair dispatches = %d, want %d, one per committed write", got, want)
-			}
-		})
-	}
+		if (res.status != http.StatusSeeOther && res.status != http.StatusFound) || res.invalid("") {
+			t.Fatalf("status = %d, want a clean redirect back; a committed PDS write must be reported as committed. body = %s", res.status, res.body)
+		}
+		if len(env.pds.Commits()) == 0 {
+			t.Fatal("no PDS commit reached the PDS")
+		}
+		want := 1
+		if route.bulk {
+			want = len(env.pds.Commits())
+		}
+		if got := repairs(env); got != want {
+			t.Errorf("repair dispatches = %d, want %d, one per mirrored write", got, want)
+		}
+	})
 }
 
 type routeInfo struct {

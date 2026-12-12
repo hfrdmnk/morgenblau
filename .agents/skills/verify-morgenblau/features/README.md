@@ -28,6 +28,7 @@ UI and public:
 - [Public pages](./public-pages.md): `/about`, `/up`, OAuth client metadata, `/__dev/login` availability.
 - [Daily digest](./digest.md): `/` and `/?date=`, the header date navigation, the `Digest/Index` and `Entries/Show` page props.
 - [From the past week](./catchup.md): `/catchup`, its page props, and the reader's ten-second opens.
+- [Private storage switch](./private-storage.md): the lock banner above today's posts, the confirm dialog, and moving a reader's public sources and saves into their space.
 - [Entry reader](./entry-reader.md): `/entry/<slug>`, `Load the full article` (extract), newsletter inline assets and `Load images`, `Back to digest`.
 - [Subscriptions and Sources](./subscriptions.md): `/sources`, the `Add a source` dialog, the mode selector, resolve, add, edit, remove (PDS writes).
 - [Generated feeds](./generated-feeds.md): `Generate a feed` for a page without one, the preview, pointing at a post, blocked sites, the hourly limit, generated-feed health on `/sources`, the public `/feed/<id>` feed and its `/web/<id>` alias, section pages and their aliases, browser-built pages.

@@ -1,0 +1,13 @@
+{
+  "lexicon": 1,
+  "id": "blue.morgen.personal",
+  "defs": {
+    "main": {
+      "type": "space",
+      "description": "A reader's private Morgenblau data: the sources they follow and the items they saved. One per account.",
+      "key": "literal:self",
+      "title": "Private Morgenblau data",
+      "collections": ["blue.morgen.feed.subscription", "blue.morgen.feed.save"]
+    }
+  }
+}

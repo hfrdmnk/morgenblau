@@ -55,6 +55,12 @@ const designImports = [
         message:
             'Use Link from @/components/ui/link: it routes app paths through Inertia with the app’s navigation state and takes a variant instead of a class string.',
     },
+    {
+        name: '@/components/ui/dialog',
+        importNames: ['DialogPopup', 'DialogBackdrop'],
+        message:
+            'Use DialogPanel: a dialog is a title, its content and its buttons, in that order, so nothing ends up above the title.',
+    },
 ];
 
 const pulseClass = String.raw`/\banimate-pulse\b/`;

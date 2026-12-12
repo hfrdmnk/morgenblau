@@ -14,6 +14,7 @@ import (
 var runDoneWriters = map[string]bool{
 	"Engine.finishSync": true,
 	"finishFetch":       true,
+	"finishMove":        true,
 }
 
 func TestAReaderSyncReachesDoneOnlyThroughFinishSync(t *testing.T) {

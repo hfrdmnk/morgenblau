@@ -5,6 +5,7 @@ import "time"
 const (
 	SyncRunSyncUser  = "sync_user"
 	SyncRunFetchFeed = "fetch_feed"
+	SyncRunMove      = "move_to_private"
 
 	SyncRunPending = "pending"
 	SyncRunRunning = "running"
@@ -21,6 +22,8 @@ type SyncRun struct {
 	Status     string     `json:"status" db:",default"`
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	Moved      int        `json:"moved" db:",default"`
+	Total      int        `json:"total" db:",default"`
 	CreatedAt  time.Time  `json:"-"`
 	UpdatedAt  time.Time  `json:"-"`
 

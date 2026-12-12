@@ -3,6 +3,7 @@ package atprepo
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"app/atsession"
@@ -10,6 +11,13 @@ import (
 )
 
 func RkeyFromATURI(uri string) string {
+	if rest, ok := strings.CutPrefix(uri, spaceURIPrefix); ok {
+		parts := strings.Split(rest, "/")
+		if len(parts) != 6 || slices.Contains(parts, "") {
+			return ""
+		}
+		return parts[5]
+	}
 	parts := strings.Split(uri, "/")
 	if len(parts) != 5 || parts[0] != "at:" || parts[1] != "" || parts[2] == "" || parts[3] == "" || parts[4] == "" {
 		return ""
@@ -219,6 +227,15 @@ func (SessionWriter) ListRecords(ctx context.Context, sess *atsession.Session, c
 		}
 		cursor = resp.Cursor
 	}
+}
+
+func (SessionWriter) HasRecords(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (bool, error) {
+	params := map[string]any{"repo": sess.Data.AccountDID.String(), "collection": collection.String(), "limit": 1}
+	var resp listRecordsResponse
+	if err := sess.APIClient().Get(ctx, syntax.NSID("com.atproto.repo.listRecords"), params, &resp); err != nil {
+		return false, err
+	}
+	return len(resp.Records) > 0, nil
 }
 
 func (SessionWriter) DeleteRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string) error {

@@ -38,6 +38,7 @@ const buttonVariants = cva(
                 'pill-start': 'touch-hitbox -my-1 -ms-2 gap-1 rounded-full px-2 py-1',
                 inline: 'touch-hitbox -my-1 gap-2 rounded-sm px-2 py-1 font-normal',
                 bare: '-my-3 rounded-sm py-3 font-normal',
+                'in-text': 'touch-hitbox rounded-xs font-normal',
             },
         },
         defaultVariants: {
