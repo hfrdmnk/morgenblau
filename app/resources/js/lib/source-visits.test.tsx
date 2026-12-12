@@ -7,6 +7,7 @@ const { act } = await import('react');
 const { renderPage, visits, answerVisits } = await import('../test/inertia');
 const { addSource, editSource, generatedCandidate, subscriptionChanges, unsubscribe } = await import('./add-source');
 const { removeSource } = await import('./source-edit');
+const { classifyMutationError } = await import('./api');
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let unmount = () => {};
@@ -129,6 +130,11 @@ test('an addition the server did not confirm does not notify', async () => {
 test('failures keep the signals the sheets read', async () => {
     rejectWith({ reauth_required: 'sign in again to enable ATProto subscriptions' });
     expect(await failure(addSource({ feedUrl: 'https://example.com/rss' }))).toMatchObject({ isReauth: true });
+
+    rejectWith({ storage_check_failed: 'Morgenblau couldn’t reach the service that hosts your account.' });
+    const unsettled = await failure(addSource({ feedUrl: 'https://example.com/rss' }));
+    expect(unsettled).toMatchObject({ status: 502, isStorageCheck: true, isReauth: false });
+    expect(classifyMutationError(unsettled)).toBe('retry');
 
     rejectWith({ subscription: 'Pick either the RSS feed or the ATProto publication for a site, not both' });
     expect(await failure(addSource({ feedUrl: 'https://example.com/rss' }))).toMatchObject({

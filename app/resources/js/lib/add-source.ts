@@ -229,6 +229,7 @@ const FAILURES: Record<string, { status: number; code: string }> = {
     subscription: { status: 409, code: 'conflict' },
     invalid_record: { status: 500, code: 'invalid_record' },
     upstream_error: { status: 502, code: 'upstream_error' },
+    storage_check_failed: { status: 502, code: 'storage_check_failed' },
 };
 
 function failure(errors: Errors) {

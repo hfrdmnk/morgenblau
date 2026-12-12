@@ -2,6 +2,7 @@ package pds
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -16,6 +17,8 @@ import (
 var personalSpace = atprepo.SpaceWriter{Type: lexicon.Personal, Skey: "self"}
 
 var privateCollections = []syntax.NSID{lexicon.Subscription, lexicon.Save}
+
+var ErrStorageCheck = errors.New("the reader's host could not settle where their records go")
 
 type StoreRepo interface {
 	ConditionalRepo
@@ -32,19 +35,19 @@ func StorageOf(reader *models.User) string {
 func DecideStorage(ctx context.Context, reader *models.User, sess *atsession.Session) (string, error) {
 	support, err := personalSpace.Probe(ctx, sess)
 	if err != nil {
-		return "", fmt.Errorf("check private storage: %w", err)
+		return "", fmt.Errorf("%w: check private storage: %w", ErrStorageCheck, err)
 	}
 	storage := models.StoragePublic
 	if support != atprepo.SpaceUnsupported {
 		public, err := hasPublicRecords(ctx, sess)
 		if err != nil {
-			return "", fmt.Errorf("check public records: %w", err)
+			return "", fmt.Errorf("%w: check public records: %w", ErrStorageCheck, err)
 		}
 		storage = models.StorageSwitchable
 		if !public {
 			if support == atprepo.SpaceMissing {
 				if err := personalSpace.CreateSpace(ctx, sess); err != nil {
-					return "", fmt.Errorf("create private storage: %w", err)
+					return "", fmt.Errorf("%w: create private storage: %w", ErrStorageCheck, err)
 				}
 			}
 			storage = models.StoragePrivate

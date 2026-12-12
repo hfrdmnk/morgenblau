@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { ToastAction } from '@/components/ui/sonner';
 import { describeMutationError } from '@/lib/api';
 import { deleteSave, saveAgain, saveKey, saveTitle, type LibrarySave } from '@/lib/library';
+import { toastMutationError } from '@/lib/mutation-toast';
 
 const REMOVED_TOAST = 'library-removed';
 
@@ -20,7 +21,7 @@ export function useSaveRemoval(refresh: () => void) {
             removed.current.delete(key);
             rerender();
             toast.dismiss(REMOVED_TOAST);
-            toast.error(describeMutationError(error, 'Couldn’t remove this save. Try again.'));
+            toastMutationError(error, 'Couldn’t remove this save. Try again.', () => remove(save));
         });
         toast('Removed from Library', {
             id: REMOVED_TOAST,

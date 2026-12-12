@@ -79,7 +79,7 @@ func SaveURL(ctx context.Context, reader *models.User, sess *atsession.Session, 
 		ref, err := repo.CreateRecord(ctx, sess, syntax.NSID(lexicon.Save), record)
 		if err != nil {
 			slog.WarnContext(ctx, "save: PDS create failed", "err", err)
-			return nil, upstream(upstreamPDSError)
+			return nil, upstreamPDS(err)
 		}
 		return ref, nil
 	}, func(ref *atprepo.RecordRef) error {
@@ -121,7 +121,7 @@ func TagSave(ctx context.Context, reader *models.User, sess *atsession.Session, 
 	current, err := repo.GetRecord(ctx, sess, syntax.NSID(lexicon.Save), syntax.RecordKey(rkey))
 	if err != nil {
 		slog.WarnContext(ctx, "tag save: PDS read failed", "err", err)
-		return Saved{}, upstream(upstreamPDSError)
+		return Saved{}, upstreamPDS(err)
 	}
 
 	tagList := normalizeTags(tags)
@@ -144,7 +144,7 @@ func TagSave(ctx context.Context, reader *models.User, sess *atsession.Session, 
 		}
 		if err != nil {
 			slog.WarnContext(ctx, "tag save: PDS put failed", "err", err)
-			return nil, upstream(upstreamPDSError)
+			return nil, upstreamPDS(err)
 		}
 		return ref, nil
 	}, func(ref *atprepo.RecordRef) error {
@@ -172,7 +172,7 @@ func RemoveSave(ctx context.Context, reader *models.User, sess *atsession.Sessio
 	_, err = pds.CommitThenMirror(ctx, reader, "remove save", func() (struct{}, error) {
 		if err := repo.DeleteRecord(ctx, sess, syntax.NSID(lexicon.Save), rkey); err != nil {
 			slog.WarnContext(ctx, "remove save: PDS delete failed", "err", err)
-			return struct{}{}, upstream(upstreamPDSError)
+			return struct{}{}, upstreamPDS(err)
 		}
 		return struct{}{}, nil
 	}, func(struct{}) error {

@@ -79,6 +79,16 @@ func (p *PDS) SupportSpaces() {
 	p.spaces = true
 }
 
+func (p *PDS) BreakSpaceMethod(method string, broken bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.spaces = true
+	if p.brokenSpaces == nil {
+		p.brokenSpaces = map[string]bool{}
+	}
+	p.brokenSpaces[method] = broken
+}
+
 func (p *PDS) KeepPrivate() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -162,6 +172,10 @@ func (p *PDS) serveSpace(w http.ResponseWriter, r *http.Request, method string) 
 	}
 	if p.spaceDenied {
 		fail(w, http.StatusForbidden, "ScopeMissingError")
+		return
+	}
+	if p.brokenSpaces[method] {
+		failWith(w, http.StatusBadGateway, "UpstreamFailure", "Upstream Failure")
 		return
 	}
 	query := r.URL.Query()

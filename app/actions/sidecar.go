@@ -21,7 +21,7 @@ func deleteStandardSubscription(ctx context.Context, sess *atsession.Session, re
 	existence, err := repo.ListRecords(ctx, sess, syntax.NSID(standardfeed.CollectionSubscription))
 	if err != nil {
 		slog.WarnContext(ctx, op+": list failed", "err", err)
-		return upstream(upstreamPDSError)
+		return upstreamPDS(err)
 	}
 	for _, rec := range existence {
 		if rec.Value["publication"] == publication {
@@ -32,7 +32,7 @@ func deleteStandardSubscription(ctx context.Context, sess *atsession.Session, re
 		sidecars, err := repo.ListRecords(ctx, sess, syntax.NSID(lexicon.Subscription))
 		if err != nil {
 			slog.WarnContext(ctx, op+": sidecar list failed", "err", err)
-			return upstream(upstreamPDSError)
+			return upstreamPDS(err)
 		}
 		for _, rec := range sidecars {
 			if atprepo.RkeyFromATURI(rec.URI) == sidecarRkey {
@@ -107,7 +107,7 @@ func writeSidecarPair(ctx context.Context, sess *atsession.Session, repo pds.Rep
 		ref, err := repo.CreateRecord(ctx, sess, spec.ExistenceCollection, spec.Existence)
 		if err != nil {
 			slog.WarnContext(ctx, spec.ExistenceOp, "err", err)
-			return out, upstream(upstreamPDSError)
+			return out, upstreamPDS(err)
 		}
 		out.ExistenceRef = ref
 	}
@@ -118,14 +118,14 @@ func writeSidecarPair(ctx context.Context, sess *atsession.Session, repo pds.Rep
 		ref, err := repo.CreateRecord(ctx, sess, spec.SidecarCollection, spec.Sidecar)
 		if err != nil {
 			slog.WarnContext(ctx, spec.SidecarOp, "err", err)
-			return out, upstream(upstreamPDSError)
+			return out, upstreamPDS(err)
 		}
 		out.SidecarRkey = atprepo.RkeyFromATURI(ref.URI)
 		return out, nil
 	}
 	if _, err := repo.PutRecord(ctx, sess, spec.SidecarCollection, spec.ExistingSidecarRkey, spec.Sidecar); err != nil {
 		slog.WarnContext(ctx, spec.SidecarOp, "err", err)
-		return out, upstream(upstreamPDSError)
+		return out, upstreamPDS(err)
 	}
 	out.SidecarRkey = spec.ExistingSidecarRkey
 	return out, nil

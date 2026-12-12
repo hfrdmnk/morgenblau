@@ -61,6 +61,7 @@ type PDS struct {
 	foreign        map[string]map[string]storedRecord
 	noSpaceService bool
 	proxiedSpaces  bool
+	brokenSpaces   map[string]bool
 	requested      []string
 }
 

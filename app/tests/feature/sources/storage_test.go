@@ -166,3 +166,75 @@ func importFailed(t *testing.T, reader *laraveltest.Client, path string) bool {
 	}]("imported")
 	return len(result.Failures) == 1
 }
+
+func TestAWriteAsksTheReaderToTryAgainWhenTheirHostCannotSettleWhereItGoes(t *testing.T) {
+	hosts := map[string]struct {
+		method  string
+		reaches func(pdsRoute) bool
+	}{
+		"space check fails":    {"com.atproto.space.getSpace", func(pdsRoute) bool { return true }},
+		"space creation fails": {"com.atproto.space.createSpace", func(route pdsRoute) bool { return route.seed == nil }},
+	}
+	for host, broken := range hosts {
+		for _, route := range pdsRoutes {
+			if route.maxCommits == 0 || route.bulk || !broken.reaches(route) {
+				continue
+			}
+			t.Run(host+"/"+route.name, func(t *testing.T) {
+				client := tests.New(t)
+				reader, user, pds := tests.SignIn(t, client)
+				pds.BreakSpaceMethod(broken.method, true)
+				if route.seed != nil {
+					route.seed(t, client, user, pds)
+				}
+				publicBefore := fmt.Sprint(pds.Records(lexicon.Subscription), pds.Records(lexicon.Save))
+				indexBefore := snapshot(t, client)
+
+				res := send(t, reader, route.method, route.path, route.body)
+
+				tests.AssertRedirectedBack(t, res)
+				if got := tests.SessionErrors(res); len(got) != 1 || len(got["storage_check_failed"]) != 1 || got["storage_check_failed"][0] != "Morgenblau couldn’t reach the service that hosts your account." {
+					t.Errorf("errors = %v, want only the storage check failure", got)
+				}
+				for _, commit := range pds.Commits() {
+					t.Errorf("%s reached the PDS before Morgenblau knew where the reader's records go", commit.Method)
+				}
+				if after := fmt.Sprint(pds.Records(lexicon.Subscription), pds.Records(lexicon.Save)); after != publicBefore {
+					t.Errorf("public records changed:\nbefore %s\nafter  %s", publicBefore, after)
+				}
+				if after := snapshot(t, client); after != indexBefore {
+					t.Errorf("index changed after a write that could not start")
+				}
+				if got := storageOf(t, client, user); got != "" {
+					t.Errorf("storage = %q, want it still undecided", got)
+				}
+
+				pds.BreakSpaceMethod(broken.method, false)
+				retry := send(t, reader, route.method, route.path, route.body)
+
+				if errs := tests.SessionErrors(retry); len(errs) > 0 {
+					t.Errorf("retry errors = %v, want the write to go through when the host answers", errs)
+				}
+				if got := storageOf(t, client, user); got == "" || got == models.StoragePublic {
+					t.Errorf("storage after retry = %q, want it decided without falling back to public", got)
+				}
+			})
+		}
+	}
+}
+
+func TestMakingSourcesPrivateAsksTheReaderToTryAgainWhenTheirHostCannotSettleWhereTheyGo(t *testing.T) {
+	client := tests.New(t)
+	reader, user, pds := tests.SignIn(t, client)
+	pds.BreakSpaceMethod("com.atproto.space.getSpace", true)
+
+	res := tests.InertiaJSON(t, reader.WithoutRedirects().From("http://localhost/settings/general"), http.MethodPost, "/settings/private-storage", map[string]any{})
+
+	tests.AssertRedirectedBack(t, res)
+	if got := tests.SessionErrors(res)["storage_check_failed"]; len(got) != 1 {
+		t.Errorf("errors = %v, want the storage check failure", tests.SessionErrors(res))
+	}
+	if got := storageOf(t, client, user); got != "" {
+		t.Errorf("storage = %q, want it still undecided", got)
+	}
+}

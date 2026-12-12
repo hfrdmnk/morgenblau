@@ -27,6 +27,7 @@ import {
     MoreIcon,
     PlusIcon,
 } from '@/components/icons';
+import { MutationErrorLine, type MutationProblem } from '@/components/mutation-error-line';
 import { NewsletterAddress } from '@/components/newsletter-address';
 import { PersonAvatar } from '@/components/person-avatar';
 import { SourcesHint } from '@/components/storage-hint';
@@ -992,29 +993,24 @@ function ShortsSwitch({ choice, disabled }: { choice: ReturnType<typeof useShort
 }
 
 function useSheetMutation(sheet: Sheet) {
-    const [error, setError] = useState<{ message: string; reauth: boolean } | null>(null);
+    const [error, setError] = useState<MutationProblem | null>(null);
+    const last = useRef<() => Promise<void>>(async () => {});
 
     async function run(action: () => Promise<void>, failed: string) {
         if (sheet.saving) return;
+        last.current = () => run(action, failed);
         sheet.onSavingChange(true);
         setError(null);
         try {
             await action();
         } catch (problem) {
-            setError({
-                message: describeMutationError(problem, failed),
-                reauth: classifyMutationError(problem) === 'reauth',
-            });
+            setError({ message: describeMutationError(problem, failed), kind: classifyMutationError(problem) });
         } finally {
             sheet.onSavingChange(false);
         }
     }
 
-    const errorLine = error ? (
-        <Text role="alert" size="sm" tone="destructive">
-            {error.message} {error.reauth ? <Link href={PATHS.login}>Sign in again</Link> : null}
-        </Text>
-    ) : null;
+    const errorLine = error ? <MutationErrorLine onRetry={() => void last.current()} problem={error} /> : null;
 
     return { run, errorLine };
 }
