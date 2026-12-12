@@ -107,8 +107,8 @@ function Offer({ data }: { data: PrivateStorage }) {
                             You can keep reading in the meantime.
                         </FactCard>
                         {data.standardfeed > 0 ? (
-                            <FactCard icon={<EyeIcon size="md" />} title="Standardfeed follows stay public">
-                                Standardfeed has no private follows, so anyone can still see the{' '}
+                            <FactCard icon={<EyeIcon size="md" />} title="standard.site follows stay public">
+                                standard.site has no private follows, so anyone can still see the{' '}
                                 {data.standardfeed === 1
                                     ? 'publication'
                                     : `${formatCount(data.standardfeed)} publications`}{' '}

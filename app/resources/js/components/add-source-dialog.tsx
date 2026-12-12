@@ -924,7 +924,7 @@ function candidateStatus(
     if (followsSibling(candidate, site, subscriptions))
         return {
             rkey: undefined,
-            note: `You follow this site through its ${candidate.kind === 'standardfeed' ? 'RSS feed' : 'Standardfeed publication'}`,
+            note: `You follow this site through its ${candidate.kind === 'standardfeed' ? 'RSS feed' : 'standard.site publication'}`,
         };
     return { rkey: undefined, note: undefined };
 }

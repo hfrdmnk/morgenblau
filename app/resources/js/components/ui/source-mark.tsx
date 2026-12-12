@@ -39,7 +39,7 @@ function Mark({ label, tucked = false, children }: { label: string; tucked?: boo
     );
 }
 
-const PUBLIC_FOLLOW = 'Standardfeed has no private follows, so anyone can see that you follow this publication.';
+const PUBLIC_FOLLOW = 'standard.site has no private follows, so anyone can see that you follow this publication.';
 
 function StandardfeedMark({ explained = true }: { explained?: boolean }) {
     return (

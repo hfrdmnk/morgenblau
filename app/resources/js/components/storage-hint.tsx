@@ -41,7 +41,7 @@ export function SourcesHint({
     if (standardfeed)
         return (
             <Hint centered={centered}>
-                Anyone can see that you follow this publication, because Standardfeed has no private follows.
+                Anyone can see that you follow this publication, because standard.site has no private follows.
             </Hint>
         );
     if (privately === null) return null;
@@ -72,7 +72,7 @@ export function ImportHint() {
             {privately === false
                 ? 'Imported sources are stored publicly in your account for now, like any source you add. '
                 : null}
-            This doesn’t import newsletters or native Standardfeed subscriptions.
+            This doesn’t import newsletters or native standard.site subscriptions.
         </Hint>
     );
 }
