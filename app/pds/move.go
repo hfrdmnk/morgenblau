@@ -2,13 +2,10 @@ package pds
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"time"
 
-	"github.com/bluesky-social/indigo/atproto/atclient"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	laravel "go.laravel.com"
 	"go.laravel.com/cache"
@@ -29,8 +26,6 @@ const (
 	moveLockWait = time.Minute
 )
 
-var ErrMovePaused = errors.New("the reader's host asked the move to slow down")
-
 func BeginMove(ctx context.Context, reader *models.User, sess *atsession.Session) error {
 	if err := personalSpace.CreateSpace(ctx, sess); err != nil {
 		return fmt.Errorf("create private storage: %w", err)
@@ -43,23 +38,20 @@ func BeginMove(ctx context.Context, reader *models.User, sess *atsession.Session
 	return nil
 }
 
-func Move(ctx context.Context, reader *models.User, sess *atsession.Session, runID string) error {
+func Move(ctx context.Context, reader *models.User, sess *atsession.Session, runID string) (progressed bool, err error) {
 	for {
 		finished, err := moveStep(ctx, reader, sess, runID)
-		var apiErr *atclient.APIError
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusTooManyRequests {
-			return ErrMovePaused
-		}
 		if err != nil {
-			return err
+			return progressed, err
 		}
 		if finished {
 			reader.Storage = new(models.StoragePrivate)
 			if err := event.Dispatch(ctx, events.ReaderNeedsSync{UserID: reader.ID, Trigger: events.SyncRepair}); err != nil {
 				laravel.Report(ctx, err)
 			}
-			return nil
+			return true, nil
 		}
+		progressed = true
 	}
 }
 

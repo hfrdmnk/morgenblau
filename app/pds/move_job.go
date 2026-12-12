@@ -2,8 +2,8 @@ package pds
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/date"
@@ -18,7 +18,8 @@ import (
 const MovePause = 15 * time.Minute
 
 type MoveToPrivate struct {
-	RunID string
+	RunID   string
+	Resumed bool
 }
 
 func (MoveToPrivate) JobOptions() queue.Options {
@@ -44,9 +45,10 @@ func (j MoveToPrivate) Handle(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("move run %s: resume session: %w", j.RunID, err)
 	}
-	err = Move(ctx, &reader, sess, j.RunID)
-	if errors.Is(err, ErrMovePaused) {
-		_, err = queue.Delay(MovePause).Dispatch(ctx, j)
+	progressed, err := Move(ctx, &reader, sess, j.RunID)
+	if err != nil && (progressed || !j.Resumed) {
+		slog.WarnContext(ctx, "move: pausing after the reader's host refused a step", "run", j.RunID, "err", err)
+		_, err = queue.Delay(MovePause).Dispatch(ctx, MoveToPrivate{RunID: j.RunID, Resumed: true})
 	}
 	if err != nil {
 		return fmt.Errorf("move run %s: %w", j.RunID, err)

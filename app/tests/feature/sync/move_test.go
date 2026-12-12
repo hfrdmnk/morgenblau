@@ -67,13 +67,26 @@ func (env *moveEnv) startMove(t *testing.T) models.SyncRun {
 
 func (env moveEnv) runMove(t *testing.T, run models.SyncRun) models.SyncRun {
 	t.Helper()
-	job := pds.MoveToPrivate{RunID: run.ID}
+	return env.handle(t, pds.MoveToPrivate{RunID: run.ID})
+}
+
+func (env moveEnv) resumeMove(t *testing.T, run models.SyncRun) models.SyncRun {
+	t.Helper()
+	job := pds.MoveToPrivate{RunID: run.ID, Resumed: true}
+	env.queue.AssertPushed(func(pushed queuetest.Job[pds.MoveToPrivate]) bool {
+		return pushed.Job == job && pushed.Delay == pds.MovePause
+	})
+	return env.handle(t, job)
+}
+
+func (env moveEnv) handle(t *testing.T, job pds.MoveToPrivate) models.SyncRun {
+	t.Helper()
 	if err := job.Handle(env.client.Context()); err != nil {
 		if err := job.Failed(env.client.Context(), err); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return runOf(t, env.client.Context(), run.ID)
+	return runOf(t, env.client.Context(), job.RunID)
 }
 
 func (env moveEnv) storage(t *testing.T) string {
@@ -302,8 +315,11 @@ func TestAMoveThatFailsPartwayRerunsAndRemovesWhatTheReaderDeletedMeanwhile(t *t
 	run := env.startMove(t)
 
 	env.pds.RefuseCommitsAfter(2, http.StatusInternalServerError)
-	if run = env.runMove(t, run); run.Status != models.SyncRunFailed || env.storage(t) != models.StorageMoving {
-		t.Fatalf("run = %s, storage = %s; want a failed move that leaves the reader private", run.Status, env.storage(t))
+	if run = env.runMove(t, run); run.Status != models.SyncRunRunning {
+		t.Fatalf("run = %s, want it paused after copying part of the move", run.Status)
+	}
+	if run = env.resumeMove(t, run); run.Status != models.SyncRunFailed || env.storage(t) != models.StorageMoving {
+		t.Fatalf("run = %s, storage = %s; want a failed move once the resumed move could not finish a step, leaving the reader private", run.Status, env.storage(t))
 	}
 	if env.pds.SpaceRecords(lexicon.Save)["3copied"] == nil || env.pds.Records(lexicon.Save)["3copied"] == nil {
 		t.Fatal("want 3copied copied into the space with its public copy still there before the reader deletes it")
@@ -360,25 +376,43 @@ func TestAMoveThatFailsBeforeCountingReportsWhatTheIndexStillHasPublic(t *testin
 	}
 }
 
-func TestAMoveThatHitsTheHostsRateLimitPausesAndResumes(t *testing.T) {
+func TestAMoveThatTheHostRefusesPausesAndResumes(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusBadRequest, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			env := switchable(t)
+			env.pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
+			env.pds.Put(lexicon.Subscription, "3rss", rssRecord("https://feed.example.com/rss"))
+			run := env.startMove(t)
+
+			env.pds.RefuseCommitsAfter(0, status)
+			if run = env.runMove(t, run); run.Status != models.SyncRunRunning {
+				t.Fatalf("run = %s, want it still running while paused", run.Status)
+			}
+			env.pds.RefuseCommitsAfter(0, 0)
+
+			if run = env.resumeMove(t, run); run.Status != models.SyncRunDone {
+				t.Fatalf("resumed move = %s, want done", run.Status)
+			}
+			assertNoPublicReadingRecords(t, env.pds)
+		})
+	}
+}
+
+func TestAMoveFailsWhenAPauseDidNotHelp(t *testing.T) {
 	env := switchable(t)
 	env.pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
-	env.pds.Put(lexicon.Subscription, "3rss", rssRecord("https://feed.example.com/rss"))
 	run := env.startMove(t)
 
-	env.pds.RefuseCommitsAfter(1, http.StatusTooManyRequests)
+	env.pds.RefuseCommitsAfter(0, http.StatusBadRequest)
 	if run = env.runMove(t, run); run.Status != models.SyncRunRunning {
-		t.Fatalf("run = %s, want it still running while paused", run.Status)
+		t.Fatalf("run = %s, want it paused", run.Status)
 	}
-	env.queue.AssertPushed(func(job queuetest.Job[pds.MoveToPrivate]) bool {
-		return job.Job.RunID == run.ID && job.Delay == pds.MovePause
-	})
-	env.pds.RefuseCommitsAfter(0, 0)
-
-	if run = env.runMove(t, run); run.Status != models.SyncRunDone {
-		t.Fatalf("resumed move = %s, want done", run.Status)
+	if run = env.resumeMove(t, run); run.Status != models.SyncRunFailed {
+		t.Fatalf("resumed move = %s, want failed so the reader can try again", run.Status)
 	}
-	assertNoPublicReadingRecords(t, env.pds)
+	if env.storage(t) != models.StorageMoving {
+		t.Errorf("storage = %s, want the reader still moving", env.storage(t))
+	}
 }
 
 func TestOnlyASwitchableReaderCanStartTheSwitch(t *testing.T) {
