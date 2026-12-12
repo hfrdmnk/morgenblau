@@ -1,6 +1,8 @@
-import { Toaster as Sonner } from 'sonner';
+import type { ReactNode } from 'react';
+import { toast, Toaster as Sonner } from 'sonner';
 
 import { AlertIcon, ArrowRightIcon, CheckIcon, InfoIcon, LoadingIcon } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 export function Toaster() {
@@ -25,11 +27,32 @@ export function Toaster() {
                     content: 'flex min-w-0 flex-1 flex-col gap-1',
                     title: 'font-medium',
                     description: 'text-muted-foreground',
-                    actionButton:
-                        '-my-1 ml-auto shrink-0 cursor-pointer rounded-sm px-2 py-1 text-sm font-medium hover:bg-secondary',
                 },
             }}
         />
+    );
+}
+
+export function ToastAction({
+    id,
+    onClick,
+    children,
+}: {
+    id: string | number;
+    onClick: () => void;
+    children: ReactNode;
+}) {
+    return (
+        <Button
+            onClick={() => {
+                toast.dismiss(id);
+                onClick();
+            }}
+            size="inline"
+            variant="quiet"
+        >
+            {children}
+        </Button>
     );
 }
 

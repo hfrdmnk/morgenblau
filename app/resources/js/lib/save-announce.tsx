@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 
 import { SaveToast } from '@/components/save-toast';
+import { ToastAction } from '@/components/ui/sonner';
 import type { EntrySave } from '@/lib/entry-save';
 
 const SAVE_TOAST = 'entry-save';
@@ -24,7 +25,11 @@ export function announceRemove(save: EntrySave, tags: string[]) {
     toast.dismiss(SAVE_TOAST);
     toast('Removed from Library', {
         id: REMOVED_TOAST,
-        action: { label: 'Undo', onClick: () => (tags.length ? save.setTags(tags) : save.save()) },
+        action: (
+            <ToastAction id={REMOVED_TOAST} onClick={() => void (tags.length ? save.setTags(tags) : save.save())}>
+                Undo
+            </ToastAction>
+        ),
     });
     return removed;
 }

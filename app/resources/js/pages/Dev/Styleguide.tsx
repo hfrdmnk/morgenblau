@@ -324,6 +324,12 @@ function ButtonSpecimens() {
                 <Button variant="ghost">Ghost</Button>
                 <Button variant="destructive">Destructive</Button>
             </Frame>
+            <Text size="sm" tone="muted">
+                A button in a sentence reads as a link.{' '}
+                <Button size="in-text" variant="link">
+                    Try again
+                </Button>
+            </Text>
             <Frame display="grid" columns={{ sm: 2 }} gap="l">
                 {(['default', 'secondary'] as const).map((variant) => (
                     <Frame key={variant} gap="m">

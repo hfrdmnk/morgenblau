@@ -157,6 +157,7 @@ export default function ImportSources({ feeds, pendingFetches }: ImportProps) {
                 feeds={feeds}
                 pendingFetches={pendingFetches}
                 state={state}
+                onAllow={(provider) => void allow(provider)}
                 onCancel={cancel}
                 onConfirm={(plan) => void startImport(plan)}
                 onRetry={(outcome) => void startImport({ sources: outcome.remaining, warnings: [] }, outcome)}
@@ -290,11 +291,13 @@ function ImportDialog({
     feeds,
     pendingFetches,
     state,
+    onAllow,
     onCancel,
     onConfirm,
     onRetry,
 }: ImportProps & {
     state: ImportState;
+    onAllow: (provider: ListProvider) => void;
     onCancel: () => void;
     onConfirm: (plan: ImportPlan) => void;
     onRetry: (outcome: ImportOutcome) => void;
@@ -304,7 +307,7 @@ function ImportDialog({
         <Dialog.Root
             open
             onOpenChange={(open, details) => {
-                if (state.kind === 'importing') details.cancel();
+                if (state.kind === 'importing' || (state.kind === 'confirm' && state.leaving)) details.cancel();
                 else if (!open) onCancel();
             }}
         >
@@ -312,6 +315,7 @@ function ImportDialog({
                 feeds={feeds}
                 pendingFetches={pendingFetches}
                 state={state}
+                onAllow={onAllow}
                 onConfirm={onConfirm}
                 onRetry={onRetry}
             />
@@ -323,30 +327,38 @@ function ImportDialogContent({
     feeds,
     pendingFetches,
     state,
+    onAllow,
     onConfirm,
     onRetry,
 }: ImportProps & {
     state: Extract<ImportState, { kind: 'confirm' | 'importing' | 'done' }>;
+    onAllow: (provider: ListProvider) => void;
     onConfirm: (plan: ImportPlan) => void;
     onRetry: (outcome: ImportOutcome) => void;
 }) {
+    const cancelButton = useRef<HTMLButtonElement>(null);
     if (state.kind === 'confirm') {
-        const { plan } = state;
+        const { plan, leaving = false } = state;
         const count = plan.sources.length;
         return (
             <DialogPanel
                 size="md"
                 short
+                initialFocus={cancelButton}
                 title={`Import ${count} ${count === 1 ? 'source' : 'sources'}?`}
                 description="Morgenblau adds the new sources. Sources you already follow keep their names and primary status, and the imported tags merge with yours."
                 buttons={
                     <>
-                        <Dialog.Close render={<Button variant="ghost" />}>Cancel</Dialog.Close>
-                        <Button onClick={() => onConfirm(plan)}>Import sources</Button>
+                        <Dialog.Close disabled={leaving} ref={cancelButton} render={<Button variant="ghost" />}>
+                            Cancel
+                        </Dialog.Close>
+                        <Button disabled={leaving} onClick={() => onConfirm(plan)}>
+                            Import sources
+                        </Button>
                     </>
                 }
             >
-                <ImportPlanNotes plan={plan} />
+                <ImportPlanNotes plan={plan} leaving={leaving} onAllow={onAllow} />
             </DialogPanel>
         );
     }
@@ -415,7 +427,15 @@ const PUBLIC_ONLY: Record<Exclude<PrivateList, 'ask' | 'read'>, (name: string) =
         `The service that hosts your account can’t keep private lists yet, so only the sources ${name} shares publicly are here.`,
 };
 
-function ImportPlanNotes({ plan: { provider, privateList, warnings } }: { plan: ImportPlan }) {
+function ImportPlanNotes({
+    plan: { provider, privateList, warnings },
+    leaving,
+    onAllow,
+}: {
+    plan: ImportPlan;
+    leaving: boolean;
+    onAllow: (provider: ListProvider) => void;
+}) {
     const publicOnly = provider && privateList && privateList !== 'ask' && privateList !== 'read';
     return (
         <Frame gap="l">
@@ -423,6 +443,19 @@ function ImportPlanNotes({ plan: { provider, privateList, warnings } }: { plan: 
                 <FactCards>
                     <FactCard icon={<AlertIcon size="md" tone="warning" />}>
                         {PUBLIC_ONLY[privateList](LIST_NAMES[provider])}
+                        {privateList === 'unsupported' ? null : (
+                            <>
+                                {' '}
+                                <Button
+                                    disabled={leaving}
+                                    onClick={() => onAllow(provider)}
+                                    size="in-text"
+                                    variant="link"
+                                >
+                                    Try again
+                                </Button>
+                            </>
+                        )}
                     </FactCard>
                 </FactCards>
             ) : null}

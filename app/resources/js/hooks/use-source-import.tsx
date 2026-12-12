@@ -2,6 +2,8 @@ import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { CloseIcon } from '@/components/icons';
+import { ToastAction } from '@/components/ui/sonner';
 import { describeMutationError } from '@/lib/api';
 import {
     allowPrivateList,
@@ -21,7 +23,7 @@ export type ImportState =
     | { kind: 'failed'; provider: string; message: string }
     | { kind: 'asking'; provider: ListProvider }
     | { kind: 'leaving'; provider: ListProvider }
-    | { kind: 'confirm'; plan: ImportPlan }
+    | { kind: 'confirm'; plan: ImportPlan; leaving?: boolean }
     | { kind: 'importing'; completed: number; total: number }
     | { kind: 'done'; outcome: ImportOutcome };
 
@@ -46,21 +48,17 @@ const NOTHING_READ: Record<
     Unread,
     { show: typeof toast.error; title: (name: string) => string; description?: (name: string) => string }
 > = {
-    declined: {
-        show: toast,
-        title: (name) => `Morgenblau didn’t get permission to read your ${name} list, so nothing was imported.`,
-    },
-    unreadable: {
-        show: toast.error,
-        title: (name) => `Morgenblau couldn’t read your private ${name} list, so nothing was imported.`,
-    },
+    declined: { show: toast, title: (name) => `${name} import declined` },
+    unreadable: { show: toast.error, title: (name) => `Couldn’t read ${name} list` },
     unsupported: {
         show: toast,
-        title: (name) =>
-            `The service that hosts your account can’t keep private lists yet, and ${name} shares none of your sources publicly.`,
-        description: (name) => `Export an OPML file from ${name} and import it above.`,
+        title: (name) => `Nothing to import from ${name}`,
+        description: (name) =>
+            `Your account’s host can’t keep private lists yet. Export an OPML file from ${name} and import it above.`,
     },
 };
+
+const NOTHING_READ_TOAST = 'private-list-unread';
 
 function announceNothingToImport(
     { provider, privateList }: ImportPlan,
@@ -72,12 +70,20 @@ function announceNothingToImport(
     }
     const name = LIST_NAMES[provider];
     const { show, title, description } = NOTHING_READ[privateList];
-    show(
-        title(name),
-        description
+    show(title(name), {
+        id: NOTHING_READ_TOAST,
+        icon: <CloseIcon size="md" tone="error-icon" />,
+        ...(description
             ? { description: description(name) }
-            : { duration: RETRY_TOAST_MS, action: { label: 'Try again', onClick: () => void retry(provider) } },
-    );
+            : {
+                  duration: RETRY_TOAST_MS,
+                  action: (
+                      <ToastAction id={NOTHING_READ_TOAST} onClick={() => void retry(provider)}>
+                          Try again
+                      </ToastAction>
+                  ),
+              }),
+    });
 }
 
 function confirmPlan(
@@ -174,7 +180,9 @@ export function useSourceImport() {
     }
 
     async function allow(provider: ListProvider) {
-        setState({ kind: 'leaving', provider });
+        setState((current) =>
+            current.kind === 'confirm' ? { ...current, leaving: true } : { kind: 'leaving', provider },
+        );
         try {
             await allowPrivateList(provider);
         } catch (error) {

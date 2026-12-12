@@ -1,7 +1,11 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import type { Page } from '@inertiajs/core';
 import { afterAll, afterEach, expect, test } from 'bun:test';
-import { toast, type Action } from 'sonner';
+import { isValidElement, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { toast } from 'sonner';
+
+import { CloseIcon } from '@/components/icons';
 
 import type { FeedSource } from '@/hooks/use-sources';
 import type { ImportPlan, ImportSource } from '@/lib/source-import';
@@ -174,10 +178,26 @@ async function renderImport(flash: Page['flash'] = {}) {
 function toasts() {
     return toast.getToasts().map((shown) => ({
         type: 'type' in shown ? shown.type : undefined,
+        icon: 'icon' in shown && isValidElement(shown.icon) && shown.icon.type === CloseIcon ? 'red x' : undefined,
         title: 'title' in shown ? shown.title : undefined,
         description: 'description' in shown ? shown.description : undefined,
-        action: 'action' in shown ? shown.action : undefined,
+        action:
+            'action' in shown && isValidElement<{ children: ReactNode }>(shown.action)
+                ? shown.action.props.children
+                : undefined,
     }));
+}
+
+async function clickToastAction() {
+    const [shown] = toast.getToasts();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render('action' in shown ? (shown.action as ReactNode) : null));
+    await act(async () => host.querySelector('button')!.click());
+    await settle();
+    act(() => root.unmount());
+    host.remove();
 }
 
 function answerPrepare(plan: ImportPlan) {
@@ -220,6 +240,7 @@ test('returning from the account opens only the confirm dialog, with a toast tha
     expect(toasts()).toEqual([
         {
             type: 'success',
+            icon: undefined,
             title: 'Morgenblau can read your Skyreader list',
             description: undefined,
             action: undefined,
@@ -243,39 +264,74 @@ test('a declined list with public sources says inside the confirm dialog, below 
     const dialog = document.querySelector('[role="dialog"]')!;
     const text = dialog.textContent!;
     const notice =
-        'Morgenblau didn’t get permission to read your private Glean list, so only the sources Glean shares publicly are here.';
+        'Morgenblau didn’t get permission to read your private Glean list, so only the sources Glean shares publicly are here. Try again';
     expect(text.startsWith('Import 1 source?')).toBe(true);
     expect(text.indexOf(notice)).toBeGreaterThan(text.indexOf('Morgenblau adds the new sources.'));
     expect(text.indexOf(notice)).toBeLessThan(text.indexOf('Cancel'));
     expect(toasts()).toEqual([]);
 });
 
-test('a declined list without public sources is a toast whose Try again starts the consent trip again', async () => {
+test('the notice’s Try again starts the consent trip and holds the confirm dialog until the browser leaves', async () => {
+    await renderImport({
+        importPlan: { sources: [healthy], warnings: [], provider: 'skyreader', privateList: 'unreadable' },
+    });
+    await click('Try again');
+    await settle();
+    expect(visits.at(-1)).toMatchObject({ url: '/sources/import/private', data: { provider: 'skyreader' } });
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0].textContent!.startsWith('Import 1 source?')).toBe(true);
+    const buttons = [...dialogs[0].querySelectorAll('button')].map((button) => [button.textContent, button.disabled]);
+    expect(buttons).toEqual([
+        ['Try again', true],
+        ['Cancel', true],
+        ['Import sources', true],
+    ]);
+});
+
+test('a host without private lists has nothing to retry, so its notice has no Try again', async () => {
+    await renderImport({
+        importPlan: { sources: [healthy], warnings: [], provider: 'skyreader', privateList: 'unsupported' },
+    });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('can’t keep private lists yet, so only the sources Skyreader shares publicly');
+    expect([...dialog.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+        'Cancel',
+        'Import sources',
+    ]);
+});
+
+test('a declined list without public sources is a one-line toast whose Try again starts the consent trip again', async () => {
     const { container } = await renderImport({
         importPlan: { sources: [], warnings: [], provider: 'glean', privateList: 'declined' },
     });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(container.querySelector('[role="alert"]')).toBeNull();
-    const [shown] = toasts();
-    expect(shown).toMatchObject({
-        type: undefined,
-        title: 'Morgenblau didn’t get permission to read your Glean list, so nothing was imported.',
-        action: { label: 'Try again' },
-    });
-    await act(async () => (shown.action as Action).onClick({} as never));
-    await settle();
+    expect(toasts()).toEqual([
+        {
+            type: undefined,
+            icon: 'red x',
+            title: 'Glean import declined',
+            description: undefined,
+            action: 'Try again',
+        },
+    ]);
+    await clickToastAction();
     expect(visits.at(-1)).toMatchObject({ url: '/sources/import/private', data: { provider: 'glean' } });
+    expect(toasts()).toEqual([]);
 });
 
 test('an unreadable list without public sources is an error toast with Try again', async () => {
     await renderImport({
         importPlan: { sources: [], warnings: [], provider: 'skyreader', privateList: 'unreadable' },
     });
-    expect(toasts()).toMatchObject([
+    expect(toasts()).toEqual([
         {
             type: 'error',
-            title: 'Morgenblau couldn’t read your private Skyreader list, so nothing was imported.',
-            action: { label: 'Try again' },
+            icon: 'red x',
+            title: 'Couldn’t read Skyreader list',
+            description: undefined,
+            action: 'Try again',
         },
     ]);
 });
@@ -288,8 +344,10 @@ test('a host without private lists points to an OPML export in a toast without a
     expect(toasts()).toEqual([
         {
             type: undefined,
-            title: 'The service that hosts your account can’t keep private lists yet, and Skyreader shares none of your sources publicly.',
-            description: 'Export an OPML file from Skyreader and import it above.',
+            icon: 'red x',
+            title: 'Nothing to import from Skyreader',
+            description:
+                'Your account’s host can’t keep private lists yet. Export an OPML file from Skyreader and import it above.',
             action: undefined,
         },
     ]);
