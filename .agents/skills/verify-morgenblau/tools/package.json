@@ -2,7 +2,7 @@
   "name": "verify-morgenblau-tools",
   "private": true,
   "dependencies": {
-    "@atproto/dev-env": "0.7.29",
+    "@atproto/dev-env": "0.8.6",
     "@playwright/cli": "0.1.25"
   }
 }
