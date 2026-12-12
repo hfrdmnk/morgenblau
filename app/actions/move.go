@@ -94,8 +94,20 @@ func PrivateStorageOf(ctx context.Context, reader *models.User) (PrivateStorage,
 		return out, err
 	}
 	run, err := newestFirst(moveRuns(reader.ID)).First(ctx)
-	out.Move, err = optional(run, err)
+	if out.Move, err = optional(run, err); err != nil || out.Move == nil || out.Move.Status != models.SyncRunFailed || out.Move.Total > 0 {
+		return out, err
+	}
+	out.Move.Total, err = stillPublic(ctx, reader.ID)
 	return out, err
+}
+
+func stillPublic(ctx context.Context, userID int64) (int, error) {
+	sources, err := model.Query[models.Subscription]().WhereEq("user_id", userID).WhereNe("kind", KindStandard).WhereLike("at_uri", "at://%", true).Count(ctx)
+	if err != nil {
+		return 0, err
+	}
+	saves, err := model.Query[models.Save]().WhereEq("user_id", userID).WhereLike("at_uri", "at://%", true).Count(ctx)
+	return sources + saves, err
 }
 
 func moveRuns(userID int64) *model.Builder[models.SyncRun] {

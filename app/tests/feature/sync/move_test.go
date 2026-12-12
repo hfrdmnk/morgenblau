@@ -336,6 +336,30 @@ func TestAMoveThatFailsPartwayRerunsAndRemovesWhatTheReaderDeletedMeanwhile(t *t
 	}
 }
 
+func TestAMoveThatFailsBeforeCountingReportsWhatTheIndexStillHasPublic(t *testing.T) {
+	env := switchable(t)
+	env.pds.Put(lexicon.Subscription, "3one", rssRecord("https://one.example.com/rss"))
+	env.pds.Put(lexicon.Subscription, "3two", rssRecord("https://two.example.com/rss"))
+	env.pds.Put(lexicon.Subscription, "3three", rssRecord("https://three.example.com/rss"))
+	env.pds.Put(standardfeed.CollectionSubscription, "3std", standardRecord(publication))
+	env.pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
+	env.mirror(t)
+	run := env.startMove(t)
+	env.request(t, http.MethodPost, "/saves", map[string]any{"itemUrl": "https://example.com/new"})
+
+	if _, err := db.Table("oauth_sessions").WhereEq("user_id", env.user.ID).Delete(env.client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if run = env.runMove(t, run); run.Status != models.SyncRunFailed || run.Total != 0 {
+		t.Fatalf("run = %s %d of %d, want a failed move that never counted", run.Status, run.Moved, run.Total)
+	}
+
+	move := env.pds.SignIn(t, env.client, env.user).Get("/settings/general").AssertDeferred("privateStorage").LoadDeferredProps().Prop[map[string]any]("privateStorage")["move"].(map[string]any)
+	if move["status"] != models.SyncRunFailed || move["moved"] != float64(0) || move["total"] != float64(4) {
+		t.Errorf("move = %v, want failed at 0 of 4: three sources and a save still public, the Standardfeed follow and the new private save not counted", move)
+	}
+}
+
 func TestAMoveThatHitsTheHostsRateLimitPausesAndResumes(t *testing.T) {
 	env := switchable(t)
 	env.pds.Put(lexicon.Save, "3save", saveRecord("https://example.com/saved"))
