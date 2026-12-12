@@ -12,6 +12,7 @@ type User struct {
 	DID             string    `json:"did" db:"did"`
 	Handle          *string   `json:"handle"`
 	PublicFollowing bool      `json:"public_following" db:",default"`
+	Storage         *string   `json:"storage"`
 	Password        string    `json:"-" db:"-"`
 	RememberToken   *string   `json:"-"`
 	CreatedAt       time.Time `json:"created_at"`
@@ -20,6 +21,13 @@ type User struct {
 	Subscriptions []Subscription `json:"subscriptions,omitzero" model:"has_many"`
 	Saves         []Save         `json:"saves,omitzero" model:"has_many"`
 }
+
+const (
+	StoragePublic     = "public"
+	StorageSwitchable = "switchable"
+	StorageMoving     = "moving"
+	StoragePrivate    = "private"
+)
 
 func CurrentUser(ctx context.Context) *User {
 	return auth.User[User](ctx)

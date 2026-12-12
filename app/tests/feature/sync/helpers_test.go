@@ -23,6 +23,7 @@ import (
 	"app/safehttp"
 	"app/services"
 	"app/standardfeed"
+	"app/syncengine"
 	"app/tests"
 )
 
@@ -188,7 +189,7 @@ func removeRecord(t *testing.T, pds *tests.PDS, collection, rkey string) {
 }
 
 type hookedRepo struct {
-	atprepo.SessionWriter
+	syncengine.Repo
 	mu            sync.Mutex
 	beforeList    map[syntax.NSID]func(ctx context.Context)
 	listCalls     map[syntax.NSID]int
@@ -198,7 +199,7 @@ type hookedRepo struct {
 }
 
 func newHookedRepo() *hookedRepo {
-	return &hookedRepo{beforeList: map[syntax.NSID]func(context.Context){}, listCalls: map[syntax.NSID]int{}, listErr: map[syntax.NSID]error{}, deleteFailure: map[string]int{}}
+	return &hookedRepo{Repo: atprepo.SessionWriter{}, beforeList: map[syntax.NSID]func(context.Context){}, listCalls: map[syntax.NSID]int{}, listErr: map[syntax.NSID]error{}, deleteFailure: map[string]int{}}
 }
 
 func (r *hookedRepo) ListRecords(ctx context.Context, sess *atsession.Session, collection syntax.NSID) ([]atprepo.ListedRecord, error) {
@@ -212,7 +213,7 @@ func (r *hookedRepo) ListRecords(ctx context.Context, sess *atsession.Session, c
 	if err != nil {
 		return nil, err
 	}
-	return r.SessionWriter.ListRecords(ctx, sess, collection)
+	return r.Repo.ListRecords(ctx, sess, collection)
 }
 
 func (r *hookedRepo) DeleteRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string) error {
@@ -226,7 +227,7 @@ func (r *hookedRepo) DeleteRecord(ctx context.Context, sess *atsession.Session, 
 	if fail {
 		return errTemporary
 	}
-	return r.SessionWriter.DeleteRecord(ctx, sess, collection, rkey)
+	return r.Repo.DeleteRecord(ctx, sess, collection, rkey)
 }
 
 func (r *hookedRepo) calls(collection syntax.NSID) int {

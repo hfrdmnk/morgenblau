@@ -58,8 +58,8 @@ export default function ExportSources() {
                     </Frame>
                     <Frame maxWidth="lg">
                         <Text size="xs" tone="subtle">
-                            The file leaves out newsletters and native Standardfeed subscriptions. Your Standardfeed
-                            subscriptions stay in your PDS.
+                            The file leaves out newsletters and native standard.site subscriptions. Your standard.site
+                            subscriptions stay in your account.
                         </Text>
                     </Frame>
                 </Frame>

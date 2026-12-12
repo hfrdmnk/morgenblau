@@ -50,6 +50,18 @@ type PDS struct {
 	failCommits bool
 	racedReads  map[string]bool
 	dev         devAccount
+
+	refuseAfter    int
+	refuseStatus   int
+	spaces         bool
+	private        bool
+	spaceDenied    bool
+	space          *spaceState
+	spaceCreations int
+	foreign        map[string]map[string]storedRecord
+	noSpaceService bool
+	proxiedSpaces  bool
+	requested      []string
 }
 
 type Commit struct {
@@ -176,6 +188,11 @@ func (p *PDS) Put(collection, rkey string, record map[string]any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.rev++
+	if p.private && keptPrivate(collection) {
+		p.space.writes++
+		p.setSpace(collection, rkey, record)
+		return
+	}
 	p.set(collection, rkey, record)
 }
 
@@ -217,9 +234,24 @@ func (p *PDS) serve(w http.ResponseWriter, r *http.Request) {
 		p.didDocument(w, syntax.DID("did:"+did))
 		return
 	}
+	if p.serveOAuth(w, r) {
+		return
+	}
 	method, ok := strings.CutPrefix(r.URL.Path, "/xrpc/")
 	if !ok {
 		http.NotFound(w, r)
+		return
+	}
+	if p.spaces && isSpaceMethod(method) {
+		p.serveSpace(w, r, method)
+		return
+	}
+	if p.noSpaceService && isSpaceMethod(method) {
+		failWith(w, http.StatusBadRequest, "InvalidRequest", "No service configured for "+method)
+		return
+	}
+	if p.proxiedSpaces && isSpaceMethod(method) {
+		failWith(w, http.StatusForbidden, "ScopeMissingError", `Missing required scope "rpc:`+method+`?aud=did:web:api.example.com%23bsky_appview"`)
 		return
 	}
 	query := r.URL.Query()
@@ -339,6 +371,9 @@ func (p *PDS) commit(w http.ResponseWriter, r *http.Request, method string) {
 	}
 	commit := Commit{Method: method, Writes: body.writes(method, p.nextRkey)}
 	p.commits = append(p.commits, commit)
+	if p.refused(w) {
+		return
+	}
 	switch {
 	case p.failCommits:
 		fail(w, http.StatusInternalServerError, "InternalServerError")
@@ -379,10 +414,10 @@ func (p *PDS) commit(w http.ResponseWriter, r *http.Request, method string) {
 
 func (b writeBody) writes(method string, nextRkey func() string) []Write {
 	switch method {
-	case "com.atproto.repo.applyWrites":
+	case "com.atproto.repo.applyWrites", "com.atproto.space.applyWrites":
 		writes := make([]Write, 0, len(b.Writes))
 		for _, op := range b.Writes {
-			action := strings.TrimPrefix(op.Type, "com.atproto.repo.applyWrites#")
+			action := op.Type[strings.LastIndex(op.Type, "#")+1:]
 			rkey := op.Rkey
 			if rkey == "" {
 				rkey = nextRkey()
@@ -390,9 +425,9 @@ func (b writeBody) writes(method string, nextRkey func() string) []Write {
 			writes = append(writes, Write{Action: action, Collection: op.Collection, Rkey: rkey, Record: op.Value})
 		}
 		return writes
-	case "com.atproto.repo.deleteRecord":
+	case "com.atproto.repo.deleteRecord", "com.atproto.space.deleteRecord":
 		return []Write{{Action: "delete", Collection: b.Collection, Rkey: b.Rkey}}
-	case "com.atproto.repo.putRecord":
+	case "com.atproto.repo.putRecord", "com.atproto.space.putRecord":
 		return []Write{{Action: "update", Collection: b.Collection, Rkey: b.Rkey, Record: b.Record}}
 	}
 	rkey := b.Rkey
@@ -475,7 +510,11 @@ func reply(w http.ResponseWriter, body any) {
 }
 
 func fail(w http.ResponseWriter, status int, name string) {
+	failWith(w, status, name, name)
+}
+
+func failWith(w http.ResponseWriter, status int, name, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"error": name, "message": name})
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"error": name, "message": message})
 }

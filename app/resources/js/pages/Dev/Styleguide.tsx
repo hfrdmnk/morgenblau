@@ -1,12 +1,16 @@
+import { Dialog } from '@base-ui/react/dialog';
 import { useId, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import {
+    AlertIcon,
     ArrowRightIcon,
     CheckIcon,
+    ClockIcon,
     CopyIcon,
     ExternalLinkIcon,
     LoadingIcon,
+    LockIcon,
     TagIcon,
     TrashIcon,
 } from '@/components/icons';
@@ -30,6 +34,8 @@ import {
     ContextMenuSeparator,
     ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { DialogPanel } from '@/components/ui/dialog';
+import { FactCard, FactCards } from '@/components/ui/fact-card';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/components/ui/link';
 import { MarkLine } from '@/components/ui/mark-line';
@@ -43,6 +49,7 @@ import {
 } from '@/components/ui/popover';
 import { StateSymbol } from '@/components/ui/state-symbol';
 import { PostList } from '@/components/ui/post-list';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { SpecimenAside, SpecimenStrip, StateSpecimen, Swatch, ThemeScope } from '@/components/ui/specimen';
 import { Textarea } from '@/components/ui/textarea';
 import { Frame } from '@/design/frame';
@@ -317,6 +324,12 @@ function ButtonSpecimens() {
                 <Button variant="ghost">Ghost</Button>
                 <Button variant="destructive">Destructive</Button>
             </Frame>
+            <Text size="sm" tone="muted">
+                A button in a sentence reads as a link.{' '}
+                <Button size="in-text" variant="link">
+                    Try again
+                </Button>
+            </Text>
             <Frame display="grid" columns={{ sm: 2 }} gap="l">
                 {(['default', 'secondary'] as const).map((variant) => (
                     <Frame key={variant} gap="m">
@@ -497,6 +510,21 @@ function SurfaceSpecimens() {
                         A distinct elevated surface reserved for temporary context.
                     </Text>
                 </Frame>
+            </Frame>
+            <FactCards>
+                <FactCard icon={<LockIcon size="md" />} title="Blue fact card" tone="blue">
+                    Leads a confirmation with the change the reader is agreeing to.
+                </FactCard>
+                <FactCard icon={<ClockIcon size="md" />} iconLift="low" title="Neutral fact card">
+                    Adds what follows from it. Each icon sits centred on its title.
+                </FactCard>
+                <FactCard icon={<AlertIcon size="md" tone="warning" />}>
+                    Without a title it’s a notice, such as the sources a dialog left out.
+                </FactCard>
+            </FactCards>
+            <Frame gap="s" justify="center">
+                <ProgressBar aria-label="Atmosphere progress" max={5} tone="atmosphere" value={2} />
+                <ProgressBar aria-label="Neutral progress" max={5} value={3} />
             </Frame>
         </Frame>
     );
@@ -751,6 +779,38 @@ export default function Styleguide() {
                             </Popover>
                             <Text size="sm" tone="muted">
                                 Uses Base UI positioning and focus management.
+                            </Text>
+                        </Frame>
+                        <Frame
+                            direction="row"
+                            align="center"
+                            gap="l"
+                            radius="xl"
+                            background="muted"
+                            padding={{ base: 'xl', sm: '2xl' }}
+                        >
+                            <Dialog.Root>
+                                <Dialog.Trigger render={<Button variant="secondary" />}>Open dialog</Dialog.Trigger>
+                                <DialogPanel
+                                    size="md"
+                                    title="Import 2 sources?"
+                                    description="Morgenblau adds the new sources."
+                                    buttons={
+                                        <>
+                                            <Dialog.Close render={<Button variant="ghost" />}>Cancel</Dialog.Close>
+                                            <Dialog.Close render={<Button />}>Import sources</Dialog.Close>
+                                        </>
+                                    }
+                                >
+                                    <FactCards>
+                                        <FactCard icon={<LockIcon size="md" />} title="Content sits between">
+                                            Cards, a list or a progress bar go here.
+                                        </FactCard>
+                                    </FactCards>
+                                </DialogPanel>
+                            </Dialog.Root>
+                            <Text size="sm" tone="muted">
+                                A dialog is its title, content and buttons, and nothing sits above the title.
                             </Text>
                         </Frame>
                         <Frame direction="row" wrap gap="m">

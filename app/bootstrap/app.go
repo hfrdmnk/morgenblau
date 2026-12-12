@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	laravel "go.laravel.com"
@@ -22,6 +23,7 @@ import (
 	"app/mails"
 	"app/models"
 	"app/origin"
+	"app/pds"
 	"app/readers"
 	"app/resources"
 	"app/routes"
@@ -65,7 +67,7 @@ func Options() laravel.Options {
 		Register:  register,
 		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
-		Jobs:      jobs.All,
+		Jobs:      append(slices.Clone(jobs.All), pds.MoveToPrivate{}),
 
 		Services: laravel.BuildServices(services.New),
 	}
@@ -92,5 +94,6 @@ func share(r *web.Request) (inertia.Props, error) {
 		"status":          r.Session().Get("status"),
 		"auth.user":       readers.SharedProfile(r),
 		"publicFollowing": readers.SharedPublicFollowing(r),
+		"storage":         readers.SharedStorage(r),
 	}, nil
 }

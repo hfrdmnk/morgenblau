@@ -3,9 +3,11 @@ package oauthclient
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 
 	"go.laravel.com/web"
 
+	"app/oauth/scopes"
 	"app/services"
 )
 
@@ -16,6 +18,7 @@ func Metadata(r *web.Request) *web.Response {
 	}
 	cfg := svc.OAuthClient
 	meta := cfg.Indigo.ClientMetadata()
+	meta.Scope = strings.Join(scopes.Declared(cfg.Indigo.Scopes), " ")
 	if cfg.JWKSURI != "" {
 		meta.JWKSURI = &cfg.JWKSURI
 	}

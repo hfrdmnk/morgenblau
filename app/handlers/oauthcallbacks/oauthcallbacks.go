@@ -9,11 +9,15 @@ import (
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"go.laravel.com/web"
 
+	"app/handlers/importgrants"
 	"app/readers"
 	"app/services"
 )
 
 func Show(r *web.Request) *web.Response {
+	if importgrants.Returning(r) {
+		return web.Redirect("/sources/import/private?" + r.URL.RawQuery).WithStatus(http.StatusSeeOther)
+	}
 	svc := services.From(r)
 	sess, err := svc.SignIn.ProcessCallback(r, r.URL.Query())
 	if err != nil {

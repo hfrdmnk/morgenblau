@@ -225,7 +225,7 @@ func TestAnExistenceAndSidecarPairIsOneAtomicWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if repo.applyCalls != 1 || repo.creates != 0 || len(repo.applied) != 2 || repo.applied[0].Collection != existenceCollection || repo.applied[1].Collection != sidecarCollection {
+	if repo.applyCalls != 1 || repo.creates != 0 || len(repo.applied) != 2 || repo.applied[0].Collection != sidecarCollection || repo.applied[1].Collection != existenceCollection {
 		t.Fatalf("applyWrites = %d, creates = %d, applied = %v", repo.applyCalls, repo.creates, repo.applied)
 	}
 	if result.ExistenceRef.URI != repo.uri(existenceCollection, "3exist") || result.SidecarRkey != "3side" {

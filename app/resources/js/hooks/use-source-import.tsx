@@ -1,20 +1,28 @@
+import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { ToastAction } from '@/components/ui/sonner';
 import { describeMutationError } from '@/lib/api';
 import {
+    allowPrivateList,
     importSources,
+    LIST_NAMES,
     prepareImport,
     type ImportOutcome,
     type ImportPlan,
     type ImportProvider,
+    type ListProvider,
+    type PrivateList,
 } from '@/lib/source-import';
 
 export type ImportState =
     | { kind: 'idle' }
     | { kind: 'preparing'; provider: string }
     | { kind: 'failed'; provider: string; message: string }
-    | { kind: 'confirm'; plan: ImportPlan }
+    | { kind: 'asking'; provider: ListProvider }
+    | { kind: 'leaving'; provider: ListProvider }
+    | { kind: 'confirm'; plan: ImportPlan; leaving?: boolean }
     | { kind: 'importing'; completed: number; total: number }
     | { kind: 'done'; outcome: ImportOutcome };
 
@@ -31,14 +39,75 @@ function preparationError(error: unknown) {
     );
 }
 
-function confirmPlan(plan: ImportPlan): ImportState {
-    if (plan.sources.length > 0) return { kind: 'confirm', plan };
-    toast('No sources to import');
+type Unread = Exclude<PrivateList, 'ask' | 'read'>;
+
+const RETRY_TOAST_MS = 10_000;
+
+const NOTHING_READ: Record<Unread, { title: (name: string) => string; description?: (name: string) => string }> = {
+    declined: { title: (name) => `${name} import declined` },
+    unreadable: { title: (name) => `Couldn’t read ${name} list` },
+    unsupported: {
+        title: (name) => `Nothing to import from ${name}`,
+        description: (name) =>
+            `Your account’s host can’t keep private lists yet. Export an OPML file from ${name} and import it above.`,
+    },
+};
+
+const NOTHING_READ_TOAST = 'private-list-unread';
+
+function announceNothingToImport(
+    { provider, privateList }: ImportPlan,
+    retry: (provider: ListProvider) => Promise<void>,
+) {
+    if (!provider || !privateList || privateList === 'ask' || privateList === 'read') {
+        toast('No sources to import');
+        return;
+    }
+    const name = LIST_NAMES[provider];
+    const { title, description } = NOTHING_READ[privateList];
+    toast.error(title(name), {
+        id: NOTHING_READ_TOAST,
+        ...(description
+            ? { description: description(name) }
+            : {
+                  duration: RETRY_TOAST_MS,
+                  action: (
+                      <ToastAction id={NOTHING_READ_TOAST} onClick={() => void retry(provider)}>
+                          Try again
+                      </ToastAction>
+                  ),
+              }),
+    });
+}
+
+function confirmPlan(
+    plan: ImportPlan,
+    retry: (provider: ListProvider) => Promise<void>,
+    returned = false,
+): ImportState {
+    const { provider, privateList } = plan;
+    if (provider && privateList === 'ask') return { kind: 'asking', provider };
+    if (plan.sources.length === 0) {
+        announceNothingToImport(plan, retry);
+        return { kind: 'idle' };
+    }
+    if (provider && privateList === 'read' && returned)
+        toast.success(`Morgenblau can read your ${LIST_NAMES[provider]} list`);
+    return { kind: 'confirm', plan };
+}
+
+function returnedState(
+    flash: ReturnType<typeof usePage>['flash'],
+    retry: (provider: ListProvider) => Promise<void>,
+): ImportState {
+    if (flash.importFailure) return { kind: 'failed', ...flash.importFailure };
+    if (flash.importPlan) return confirmPlan(flash.importPlan, retry, true);
     return { kind: 'idle' };
 }
 
 export function useSourceImport() {
-    const [state, setState] = useState<ImportState>({ kind: 'idle' });
+    const { flash } = usePage();
+    const [state, setState] = useState<ImportState>(() => returnedState(flash, allow));
     const request = useRef<AbortController | null>(null);
     useEffect(() => () => request.current?.abort(), []);
 
@@ -50,7 +119,7 @@ export function useSourceImport() {
         try {
             const plan = await prepareImport(await prepareImportBody(provider, file));
             controller.signal.throwIfAborted();
-            setState(confirmPlan(plan));
+            setState(confirmPlan(plan, allow));
         } catch (error) {
             if (controller.signal.aborted) return;
             setState({ kind: 'failed', provider, message: preparationError(error) });
@@ -104,9 +173,21 @@ export function useSourceImport() {
         }
     }
 
+    async function allow(provider: ListProvider) {
+        setState((current) =>
+            current.kind === 'confirm' ? { ...current, leaving: true } : { kind: 'leaving', provider },
+        );
+        try {
+            await allowPrivateList(provider);
+        } catch (error) {
+            setState({ kind: 'failed', provider, message: preparationError(error) });
+        }
+    }
+
     return {
         state,
         prepare,
+        allow,
         startImport,
         cancel: () => setState({ kind: 'idle' }),
     };

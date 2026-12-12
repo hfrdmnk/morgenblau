@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { SourceDetailPage, SourceEntries, SourceHeader, SourceUnavailable } from '@/components/source-detail';
 import { Link } from '@/components/ui/link';
 import { Text } from '@/design/text';
-import { GeneratedMark } from '@/components/ui/source-mark';
+import { GeneratedMark, StandardfeedMark } from '@/components/ui/source-mark';
 import { useAppLocation } from '@/hooks/use-app-location';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useFeedSourceCommands } from '@/hooks/use-source-commands';
@@ -91,6 +91,7 @@ function FeedSourceHeader({
                 <>
                     <SiteLink url={site} />
                     {source.generated ? <GeneratedMark size="md" /> : null}
+                    {source.kind === 'standardfeed' ? <StandardfeedMark /> : null}
                 </>
             }
             menu={<EditSourceSheet onChanged={onChanged} onRemoved={onRemoved} source={source} />}

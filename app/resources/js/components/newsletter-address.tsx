@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 import { IconCrossfade } from '@/components/icon-crossfade';
 import { CheckIcon, CopyIcon } from '@/components/icons';
-import { PdsLink } from '@/components/public-data-hint';
+import { NewsletterHint } from '@/components/storage-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { InputGroup, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
@@ -35,10 +35,7 @@ export function NewsletterAddress({ settings = false, onNavigate }: { settings?:
             </Frame>
             <Frame gap="m">
                 <NewsletterAddressField settings={settings} onNavigate={onNavigate} />
-                <Text size="xs" tone="subtle" wrap="pretty">
-                    Newsletters are private, and Morgenblau never saves them to your <PdsLink />. A newsletter shows up
-                    in Sources when its first issue arrives.
-                </Text>
+                <NewsletterHint />
             </Frame>
         </Frame>
     );

@@ -10,7 +10,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/atprepo"
 	"app/atsession"
 	"app/models"
 	"app/pds"
@@ -45,7 +44,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	result, err := actions.ImportSources(r, models.CurrentUser(r), atsession.From(r), pds.Gate{Repo: atprepo.SessionWriter{}}, form.Sources)
+	result, err := actions.ImportSources(r, models.CurrentUser(r), atsession.From(r), pds.Gate{Repo: pds.ReaderRepo{Reader: models.CurrentUser(r)}}, form.Sources)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -2,12 +2,13 @@ import { Dialog } from '@base-ui/react/dialog';
 import { router, usePoll } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 
-import { UploadIcon } from '@/components/icons';
-import { PublicDataHint } from '@/components/public-data-hint';
+import { AlertIcon, EnterIcon, EyeIcon, LockIcon, UploadIcon } from '@/components/icons';
+import { ImportHint, SourcesHint } from '@/components/storage-hint';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { BulletItem, BulletList } from '@/components/ui/bullet-list';
 import { Button } from '@/components/ui/button';
-import { DialogBackdrop, DialogPopup } from '@/components/ui/dialog';
+import { DialogPanel } from '@/components/ui/dialog';
+import { FactCard, FactCards } from '@/components/ui/fact-card';
 import { Link } from '@/components/ui/link';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Frame } from '@/design/frame';
@@ -17,7 +18,14 @@ import { useSourceImport, type ImportState } from '@/hooks/use-source-import';
 import type { FeedSource } from '@/hooks/use-sources';
 import { DataSettings } from '@/layouts/data-settings';
 import { PATHS } from '@/lib/paths';
-import type { ImportOutcome, ImportPlan, ImportSource } from '@/lib/source-import';
+import {
+    LIST_NAMES,
+    type ImportOutcome,
+    type ImportPlan,
+    type ImportSource,
+    type ListProvider,
+    type PrivateList,
+} from '@/lib/source-import';
 
 type ImportProps = {
     feeds?: FeedSource[];
@@ -25,10 +33,10 @@ type ImportProps = {
 };
 
 export default function ImportSources({ feeds, pendingFetches }: ImportProps) {
-    const { state, prepare, startImport, cancel } = useSourceImport();
+    const { state, prepare, allow, startImport, cancel } = useSourceImport();
     const input = useRef<HTMLInputElement>(null);
     useDocumentTitle('Import sources');
-    const busy = state.kind === 'preparing' || state.kind === 'importing';
+    const busy = state.kind === 'preparing' || state.kind === 'importing' || state.kind === 'leaving';
     const preparingProvider = state.kind === 'preparing' ? state.provider : null;
     const failure = (provider: string) =>
         state.kind === 'failed' && state.provider === provider ? state.message : null;
@@ -90,8 +98,7 @@ export default function ImportSources({ feeds, pendingFetches }: ImportProps) {
                                 From another app
                             </Text>
                             <Text size="sm" tone="muted">
-                                Morgenblau reads the subscriptions in your ATProto account. Your sources in the other
-                                app stay as they are.
+                                Morgenblau reads your list from the other app. Your sources there stay as they are.
                             </Text>
                         </Frame>
                         <Frame gap="xl">
@@ -109,30 +116,31 @@ export default function ImportSources({ feeds, pendingFetches }: ImportProps) {
                                     },
                                 ] as const
                             ).map(({ provider, name, description }) => (
-                                <Frame
-                                    key={provider}
-                                    direction={{ base: 'column', sm: 'row' }}
-                                    align={{ base: 'start', sm: 'center' }}
-                                    justify={{ sm: 'between' }}
-                                    gap="m"
-                                >
-                                    <Frame gap="2xs">
-                                        <Text as="h3" size="sm" weight="medium">
-                                            {name}
-                                        </Text>
-                                        <Text size="sm" tone="subtle">
-                                            {description}
-                                        </Text>
-                                    </Frame>
-                                    <Frame align={{ base: 'start', sm: 'end' }} gap="s">
-                                        <Button
-                                            variant="secondary"
-                                            disabled={busy}
-                                            onClick={() => void prepare(provider)}
-                                        >
-                                            {preparingProvider === provider ? 'Loading' : `Import from ${name}`}
-                                        </Button>
-                                        <ImportError message={failure(provider)} end />
+                                <Frame key={provider} gap="m">
+                                    <Frame
+                                        direction={{ base: 'column', sm: 'row' }}
+                                        align={{ base: 'start', sm: 'center' }}
+                                        justify={{ sm: 'between' }}
+                                        gap="m"
+                                    >
+                                        <Frame gap="2xs">
+                                            <Text as="h3" size="sm" weight="medium">
+                                                {name}
+                                            </Text>
+                                            <Text size="sm" tone="subtle">
+                                                {description}
+                                            </Text>
+                                        </Frame>
+                                        <Frame align={{ base: 'start', sm: 'end' }} gap="s">
+                                            <Button
+                                                variant="secondary"
+                                                disabled={busy}
+                                                onClick={() => void prepare(provider)}
+                                            >
+                                                {preparingProvider === provider ? 'Loading' : `Import from ${name}`}
+                                            </Button>
+                                            <ImportError message={failure(provider)} end />
+                                        </Frame>
                                     </Frame>
                                 </Frame>
                             ))}
@@ -140,17 +148,16 @@ export default function ImportSources({ feeds, pendingFetches }: ImportProps) {
                     </Frame>
                 </Frame>
                 <Frame maxWidth="lg">
-                    <Text size="xs" tone="subtle">
-                        Imported feeds are public records in your PDS, like any source you add. This doesn’t import
-                        newsletters or native Standardfeed subscriptions.
-                    </Text>
+                    <ImportHint />
                 </Frame>
             </Frame>
 
+            <PrivateListDialog state={state} onAllow={(provider) => void allow(provider)} onCancel={cancel} />
             <ImportDialog
                 feeds={feeds}
                 pendingFetches={pendingFetches}
                 state={state}
+                onAllow={(provider) => void allow(provider)}
                 onCancel={cancel}
                 onConfirm={(plan) => void startImport(plan)}
                 onRetry={(outcome) => void startImport({ sources: outcome.remaining, warnings: [] }, outcome)}
@@ -229,40 +236,89 @@ function YouTubeImport({
     );
 }
 
+function PrivateListDialog({
+    state,
+    onAllow,
+    onCancel,
+}: {
+    state: ImportState;
+    onAllow: (provider: ListProvider) => void;
+    onCancel: () => void;
+}) {
+    if (state.kind !== 'asking' && state.kind !== 'leaving') return null;
+    const { provider } = state;
+    const name = LIST_NAMES[provider];
+    const leaving = state.kind === 'leaving';
+    return (
+        <Dialog.Root
+            open
+            onOpenChange={(open, details) => {
+                if (leaving) details.cancel();
+                else if (!open) onCancel();
+            }}
+        >
+            <DialogPanel
+                size="md"
+                title={`Your ${name} data is private`}
+                buttons={
+                    <>
+                        <Dialog.Close disabled={leaving} render={<Button variant="ghost" />}>
+                            Cancel
+                        </Dialog.Close>
+                        <Button disabled={leaving} onClick={() => onAllow(provider)}>
+                            Continue to your account
+                        </Button>
+                    </>
+                }
+            >
+                <FactCards>
+                    <FactCard icon={<LockIcon size="md" />} title="Your account asks you first">
+                        {name} keeps your list private, so your account checks that you want Morgenblau to read it.
+                    </FactCard>
+                    <FactCard icon={<EyeIcon size="md" />} title="Morgenblau only reads the list">
+                        It changes nothing in {name}.
+                    </FactCard>
+                    <FactCard icon={<EnterIcon size="md" />} title="You come back here">
+                        Your sources are ready to import.
+                    </FactCard>
+                </FactCards>
+            </DialogPanel>
+        </Dialog.Root>
+    );
+}
+
 function ImportDialog({
     feeds,
     pendingFetches,
     state,
+    onAllow,
     onCancel,
     onConfirm,
     onRetry,
 }: ImportProps & {
     state: ImportState;
+    onAllow: (provider: ListProvider) => void;
     onCancel: () => void;
     onConfirm: (plan: ImportPlan) => void;
     onRetry: (outcome: ImportOutcome) => void;
 }) {
-    if (state.kind === 'idle' || state.kind === 'preparing' || state.kind === 'failed') return null;
+    if (state.kind !== 'confirm' && state.kind !== 'importing' && state.kind !== 'done') return null;
     return (
         <Dialog.Root
             open
             onOpenChange={(open, details) => {
-                if (state.kind === 'importing') details.cancel();
+                if (state.kind === 'importing' || (state.kind === 'confirm' && state.leaving)) details.cancel();
                 else if (!open) onCancel();
             }}
         >
-            <Dialog.Portal>
-                <DialogBackdrop />
-                <DialogPopup size="md" short>
-                    <ImportDialogContent
-                        feeds={feeds}
-                        pendingFetches={pendingFetches}
-                        state={state}
-                        onConfirm={onConfirm}
-                        onRetry={onRetry}
-                    />
-                </DialogPopup>
-            </Dialog.Portal>
+            <ImportDialogContent
+                feeds={feeds}
+                pendingFetches={pendingFetches}
+                state={state}
+                onAllow={onAllow}
+                onConfirm={onConfirm}
+                onRetry={onRetry}
+            />
         </Dialog.Root>
     );
 }
@@ -271,117 +327,153 @@ function ImportDialogContent({
     feeds,
     pendingFetches,
     state,
+    onAllow,
     onConfirm,
     onRetry,
 }: ImportProps & {
-    state: Exclude<ImportState, { kind: 'idle' | 'preparing' | 'failed' }>;
+    state: Extract<ImportState, { kind: 'confirm' | 'importing' | 'done' }>;
+    onAllow: (provider: ListProvider) => void;
     onConfirm: (plan: ImportPlan) => void;
     onRetry: (outcome: ImportOutcome) => void;
 }) {
+    const cancelButton = useRef<HTMLButtonElement>(null);
     if (state.kind === 'confirm') {
-        return <ImportConfirmation plan={state.plan} onConfirm={() => onConfirm(state.plan)} />;
+        const { plan, leaving = false } = state;
+        const count = plan.sources.length;
+        return (
+            <DialogPanel
+                size="md"
+                short
+                initialFocus={cancelButton}
+                title={`Import ${count} ${count === 1 ? 'source' : 'sources'}?`}
+                description="Morgenblau adds the new sources. Sources you already follow keep their names and primary status, and the imported tags merge with yours."
+                buttons={
+                    <>
+                        <Dialog.Close disabled={leaving} ref={cancelButton} render={<Button variant="ghost" />}>
+                            Cancel
+                        </Dialog.Close>
+                        <Button disabled={leaving} onClick={() => onConfirm(plan)}>
+                            Import sources
+                        </Button>
+                    </>
+                }
+            >
+                <ImportPlanNotes plan={plan} leaving={leaving} onAllow={onAllow} />
+            </DialogPanel>
+        );
     }
     if (state.kind === 'done') {
+        const { outcome } = state;
+        const paused = outcome.remaining.length > 0;
         return (
-            <ImportReceipt
-                feeds={feeds}
-                outcome={state.outcome}
-                pendingFetches={pendingFetches}
-                onRetry={() => onRetry(state.outcome)}
-            />
+            <DialogPanel
+                size="md"
+                short
+                title={paused ? 'Import paused' : 'Subscriptions saved'}
+                description={
+                    outcome.imported.length > 0
+                        ? `${paused ? 'Morgenblau saved the subscriptions it imported.' : 'Your subscriptions are saved.'} Morgenblau fetches their posts in the background, so you can close this dialog.`
+                        : undefined
+                }
+                buttons={
+                    <>
+                        <Dialog.Close
+                            nativeButton={false}
+                            render={
+                                <Button
+                                    variant="ghost"
+                                    nativeButton={false}
+                                    render={<Link href={PATHS.sources} variant="plain" />}
+                                />
+                            }
+                        >
+                            View sources
+                        </Dialog.Close>
+                        <Dialog.Close render={<Button variant="secondary" />}>Done</Dialog.Close>
+                    </>
+                }
+            >
+                <ImportResult
+                    feeds={feeds}
+                    outcome={outcome}
+                    pendingFetches={pendingFetches}
+                    onRetry={() => onRetry(outcome)}
+                />
+            </DialogPanel>
         );
     }
     return (
-        <Frame gap="2xl">
-            <Frame gap="m">
-                <Dialog.Title render={<Text as="h2" size="lg" weight="medium" />}>Importing sources</Dialog.Title>
-                <Dialog.Description render={<Text size="sm" tone="muted" />} role="status">
+        <DialogPanel
+            size="md"
+            short
+            title="Importing sources"
+            description={
+                <Text as="span" role="status">
                     {state.completed} of {state.total} processed. Keep this page open.
-                </Dialog.Description>
-            </Frame>
+                </Text>
+            }
+        >
             <ProgressBar value={state.completed} max={state.total} aria-label="Sources processed" />
-        </Frame>
+        </DialogPanel>
     );
 }
 
-function ImportReceipt({
-    feeds,
-    pendingFetches,
-    outcome,
-    onRetry,
-}: ImportProps & { outcome: ImportOutcome; onRetry: () => void }) {
-    const paused = outcome.remaining.length > 0;
-    return (
-        <Frame gap="2xl">
-            <Frame gap="m">
-                <Dialog.Title render={<Text as="h2" size="lg" weight="medium" />}>
-                    {paused ? 'Import paused' : 'Subscriptions saved'}
-                </Dialog.Title>
-                {outcome.imported.length > 0 && (
-                    <Frame paddingBottom="2xs">
-                        <Dialog.Description render={<Text size="sm" tone="muted" />}>
-                            {paused
-                                ? 'Morgenblau saved the subscriptions it imported.'
-                                : 'Your subscriptions are saved.'}{' '}
-                            Morgenblau fetches their posts in the background, so you can close this dialog.
-                        </Dialog.Description>
-                    </Frame>
-                )}
-                <ImportResult feeds={feeds} outcome={outcome} pendingFetches={pendingFetches} onRetry={onRetry} />
-            </Frame>
-            <Frame direction="row" justify="end" gap="s">
-                <Dialog.Close
-                    nativeButton={false}
-                    render={
-                        <Button
-                            variant="ghost"
-                            nativeButton={false}
-                            render={<Link href={PATHS.sources} variant="plain" />}
-                        />
-                    }
-                >
-                    View sources
-                </Dialog.Close>
-                <Dialog.Close render={<Button variant="secondary" />}>Done</Dialog.Close>
-            </Frame>
-        </Frame>
-    );
-}
+const PUBLIC_ONLY: Record<Exclude<PrivateList, 'ask' | 'read'>, (name: string) => string> = {
+    declined: (name) =>
+        `Morgenblau didn’t get permission to read your private ${name} list, so only the sources ${name} shares publicly are here.`,
+    unreadable: (name) =>
+        `Morgenblau couldn’t read your private ${name} list, so only the sources ${name} shares publicly are here.`,
+    unsupported: (name) =>
+        `The service that hosts your account can’t keep private lists yet, so only the sources ${name} shares publicly are here.`,
+};
 
-function ImportConfirmation({ plan, onConfirm }: { plan: ImportPlan; onConfirm: () => void }) {
-    const count = plan.sources.length;
+function ImportPlanNotes({
+    plan: { provider, privateList, warnings },
+    leaving,
+    onAllow,
+}: {
+    plan: ImportPlan;
+    leaving: boolean;
+    onAllow: (provider: ListProvider) => void;
+}) {
+    const publicOnly = provider && privateList && privateList !== 'ask' && privateList !== 'read';
     return (
-        <Frame gap="2xl">
-            <Frame gap="l">
-                <Frame gap="m">
-                    <Dialog.Title render={<Text as="h2" size="lg" weight="medium" />}>
-                        Import {count} {count === 1 ? 'source' : 'sources'}?
-                    </Dialog.Title>
-                    <Dialog.Description render={<Text size="sm" tone="muted" />}>
-                        Morgenblau adds the new sources. Sources you already follow keep their names and primary status,
-                        and the imported tags merge with yours.
-                    </Dialog.Description>
-                </Frame>
-                {plan.warnings.length > 0 && (
-                    <Accordion tone="muted">
-                        <AccordionItem value="warnings">
-                            <AccordionTrigger>Import warnings ({plan.warnings.length})</AccordionTrigger>
-                            <AccordionContent>
-                                <BulletList>
-                                    {plan.warnings.map((warning, index) => (
-                                        <BulletItem key={index}>{warning}</BulletItem>
-                                    ))}
-                                </BulletList>
-                            </AccordionContent>
-                        </AccordionItem>
-                    </Accordion>
-                )}
-                <PublicDataHint />
-            </Frame>
-            <Frame direction="row" justify="end" gap="s">
-                <Dialog.Close render={<Button variant="ghost" />}>Cancel</Dialog.Close>
-                <Button onClick={onConfirm}>Import sources</Button>
-            </Frame>
+        <Frame gap="l">
+            {publicOnly ? (
+                <FactCards>
+                    <FactCard icon={<AlertIcon size="md" tone="warning" />}>
+                        {PUBLIC_ONLY[privateList](LIST_NAMES[provider])}
+                        {privateList === 'unsupported' ? null : (
+                            <>
+                                {' '}
+                                <Button
+                                    disabled={leaving}
+                                    onClick={() => onAllow(provider)}
+                                    size="in-text"
+                                    variant="link"
+                                >
+                                    Try again
+                                </Button>
+                            </>
+                        )}
+                    </FactCard>
+                </FactCards>
+            ) : null}
+            {warnings.length > 0 && (
+                <Accordion tone="muted">
+                    <AccordionItem value="warnings">
+                        <AccordionTrigger>Import warnings ({warnings.length})</AccordionTrigger>
+                        <AccordionContent>
+                            <BulletList>
+                                {warnings.map((warning, index) => (
+                                    <BulletItem key={index}>{warning}</BulletItem>
+                                ))}
+                            </BulletList>
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
+            )}
+            <SourcesHint />
         </Frame>
     );
 }

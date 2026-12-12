@@ -8,7 +8,7 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 )
 
-func (SessionWriter) GetLatestCommit(ctx context.Context, sess *atsession.Session) (string, error) {
+func (SessionWriter) GetLatestCommit(ctx context.Context, sess *atsession.Session, _ syntax.NSID) (string, error) {
 	var out struct {
 		CID string `json:"cid"`
 	}

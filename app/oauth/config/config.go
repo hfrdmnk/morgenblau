@@ -13,6 +13,8 @@ import (
 
 	"github.com/bluesky-social/indigo/atproto/atcrypto"
 	"github.com/bluesky-social/indigo/atproto/auth/oauth"
+
+	oauthscopes "app/oauth/scopes"
 )
 
 type Config struct {
@@ -42,7 +44,8 @@ func Load(env map[string]string, port int) (*Config, error) {
 	var jwksURI string
 	if clientID == "" {
 		// atproto spec reserves client_id=http://localhost for public clients, so no secret here.
-		ic = oauth.NewLocalhostConfig(fmt.Sprintf("http://127.0.0.1:%d/oauth/callback", port), scopes)
+		ic = oauth.NewLocalhostConfig(fmt.Sprintf("http://127.0.0.1:%d/oauth/callback", port), oauthscopes.Declared(scopes))
+		ic.Scopes = scopes
 	} else {
 		redirect := strings.TrimSpace(env["BLUESKY_REDIRECT"])
 		if redirect == "" {

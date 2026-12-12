@@ -28,6 +28,7 @@ import (
 	"app/localnet"
 	"app/newsletters"
 	oauthconfig "app/oauth/config"
+	"app/oauth/grants"
 	"app/oauth/localflow"
 	"app/oauth/store"
 	"app/profiles"
@@ -40,6 +41,11 @@ type SignIn interface {
 	StartAuthFlow(ctx context.Context, identifier string) (string, error)
 	ProcessCallback(ctx context.Context, params url.Values) (*oauth.ClientSessionData, error)
 	Logout(ctx context.Context, did syntax.DID, sessionID string) error
+}
+
+type ImportGrants interface {
+	Start(ctx context.Context, did syntax.DID, scope string) (authorize, state string, err error)
+	Finish(ctx context.Context, params url.Values) (*atsession.Session, func(context.Context), error)
 }
 
 type FeedFinder interface {
@@ -63,6 +69,7 @@ type Services struct {
 	OAuthClient    *oauthconfig.Config
 	OAuthErr       error
 	SignIn         SignIn
+	ImportGrants   ImportGrants
 	SessionStore   store.Store
 	Sessions       *atsession.Manager
 	Profiles       *profiles.Cache
@@ -103,12 +110,16 @@ func New(env *config.Env, app *laravel.App) Services {
 	oauthClient, oauthErr := oauthconfig.Load(oauthEnv(env), app.Config().Server.Port)
 	var oauthApp atsession.OAuthApp = unconfigured{fmt.Errorf("OAuth sign-in is not configured: %w", oauthErr)}
 	var signIn SignIn = unconfigured{fmt.Errorf("OAuth sign-in is not configured: %w", oauthErr)}
+	var importGrants ImportGrants = unconfigured{fmt.Errorf("OAuth sign-in is not configured: %w", oauthErr)}
 	if oauthErr == nil {
 		clientApp := NewOAuthApp(oauthClient.Indigo, safeClient, directory)
 		oauthApp, signIn = clientApp, clientApp
+		grantFlow := grants.Flow{App: clientApp}
 		if localNetwork != nil {
 			signIn = localflow.App{ClientApp: clientApp, PDS: localNetwork.PDS}
+			grantFlow.LocalPDS = localNetwork.PDS
 		}
+		importGrants = grantFlow
 	}
 
 	claudeConfig := claude.Config{APIKey: env.String("ANTHROPIC_API_KEY", "")}
@@ -124,6 +135,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		OAuthClient:    oauthClient,
 		OAuthErr:       oauthErr,
 		SignIn:         signIn,
+		ImportGrants:   importGrants,
 		Sessions:       atsession.NewManager(oauthApp, devConfig(env, localNetwork), safeClient, store.Store{}, cooldown),
 		Profiles:       profiles.New(directory, profiles.PDSFetcher{Client: safeClient, Cooldown: cooldown}),
 		Admins:         env.Value("ADMIN_DIDS", access.Admins(nil), didList(access.ParseAdmins)),
@@ -271,4 +283,12 @@ func (u unconfigured) ResumeSession(context.Context, syntax.DID, string) (*oauth
 
 func (u unconfigured) Logout(context.Context, syntax.DID, string) error {
 	return u.err
+}
+
+func (u unconfigured) Start(context.Context, syntax.DID, string) (string, string, error) {
+	return "", "", u.err
+}
+
+func (u unconfigured) Finish(context.Context, url.Values) (*atsession.Session, func(context.Context), error) {
+	return nil, nil, u.err
 }

@@ -3,6 +3,7 @@ package lexicon
 import (
 	"embed"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -37,6 +38,21 @@ func ValidateRecord(nsid string, record map[string]any) error {
 
 func ValidateRecordLenient(nsid string, record map[string]any) error {
 	return validateRecord(nsid, record, lexicon.LenientMode)
+}
+
+func Readable(nsid string, record map[string]any) error {
+	if err := ValidateRecordLenient(nsid, record); err != nil {
+		return err
+	}
+	if nsid != Subscription {
+		return nil
+	}
+	source, _ := record["source"].(map[string]any)
+	field := map[any]string{SourceRSS: "feedUrl", SourceStandard: "publication"}[source["$type"]]
+	if value, _ := source[field].(string); field == "" || value == "" {
+		return errors.New("lexicon: subscription has no source the app can follow")
+	}
+	return nil
 }
 
 func validateRecord(nsid string, record map[string]any, flags lexicon.ValidateFlags) error {

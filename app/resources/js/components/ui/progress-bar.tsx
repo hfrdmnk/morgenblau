@@ -1,11 +1,16 @@
 import type { ComponentProps } from 'react';
 
+import { cn } from 'cn';
+
 type ProgressBarProps = Omit<ComponentProps<'div'>, 'className' | 'style' | 'children' | 'role'> & {
     value: number;
     max: number;
+    tone?: 'neutral' | 'atmosphere';
 };
 
-function ProgressBar({ value, max, ...props }: ProgressBarProps) {
+const fills = { neutral: 'bg-neutral', atmosphere: 'bg-atmosphere-blue' };
+
+function ProgressBar({ value, max, tone = 'neutral', ...props }: ProgressBarProps) {
     return (
         <div
             data-slot="progress-bar"
@@ -17,7 +22,10 @@ function ProgressBar({ value, max, ...props }: ProgressBarProps) {
             {...props}
         >
             <div
-                className="h-full w-full rounded-sm bg-neutral transition-transform duration-(--motion-duration-overlay) ease-in-out motion-reduce:transition-none"
+                className={cn(
+                    'h-full w-full rounded-sm transition-transform duration-(--motion-duration-overlay) ease-in-out motion-reduce:transition-none',
+                    fills[tone],
+                )}
                 style={{ transform: `translateX(${(value / max - 1) * 100}%)` }}
             />
         </div>

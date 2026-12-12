@@ -21,6 +21,7 @@ type PageOptions = {
     user?: AppProfile | null;
     props?: PageProps;
     strict?: boolean;
+    flash?: Page['flash'];
     answer?: (page: Page, visit: Visit) => Page;
 };
 
@@ -80,7 +81,7 @@ export async function settle() {
 
 export async function renderPage(
     ui: (props: PageProps) => ReactNode,
-    { url, user = null, props = {}, strict = false, answer: answerWith = (page) => page }: PageOptions = {},
+    { url, user = null, props = {}, strict = false, flash = {}, answer: answerWith = (page) => page }: PageOptions = {},
 ) {
     if (url) window.history.replaceState(null, '', url);
     shared = { user, props };
@@ -89,7 +90,7 @@ export async function renderPage(
     };
     visits.length = 0;
     answer = answerWith;
-    const page = pageFor(pathOf(window.location.href));
+    const page = { ...pageFor(pathOf(window.location.href)), flash };
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);

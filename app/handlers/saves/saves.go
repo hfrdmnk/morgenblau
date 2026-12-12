@@ -7,14 +7,13 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/atprepo"
 	"app/atsession"
 	"app/models"
 	"app/pds"
 )
 
-func repo() pds.Repo {
-	return pds.Gate{Repo: atprepo.SessionWriter{}}
+func repo(r *web.Request) pds.Repo {
+	return pds.Gate{Repo: pds.ReaderRepo{Reader: models.CurrentUser(r)}}
 }
 
 type newSave struct {
@@ -31,7 +30,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	saved, err := actions.SaveURL(r, models.CurrentUser(r), atsession.From(r), repo(), form.ItemURL, form.FeedURL)
+	saved, err := actions.SaveURL(r, models.CurrentUser(r), atsession.From(r), repo(r), form.ItemURL, form.FeedURL)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -51,7 +50,7 @@ func Update(r *web.Request) *web.Response {
 	if form.Tags == nil {
 		return web.Invalid("tags", "tags is required")
 	}
-	saved, err := actions.TagSave(r, models.CurrentUser(r), atsession.From(r), repo(), r.PathValue("rkey"), *form.Tags)
+	saved, err := actions.TagSave(r, models.CurrentUser(r), atsession.From(r), repo(r), r.PathValue("rkey"), *form.Tags)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -60,7 +59,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	if err := actions.RemoveSave(r, models.CurrentUser(r), atsession.From(r), repo(), r.PathValue("rkey")); err != nil {
+	if err := actions.RemoveSave(r, models.CurrentUser(r), atsession.From(r), repo(r), r.PathValue("rkey")); err != nil {
 		return web.Fail(err)
 	}
 	return web.Back()
