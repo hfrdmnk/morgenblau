@@ -32,7 +32,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Check the installed framework docs first. Never guess Laravel for Go APIs from Laravel PHP or other Go frameworks—use the `writing-laravel-go-apps` skill to locate and read the exact Markdown docs for the installed `go.laravel.com` version.
 - Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's authorization policy alongside the model (or in `policies/` if the project uses one), and group small sets of events or listeners together rather than splitting every type into its own file.
 - Keep handlers lean and resource-oriented, using standard CRUD actions (`Index`, `Show`, `Create`, `Store`, `Edit`, `Update`, `Destroy`). When an operation doesn't fit those verbs, create a focused sub-resource handler package rather than adding custom verb functions to an existing resource.
-- Write expressive, direct, idiomatic Go. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
+- Write expressive, direct, idiomatic Go. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers).
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`client.Get`, `client.Post`, etc.) with subsystem fakes (`queuetest.New`, `mailtest.New`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 
 ## Skills
@@ -78,7 +78,7 @@ Morgenblau's product. The root `SPEC.md` owns product rules; `LAWS.md` here owns
 
 - Red-Green TDD for Go. Feature tests in `tests/feature/` through the real routes, factories in `database/factories/`.
 - No comments in Go or TypeScript you write: make the code say it, encode rules as tests, put reasons in commit messages. A note about something outside our control stays only with a link to the upstream issue or docs. Framework-generated files are exempt.
-- SSRF: every attacker-influenced URL goes through `safehttp` or `atidentity`. Never fetch with `http.DefaultClient` or Laravel's `httpclient` without the guarded transport.
+- SSRF: every attacker-influenced URL goes through `safehttp` or `atidentity`. Never fetch with `http.DefaultClient` or Laravel's `httpclient` without the guarded transport. `safehttp/law_test.go` checks the default client and `WithAllowLoopback`.
 - Fixtures: `example.com` subdomains, `*.example` handles, invented DIDs (root `AGENTS.md`).
 
 ## Frontend
@@ -98,7 +98,7 @@ Pages follow these rules. `api()` is only for JSON lookups and downloads that ar
 
 ## Scale to zero
 
-Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for every scheduled task. Every task in `commands/schedule.go` runs on `commands.WakeCron` with `OnOneRunner`; never schedule anything more often. No background goroutines or per-minute polls: recurring work (feed refresh, generated-feed polls, the newsletter processor, sweeps, GC) runs either on that tick or as a queued job dispatched by the request that creates the work.
+Production runs on Laravel Cloud with scale to zero, and Cloud wakes the app for every scheduled task. Every task in `commands/schedule.go` runs on `commands.WakeCron` with `OnOneRunner`, checked by `commands/schedule_test.go`; never schedule anything more often. No background goroutines or per-minute polls: recurring work (feed refresh, generated-feed polls, the newsletter processor, sweeps, GC) runs either on that tick or as a queued job dispatched by the request that creates the work.
 
 ## PDS writes (law 1)
 
