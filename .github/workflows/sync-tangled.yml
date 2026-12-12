@@ -8,9 +8,10 @@ on:
 permissions:
   contents: read
 
+# Every event queues its own run, so a merge's push and its branch deletion both finish instead of one cancelling the other.
 concurrency:
   group: sync-tangled
-  cancel-in-progress: true
+  queue: max
 
 jobs:
   sync:
