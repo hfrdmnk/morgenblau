@@ -5,8 +5,6 @@ import { isValidElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
 
-import { CloseIcon } from '@/components/icons';
-
 import type { FeedSource } from '@/hooks/use-sources';
 import type { ImportPlan, ImportSource } from '@/lib/source-import';
 
@@ -178,7 +176,7 @@ async function renderImport(flash: Page['flash'] = {}) {
 function toasts() {
     return toast.getToasts().map((shown) => ({
         type: 'type' in shown ? shown.type : undefined,
-        icon: 'icon' in shown && isValidElement(shown.icon) && shown.icon.type === CloseIcon ? 'red x' : undefined,
+        icon: 'icon' in shown ? shown.icon : undefined,
         title: 'title' in shown ? shown.title : undefined,
         description: 'description' in shown ? shown.description : undefined,
         action:
@@ -301,7 +299,7 @@ test('a host without private lists has nothing to retry, so its notice has no Tr
     ]);
 });
 
-test('a declined list without public sources is a one-line toast whose Try again starts the consent trip again', async () => {
+test('a declined list without public sources is a one-line error toast whose Try again starts the consent trip again', async () => {
     const { container } = await renderImport({
         importPlan: { sources: [], warnings: [], provider: 'glean', privateList: 'declined' },
     });
@@ -309,8 +307,8 @@ test('a declined list without public sources is a one-line toast whose Try again
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(toasts()).toEqual([
         {
-            type: undefined,
-            icon: 'red x',
+            type: 'error',
+            icon: undefined,
             title: 'Glean import declined',
             description: undefined,
             action: 'Try again',
@@ -328,7 +326,7 @@ test('an unreadable list without public sources is an error toast with Try again
     expect(toasts()).toEqual([
         {
             type: 'error',
-            icon: 'red x',
+            icon: undefined,
             title: 'Couldn’t read Skyreader list',
             description: undefined,
             action: 'Try again',
@@ -336,15 +334,15 @@ test('an unreadable list without public sources is an error toast with Try again
     ]);
 });
 
-test('a host without private lists points to an OPML export in a toast without a retry', async () => {
+test('a host without private lists points to an OPML export in an error toast without a retry', async () => {
     await renderImport({
         importPlan: { sources: [], warnings: [], provider: 'skyreader', privateList: 'unsupported' },
     });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(toasts()).toEqual([
         {
-            type: undefined,
-            icon: 'red x',
+            type: 'error',
+            icon: undefined,
             title: 'Nothing to import from Skyreader',
             description:
                 'Your account’s host can’t keep private lists yet. Export an OPML file from Skyreader and import it above.',

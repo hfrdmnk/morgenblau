@@ -2,7 +2,6 @@ import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { CloseIcon } from '@/components/icons';
 import { ToastAction } from '@/components/ui/sonner';
 import { describeMutationError } from '@/lib/api';
 import {
@@ -44,14 +43,10 @@ type Unread = Exclude<PrivateList, 'ask' | 'read'>;
 
 const RETRY_TOAST_MS = 10_000;
 
-const NOTHING_READ: Record<
-    Unread,
-    { show: typeof toast.error; title: (name: string) => string; description?: (name: string) => string }
-> = {
-    declined: { show: toast, title: (name) => `${name} import declined` },
-    unreadable: { show: toast.error, title: (name) => `Couldn’t read ${name} list` },
+const NOTHING_READ: Record<Unread, { title: (name: string) => string; description?: (name: string) => string }> = {
+    declined: { title: (name) => `${name} import declined` },
+    unreadable: { title: (name) => `Couldn’t read ${name} list` },
     unsupported: {
-        show: toast,
         title: (name) => `Nothing to import from ${name}`,
         description: (name) =>
             `Your account’s host can’t keep private lists yet. Export an OPML file from ${name} and import it above.`,
@@ -69,10 +64,9 @@ function announceNothingToImport(
         return;
     }
     const name = LIST_NAMES[provider];
-    const { show, title, description } = NOTHING_READ[privateList];
-    show(title(name), {
+    const { title, description } = NOTHING_READ[privateList];
+    toast.error(title(name), {
         id: NOTHING_READ_TOAST,
-        icon: <CloseIcon size="md" tone="error-icon" />,
         ...(description
             ? { description: description(name) }
             : {
