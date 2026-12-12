@@ -14,7 +14,7 @@ import (
 
 const Policy = "Comments go stale and nothing enforces them. Make the code say it: a clearer name, an extracted function, a type or a union. If the next change must keep a rule, encode it as a test or lint rule whose failure message gives the reason. Put the reason for this change in the commit message. Only a note about something outside our control stays, and it links the upstream issue or docs. The baseline only covers comments that predate this check: never add to it."
 
-const NolintPolicy = "Fix the code instead of silencing the linter, or change .golangci.yml if the rule is wrong for the whole codebase. " + Policy
+const NolintPolicy = "Nothing here runs golangci-lint, so //nolint silences nothing. Fix the code instead, or change the check if its rule is wrong for the whole codebase. " + Policy
 
 const BaselineFile = "comments-baseline.json"
 
