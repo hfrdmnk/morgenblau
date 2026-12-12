@@ -13,6 +13,7 @@ import (
 
 func Bare(route *routing.Router, cfg *config.Config) {
 	route.Get("/oauth-client-metadata.json", oauthclient.Metadata)
+	route.Get("/oauth-import-client-metadata.json", oauthclient.ImportMetadata)
 	route.Get("/oauth-jwks.json", oauthclient.JWKS)
 	webSourceFeeds(route)
 	publicFollowing(route)

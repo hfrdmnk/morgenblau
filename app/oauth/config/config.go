@@ -19,6 +19,7 @@ import (
 
 type Config struct {
 	Indigo     *oauth.ClientConfig
+	Imports    *oauth.ClientConfig
 	JWKSURI    string
 	ClientName string
 	ClientURI  string
@@ -40,41 +41,49 @@ func Load(env map[string]string, port int) (*Config, error) {
 	}
 
 	clientID := strings.TrimSpace(env["BLUESKY_CLIENT_ID"])
-	var ic oauth.ClientConfig
+	var ic, imports oauth.ClientConfig
 	var jwksURI string
 	if clientID == "" {
 		// atproto spec reserves client_id=http://localhost for public clients, so no secret here.
-		ic = oauth.NewLocalhostConfig(fmt.Sprintf("http://127.0.0.1:%d/oauth/callback", port), oauthscopes.Declared(scopes))
-		ic.Scopes = scopes
+		callback := fmt.Sprintf("http://127.0.0.1:%d/oauth/callback", port)
+		ic = oauth.NewLocalhostConfig(callback, scopes)
+		imports = oauth.NewLocalhostConfig(callback, oauthscopes.ImportClient())
 	} else {
 		redirect := strings.TrimSpace(env["BLUESKY_REDIRECT"])
 		if redirect == "" {
 			return nil, fmt.Errorf("BLUESKY_REDIRECT is required when BLUESKY_CLIENT_ID is set")
 		}
-		ic = oauth.NewPublicConfig(clientID, redirect, scopes)
-		jwksURI, err = deriveJWKSURI(clientID)
+		importsID, err := beside(clientID, "/oauth-import-client-metadata.json")
 		if err != nil {
+			return nil, fmt.Errorf("derive the import client_id: %w", err)
+		}
+		if jwksURI, err = beside(clientID, "/oauth-jwks.json"); err != nil {
 			return nil, fmt.Errorf("derive jwks_uri: %w", err)
 		}
-		if err := ic.SetClientSecret(priv, "primary"); err != nil {
-			return nil, fmt.Errorf("set client secret: %w", err)
+		ic = oauth.NewPublicConfig(clientID, redirect, scopes)
+		imports = oauth.NewPublicConfig(importsID, redirect, oauthscopes.ImportClient())
+		for _, client := range []*oauth.ClientConfig{&ic, &imports} {
+			if err := client.SetClientSecret(priv, "primary"); err != nil {
+				return nil, fmt.Errorf("set client secret: %w", err)
+			}
 		}
 	}
 
 	return &Config{
 		Indigo:     &ic,
+		Imports:    &imports,
 		JWKSURI:    jwksURI,
 		ClientName: strings.TrimSpace(env["BLUESKY_OAUTH_CLIENT_NAME"]),
 		ClientURI:  strings.TrimSpace(env["BLUESKY_OAUTH_CLIENT_URI"]),
 	}, nil
 }
 
-func deriveJWKSURI(clientID string) (string, error) {
+func beside(clientID, path string) (string, error) {
 	u, err := url.Parse(clientID)
 	if err != nil {
 		return "", err
 	}
-	u.Path = "/oauth-jwks.json"
+	u.Path = path
 	u.RawQuery = ""
 	u.Fragment = ""
 	return u.String(), nil

@@ -24,8 +24,8 @@ var ImportLists = map[string]ImportList{
 	"glean":     {Name: "Glean", Collection: "at.glean.subscription", SpaceType: "at.glean.personal"},
 }
 
-func Declared(signIn []string) []string {
-	declared := slices.Clone(signIn)
+func ImportClient() []string {
+	declared := []string{"atproto"}
 	for _, provider := range slices.Sorted(maps.Keys(ImportLists)) {
 		declared = append(declared, ImportLists[provider].ReadScope())
 	}

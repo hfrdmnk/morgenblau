@@ -51,19 +51,20 @@ type PDS struct {
 	racedReads  map[string]bool
 	dev         devAccount
 
-	refuseAfter    int
-	refuseStatus   int
-	spaces         bool
-	private        bool
-	spaceDenied    bool
-	space          *spaceState
-	spaceCreations int
-	foreign        map[string]map[string]storedRecord
-	noSpaceService bool
-	noKEMKey       bool
-	proxiedSpaces  bool
-	brokenSpaces   map[string]bool
-	requested      []string
+	refuseAfter      int
+	refuseStatus     int
+	spaces           bool
+	private          bool
+	spaceDenied      bool
+	space            *spaceState
+	spaceCreations   int
+	foreign          map[string]map[string]storedRecord
+	noSpaceService   bool
+	noKEMKey         bool
+	proxiedSpaces    bool
+	brokenSpaces     map[string]bool
+	requested        []string
+	requestedClients []string
 }
 
 type Commit struct {

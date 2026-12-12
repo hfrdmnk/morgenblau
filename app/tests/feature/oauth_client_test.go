@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
@@ -66,9 +67,23 @@ func TestTheClientMetadataDescribesThePublishedClient(t *testing.T) {
 		AssertJSONPath("jwks_uri", "https://app.example.com/oauth-jwks.json").
 		AssertJSONPath("token_endpoint_auth_method", "private_key_jwt").
 		AssertJSONPath("dpop_bound_access_tokens", true).
-		AssertJSONPath("scope", "atproto include:blue.morgen.access repo:site.standard.graph.subscription space:at.glean.personal?skey=self&collection=at.glean.subscription&action=read space:app.skyreader.space.subscriptions?skey=self&collection=app.skyreader.feed.subscription&action=read").
+		AssertJSONPath("scope", "atproto include:blue.morgen.access repo:site.standard.graph.subscription").
 		AssertJSONPath("client_name", "Morgenblau").
 		AssertJSONPath("client_uri", "https://app.example.com")
+	assertEncoderOutput(t, res.Body)
+}
+
+func TestOnlyTheImportClientAsksForOtherAppsSpaces(t *testing.T) {
+	client := tests.New(t, oauthClientEnv(t, true))
+
+	res := client.Get("/oauth-import-client-metadata.json").AssertOK().
+		AssertHeader("Content-Type", "application/json").
+		AssertJSONPath("client_id", "https://app.example.com/oauth-import-client-metadata.json").
+		AssertJSONPath("redirect_uris", []any{"https://app.example.com/oauth/callback"}).
+		AssertJSONPath("jwks_uri", "https://app.example.com/oauth-jwks.json").
+		AssertJSONPath("token_endpoint_auth_method", "private_key_jwt").
+		AssertJSONPath("scope", "atproto space:at.glean.personal?skey=self&collection=at.glean.subscription&action=read space:app.skyreader.space.subscriptions?skey=self&collection=app.skyreader.feed.subscription&action=read").
+		AssertJSONPath("client_name", "Morgenblau")
 	assertEncoderOutput(t, res.Body)
 }
 
@@ -95,7 +110,7 @@ func TestTheJWKSPublishesOnlyThePublicKey(t *testing.T) {
 func TestTheOAuthClientDocumentsAllowAnyOrigin(t *testing.T) {
 	client := tests.New(t, oauthClientEnv(t, true))
 
-	for _, path := range []string{"/oauth-client-metadata.json", "/oauth-jwks.json"} {
+	for _, path := range []string{"/oauth-client-metadata.json", "/oauth-import-client-metadata.json", "/oauth-jwks.json"} {
 		client.WithHeader("Origin", "https://client.example.com").Get(path).AssertOK().
 			AssertHeader("Access-Control-Allow-Origin", "*").
 			AssertHeaderMissing("Access-Control-Allow-Credentials")
@@ -196,7 +211,11 @@ func TestOrdinarySignInNeverAsksForAnotherAppsList(t *testing.T) {
 	if got := pds.RequestedScopes(); !slices.Equal(got, []string{signIn, "atproto " + glean}) {
 		t.Errorf("requested scopes = %q, want sign-in without any other app's list and the import trip with only its own", got)
 	}
-	client.Get("/oauth-client-metadata.json").AssertOK().AssertJSONPath("scope", signIn+" "+glean+" "+skyreader)
+	if got := pds.RequestedClients(); len(got) != 2 || !strings.Contains(got[0], "scope="+url.QueryEscape(signIn)) || !strings.Contains(got[1], url.QueryEscape(glean)) || strings.Contains(got[0], url.QueryEscape(glean)) {
+		t.Errorf("client ids = %q, want sign-in through a client declaring only its own scopes and the import trip through the import client", got)
+	}
+	client.Get("/oauth-client-metadata.json").AssertOK().AssertJSONPath("scope", signIn)
+	client.Get("/oauth-import-client-metadata.json").AssertOK().AssertJSONPath("scope", "atproto "+glean+" "+skyreader)
 
 	sessions := countRows(t, client, "oauth_sessions")
 	stray := url.Values{"state": {importAuthRequest(t, client, glean)}, "iss": {pds.URL}, "code": {"c1"}}

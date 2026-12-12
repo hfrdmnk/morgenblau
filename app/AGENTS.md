@@ -55,7 +55,7 @@ Morgenblau's product. The root `SPEC.md` owns product rules; `LAWS.md` here owns
 ## Compatibility
 
 - The `verify-morgenblau` feature files in `.agents/skills/verify-morgenblau/features/` describe what users see.
-- External surfaces (other clients read them): `/user/{did}/following.{json,opml}`, `/oauth-client-metadata.json`, `/oauth-jwks.json`, `/feed/{id}` and `/web/{id}`, OPML export, `POST /webhooks/postshiba`. Keep their bodies stable; the framework's `X-Content-Type-Options`, `X-Frame-Options` and `X-Request-Id` headers on them stay. Plain non-Inertia routes, not JSON APIs: the image, favicon, avatar and newsletter-asset proxies.
+- External surfaces (other clients read them): `/user/{did}/following.{json,opml}`, `/oauth-client-metadata.json`, `/oauth-import-client-metadata.json`, `/oauth-jwks.json`, `/feed/{id}` and `/web/{id}`, OPML export, `POST /webhooks/postshiba`. Keep their bodies stable; the framework's `X-Content-Type-Options`, `X-Frame-Options` and `X-Request-Id` headers on them stay. Plain non-Inertia routes, not JSON APIs: the image, favicon, avatar and newsletter-asset proxies.
 - Mail: newsletters arrive only through the PostShiba webhook; Morgenblau runs no SMTP receiver. Outbound feedback mail goes through the `smtp` mailer in `mails/smtp.go`, since Laravel for Go ships no SMTP mailer.
 
 ## Layout

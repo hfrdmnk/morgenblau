@@ -47,8 +47,10 @@ export async function prepareImport(body: {
     return plan;
 }
 
-export async function allowPrivateList(provider: ListProvider): Promise<void> {
-    await submit('post', PATHS.importPrivate, { data: { provider } });
+export async function allowPrivateList(provider: ListProvider): Promise<ImportPlan | undefined> {
+    const page = await submit('post', PATHS.importPrivate, { data: { provider } });
+    if (page.flash.importFailure) throw new Error(page.flash.importFailure.message);
+    return page.flash.importPlan;
 }
 
 async function importBatch(sources: ImportSource[]): Promise<ImportBatch> {

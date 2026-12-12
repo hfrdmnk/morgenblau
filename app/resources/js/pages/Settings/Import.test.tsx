@@ -227,6 +227,42 @@ test('a private list is asked for in a dialog, and only Continue sends the reade
     ]);
 });
 
+test('when the account refuses to ask, Continue lands on the public list with its notice', async () => {
+    await renderImport();
+    answerVisits((current, visit) => {
+        switch (visit.url) {
+            case '/sources/import/prepare':
+                return {
+                    ...current,
+                    flash: { importPlan: { sources: [], warnings: [], provider: 'skyreader', privateList: 'ask' } },
+                };
+            case '/sources/import/private':
+                return {
+                    ...current,
+                    flash: {
+                        importPlan: {
+                            sources: [healthy],
+                            warnings: [],
+                            provider: 'skyreader',
+                            privateList: 'unreadable',
+                        },
+                    },
+                };
+            default:
+                return current;
+        }
+    });
+    await click('Import from Skyreader');
+    await settle();
+    await click('Continue to your account');
+    await settle();
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0].textContent!.startsWith('Import 1 source?')).toBe(true);
+    expect(dialogs[0].textContent).toContain('couldn’t read your private Skyreader list');
+    expect([...dialogs[0].querySelectorAll('button')].every((button) => !button.disabled)).toBe(true);
+});
+
 test('returning from the account opens only the confirm dialog, with a toast that the list is readable', async () => {
     await renderImport({
         importPlan: { sources: [healthy], warnings: [], provider: 'skyreader', privateList: 'read' },

@@ -42,7 +42,7 @@ func Options() laravel.Options {
 				m.Global.Prepend(origin.Cloudflare{})
 			}
 			m.Replace(middleware.HandleCORS{
-				Paths:          []string{"user/*/following.json", "user/*/following.opml", "oauth-client-metadata.json", "oauth-jwks.json", "feed/*", "web/*"},
+				Paths:          []string{"user/*/following.json", "user/*/following.opml", "oauth-client-metadata.json", "oauth-import-client-metadata.json", "oauth-jwks.json", "feed/*", "web/*"},
 				AllowedOrigins: []string{"*"},
 				AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions, http.MethodPatch},
 				AllowedHeaders: []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},

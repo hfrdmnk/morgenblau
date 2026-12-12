@@ -16,6 +16,7 @@ import (
 
 type Flow struct {
 	App      *oauth.ClientApp
+	Client   *oauth.ClientConfig
 	LocalPDS string
 }
 
@@ -30,7 +31,7 @@ func (f Flow) Start(ctx context.Context, did syntax.DID, scope string) (authoriz
 }
 
 func (f Flow) Finish(ctx context.Context, params url.Values) (*atsession.Session, func(context.Context), error) {
-	app, _ := f.app(f.App.Config.Scopes)
+	app, _ := f.app(f.Client.Scopes)
 	data, err := app.ProcessCallback(ctx, params)
 	if err != nil {
 		return nil, nil, err
@@ -48,7 +49,7 @@ func (f Flow) Finish(ctx context.Context, params url.Values) (*atsession.Session
 }
 
 func (f Flow) app(scopes []string) (*oauth.ClientApp, *sessions) {
-	config := *f.App.Config
+	config := *f.Client
 	config.Scopes = scopes
 	app := *f.App
 	app.Config = &config

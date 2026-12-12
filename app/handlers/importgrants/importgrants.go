@@ -45,8 +45,8 @@ func Store(r *web.Request) *web.Response {
 	reader := models.CurrentUser(r)
 	authorize, state, err := services.From(r).ImportGrants.Start(r, syntax.DID(reader.DID), scopes.ImportLists[form.Provider].ReadScope())
 	if err != nil {
-		slog.WarnContext(r, "import grant: start failed", "provider", form.Provider, "err", err)
-		return web.Invalid("provider", "Morgenblau couldn’t reach your account. Try again.")
+		slog.WarnContext(r, "import grant: start failed; importing the public list", "provider", form.Provider, "err", err)
+		return planned(r, form.Provider, nil, err)
 	}
 	r.Session().Put(sessionKey, pending{Provider: form.Provider, State: state})
 	return inertia.Location(authorize)
@@ -76,20 +76,27 @@ type failure struct {
 }
 
 func Show(r *web.Request) *web.Response {
-	back := web.Redirect("/settings/import").WithStatus(http.StatusSeeOther)
 	grant, ok := r.Session().Pull[pending](sessionKey)
 	if !ok || grant.State != r.URL.Query().Get("state") {
-		return back
+		return backToImport()
 	}
 	readable, revoke, grantErr := services.From(r).ImportGrants.Finish(r, r.URL.Query())
 	if grantErr == nil {
 		defer revoke(r)
 	}
-	plan, err := actions.PrepareGrantedImport(r, atsession.From(r), readable, grant.Provider, grantErr)
+	return planned(r, grant.Provider, readable, grantErr)
+}
+
+func planned(r *web.Request, provider string, readable *atsession.Session, grantErr error) *web.Response {
+	plan, err := actions.PrepareGrantedImport(r, atsession.From(r), readable, provider, grantErr)
 	if err != nil {
-		inertia.Flash(r, "importFailure", failure{Provider: grant.Provider, Message: err.Error()})
-		return back
+		inertia.Flash(r, "importFailure", failure{Provider: provider, Message: err.Error()})
+		return backToImport()
 	}
 	inertia.Flash(r, "importPlan", plan)
-	return back
+	return backToImport()
+}
+
+func backToImport() *web.Response {
+	return web.Redirect("/settings/import").WithStatus(http.StatusSeeOther)
 }

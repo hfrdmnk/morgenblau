@@ -178,7 +178,8 @@ export function useSourceImport() {
             current.kind === 'confirm' ? { ...current, leaving: true } : { kind: 'leaving', provider },
         );
         try {
-            await allowPrivateList(provider);
+            const plan = await allowPrivateList(provider);
+            if (plan) setState(confirmPlan(plan, allow));
         } catch (error) {
             setState({ kind: 'failed', provider, message: preparationError(error) });
         }

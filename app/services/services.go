@@ -114,7 +114,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	if oauthErr == nil {
 		clientApp := NewOAuthApp(oauthClient.Indigo, safeClient, directory)
 		oauthApp, signIn = clientApp, clientApp
-		grantFlow := grants.Flow{App: clientApp}
+		grantFlow := grants.Flow{App: clientApp, Client: oauthClient.Imports}
 		if localNetwork != nil {
 			signIn = localflow.App{ClientApp: clientApp, PDS: localNetwork.PDS}
 			grantFlow.LocalPDS = localNetwork.PDS

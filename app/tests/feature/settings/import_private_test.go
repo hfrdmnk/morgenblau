@@ -96,6 +96,22 @@ func TestAReaderWhoDeclinesGetsTheirPublicList(t *testing.T) {
 	}
 }
 
+func TestAHostThatRefusesToAskForTheListImportsThePublicList(t *testing.T) {
+	env := importing(t)
+	env.pds.SupportSpaces()
+	env.pds.Put(skyreaderList, "3a", skyreaderRecord(exampleFeed, "Public Example"))
+	(&tests.Grants{PDS: env.pds, Unreachable: true}).Install(env.client)
+
+	res := submit(t, env.reader.WithoutRedirects(), "/sources/import/private", map[string]any{"provider": "skyreader"})
+
+	res.AssertStatus(http.StatusSeeOther).AssertRedirect("/settings/import")
+	plan := env.reader.Get("/settings/import").AssertOK().Flash[listPlan]("importPlan")
+	want := []importSource{{FeedURL: exampleFeed, Title: "Public Example", Tags: []string{"Private"}}}
+	if plan.PrivateList != "unreadable" || !reflect.DeepEqual(plan.Sources, want) {
+		t.Errorf("plan = %#v, want the public list, marked unreadable", plan)
+	}
+}
+
 func TestAHostWithoutSpacesImportsThePublicListWithoutAsking(t *testing.T) {
 	for host, prepare := range map[string]func(*tests.PDS){
 		"method not implemented":          func(*tests.PDS) {},
