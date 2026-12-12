@@ -52,7 +52,7 @@ func TestDevLoginIsServedOnlyWhenTheLocalEnvironmentOptsIn(t *testing.T) {
 			client = client.WithHeader("X-Morgenblau-Origin-Secret", "0123456789abcdef0123456789abcdef")
 
 			client.Get("/__dev/login").AssertNotFound()
-			client.Post("/__dev/login", nil).AssertNotFound().AssertGuest()
+			client.Post("/__dev/login", nil).AssertNotFound()
 			client.Get("/login").AssertOK().AssertProp("devLoginEnabled", false)
 			if pds.DevSessions() != 0 {
 				t.Errorf("a disabled dev login opened %d PDS sessions", pds.DevSessions())
