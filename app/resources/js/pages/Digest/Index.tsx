@@ -8,7 +8,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/status-state';
 import { Button } from '@/components/ui/button';
 import { PrivateStorageBanner } from '@/components/private-storage-banner';
-import { StorageCheckNotice } from '@/components/storage-check-notice';
 import { Link } from '@/components/ui/link';
 import { FeaturePost, FoldedPosts, PostList, PostRow } from '@/components/ui/post-list';
 import { SourceIcon } from '@/components/ui/source-icon';
@@ -47,7 +46,6 @@ export default function Digest({ digest, hasSources }: DigestProps) {
             <Text as="h1" size="base" tone="muted" weight="book">
                 {dayName.format(selectedDate)}
             </Text>
-            <StorageCheckNotice digest={shown} />
             <PrivateStorageBanner shown={selectedKey === toDateKey(today)} />
             <DigestContent date={selectedKey} digest={shown} hasSources={hasSources} />
             {selectedKey === toDateKey(today) && shown ? (
@@ -117,7 +115,6 @@ const SAMPLE_SOURCE = { title: 'Example Publication', siteUrl: 'https://example.
 const SAMPLE_DIGEST: DigestData = {
     date: '2026-01-01',
     hasActiveJob: false,
-    storageCheckFailed: false,
     entries: [
         'A sample headline that runs about as long as most do',
         'A shorter sample headline',

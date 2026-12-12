@@ -60,6 +60,7 @@ type PDS struct {
 	spaceCreations int
 	foreign        map[string]map[string]storedRecord
 	noSpaceService bool
+	noKEMKey       bool
 	proxiedSpaces  bool
 	brokenSpaces   map[string]bool
 	requested      []string
@@ -307,12 +308,16 @@ func (p *PDS) didDocument(w http.ResponseWriter, did syntax.DID) {
 }
 
 func (p *PDS) identity(did syntax.DID, handle string) *identity.Identity {
-	return &identity.Identity{
+	ident := &identity.Identity{
 		DID:         did,
 		Handle:      syntax.Handle(handle),
 		AlsoKnownAs: []string{"at://" + handle},
 		Services:    map[string]identity.ServiceEndpoint{"atproto_pds": {Type: "AtprotoPersonalDataServer", URL: p.URL}},
 	}
+	if !p.noKEMKey {
+		ident.Keys = map[string]identity.VerificationMethod{"atproto_kem": {Type: "Multikey", PublicKeyMultibase: "zDnaeExampleKEMKey"}}
+	}
+	return ident
 }
 
 func (p *PDS) createSession(w http.ResponseWriter, r *http.Request) {

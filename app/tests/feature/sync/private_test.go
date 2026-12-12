@@ -173,39 +173,3 @@ func TestAFailedCustomizedFollowLeavesOnlyAPrivateOrphanThatTheSyncRemoves(t *te
 		t.Errorf("space = %v, want the sync to remove the orphan", orphans)
 	}
 }
-
-func TestTheDigestSaysWhenASyncCouldNotSettleWhereTheReadersRecordsGo(t *testing.T) {
-	client := tests.New(t)
-	reader, user, pds := tests.SignIn(t, client)
-	pds.BreakSpaceMethod("com.atproto.space.getSpace", true)
-	pds.Put(lexicon.Save, "3public", saveRecord("https://example.com/public"))
-	storageCheckFailed := func() any {
-		t.Helper()
-		return reader.Get("/").AssertOK().LoadDeferredProps().Prop[map[string]any]("digest")["storageCheckFailed"]
-	}
-
-	if run := syncWith(t, client, user, syncengine.Engine{}); run.Status != models.SyncRunFailed {
-		t.Fatalf("status = %s, want failed while the host cannot settle the reader's storage", run.Status)
-	}
-	if got := storageCheckFailed(); got != true {
-		t.Errorf("storageCheckFailed = %v after the failed sync, want true", got)
-	}
-	if saves := readerSaves(t, client.Context(), user.ID); len(saves) != 0 {
-		t.Errorf("saves = %v, want nothing mirrored before the reader's storage is settled", saves)
-	}
-
-	pds.BreakSpaceMethod("com.atproto.space.getSpace", false)
-	retry := pendingRun(t, client, user.ID)
-	if got := storageCheckFailed(); got != false {
-		t.Errorf("storageCheckFailed = %v while the retry runs, want false", got)
-	}
-	if err := (syncengine.Engine{Fetch: noFetch}).SyncReader(client.Context(), retry); err != nil {
-		t.Fatal(err)
-	}
-	if run := runOf(t, client.Context(), retry); run.Status != models.SyncRunDone {
-		t.Fatalf("retry status = %s, want done when the host answers", run.Status)
-	}
-	if got := storageCheckFailed(); got != false {
-		t.Errorf("storageCheckFailed = %v after the retry, want false", got)
-	}
-}

@@ -2,8 +2,6 @@ export type FieldErrors = Record<string, string>;
 
 type FailureBody = { code?: string; message?: string; errors?: FieldErrors };
 
-const STORAGE_CHECK_FAILED = 'storage_check_failed';
-
 export class ApiError extends Error {
     readonly status: number;
     readonly code: string | undefined;
@@ -20,18 +18,12 @@ export class ApiError extends Error {
     get isReauth(): boolean {
         return this.status === 403 && this.code === 'reauth_required';
     }
-
-    get isStorageCheck(): boolean {
-        return this.code === STORAGE_CHECK_FAILED || this.errors?.[STORAGE_CHECK_FAILED] !== undefined;
-    }
 }
 
-export type MutationErrorKind = 'reauth' | 'retry' | 'failed';
+export type MutationErrorKind = 'reauth' | 'failed';
 
 export function classifyMutationError(error: unknown): MutationErrorKind {
-    if (!(error instanceof ApiError)) return 'failed';
-    if (error.isReauth) return 'reauth';
-    return error.isStorageCheck ? 'retry' : 'failed';
+    return error instanceof ApiError && error.isReauth ? 'reauth' : 'failed';
 }
 
 export function describeMutationError(error: unknown, fallback: string): string {

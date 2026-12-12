@@ -2,12 +2,9 @@ package actions
 
 import (
 	"cmp"
-	"errors"
 	"net/http"
 
 	"go.laravel.com/web"
-
-	"app/pds"
 )
 
 type Failure struct {
@@ -45,13 +42,6 @@ func upstreamAfter(cause error, message string) *Failure {
 	failure := upstream(message)
 	failure.cause = cause
 	return failure
-}
-
-func upstreamPDS(cause error) *Failure {
-	if errors.Is(cause, pds.ErrStorageCheck) {
-		return &Failure{Status: http.StatusBadGateway, Code: "storage_check_failed", Message: "Morgenblau couldn’t reach the service that hosts your account.", cause: cause}
-	}
-	return upstream(upstreamPDSError)
 }
 
 func invalidRecord() *Failure {

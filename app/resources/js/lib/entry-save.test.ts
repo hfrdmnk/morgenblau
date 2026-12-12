@@ -1,8 +1,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import type { ErrorBag, Errors } from '@inertiajs/core';
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
-import type { ReactElement } from 'react';
-import { toast } from 'sonner';
 
 GlobalRegistrator.register({ url: 'http://app.example.com/entry/abc' });
 const { act } = await import('react');
@@ -103,34 +101,4 @@ test('a failure drops the changes queued behind it, so the server keeps what the
 
     expect(sent()).toEqual(['PATCH /saves/3old {"tags":["design","weekend"]}']);
     expect(save.get()).toEqual({ saved: true, tags: ['design'], savedAt: '2026-11-20T08:00:00Z' });
-});
-
-test('a save the reader’s host could not place offers Try again, which sends it again', async () => {
-    const unsettled = 'Morgenblau couldn’t reach the service that hosts your account.';
-    answerVisits((page) => ({
-        ...page,
-        props: { ...page.props, ...failing({ storage_check_failed: unsettled }) },
-    }));
-    const save = createEntrySave(entry)!;
-    expect(await settled(save.save())).toBe(false);
-    expect(save.get().saved).toBe(false);
-
-    const shown = toast.getToasts().find((item) => 'title' in item && item.title === unsettled);
-    const action =
-        shown && 'action' in shown
-            ? (shown.action as ReactElement<{ onClick: () => void; children: string }>)
-            : undefined;
-    expect(action?.props.children).toBe('Try again');
-
-    answerVisits((page) => ({ ...page, flash: { saved: { rkey: '3new', tags: [] } } }));
-    await act(async () => {
-        action?.props.onClick();
-        await new Promise((resolve) => setTimeout(resolve));
-    });
-
-    expect(sent()).toEqual([
-        'POST /saves {"itemUrl":"https://example.com/post","feedUrl":"https://example.com/feed.xml"}',
-        'POST /saves {"itemUrl":"https://example.com/post","feedUrl":"https://example.com/feed.xml"}',
-    ]);
-    expect(save.get().saved).toBe(true);
 });

@@ -128,14 +128,6 @@ func LatestSync(ctx context.Context, userID int64) (*models.SyncRun, error) {
 	return &finished, nil
 }
 
-func StorageCheckFailed(ctx context.Context, reader *models.User) (bool, error) {
-	if reader.Storage != nil {
-		return false, nil
-	}
-	run, err := LatestSync(ctx, reader.ID)
-	return run != nil && run.Status == models.SyncRunFailed, err
-}
-
 func PruneSyncRuns(ctx context.Context) error {
 	cutoff := date.Now(ctx).Add(-SyncRunRetention)
 	newerFinishedReaderSync := db.Table("sync_runs as newer").

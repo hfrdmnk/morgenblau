@@ -2,7 +2,6 @@ import { Dialog } from '@base-ui/react/dialog';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { toast } from 'sonner';
 
-import { MutationErrorLine, type MutationProblem } from '@/components/mutation-error-line';
 import { Button } from '@/components/ui/button';
 import { DialogPanel } from '@/components/ui/dialog';
 import { Link } from '@/components/ui/link';
@@ -10,7 +9,7 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { ApiError, classifyMutationError, describeMutationError } from '@/lib/api';
 import { ExternalLinkIcon } from '@/components/icons';
-import { entryHref, newsletterSourceHref } from '@/lib/paths';
+import { entryHref, newsletterSourceHref, PATHS } from '@/lib/paths';
 import {
     deleteNewsletter,
     DELETION,
@@ -23,10 +22,11 @@ import {
 } from '@/lib/source-edit';
 
 type DialogProps = { source: EditableSource; open: boolean; onClose: () => void; onChanged: () => void };
+type MutationError = { message: string; reauth: boolean };
 
 function useMutation({ onClose, onChanged }: DialogProps, onDone: () => void, fallback: string) {
     const [pending, setPending] = useState(false);
-    const [error, setError] = useState<MutationProblem | null>(null);
+    const [error, setError] = useState<MutationError | null>(null);
     async function run(write: () => Promise<unknown>) {
         setPending(true);
         setError(null);
@@ -41,7 +41,10 @@ function useMutation({ onClose, onChanged }: DialogProps, onDone: () => void, fa
                 onChanged();
                 return;
             }
-            setError({ message: describeMutationError(failure, fallback), kind: classifyMutationError(failure) });
+            setError({
+                message: describeMutationError(failure, fallback),
+                reauth: classifyMutationError(failure) === 'reauth',
+            });
         } finally {
             setPending(false);
         }
@@ -100,9 +103,7 @@ function RemovalDialog({
             {children || mutation.error ? (
                 <Frame gap="m">
                     {children}
-                    {mutation.error ? (
-                        <MutationErrorLine onRetry={() => void mutation.run(confirm)} problem={mutation.error} />
-                    ) : null}
+                    <ErrorLine error={mutation.error} />
                 </Frame>
             ) : null}
         </SourceDialog>
@@ -208,6 +209,15 @@ function SourceDialog({
                 {children}
             </DialogPanel>
         </Dialog.Root>
+    );
+}
+
+function ErrorLine({ error }: { error: MutationError | null }) {
+    if (!error) return null;
+    return (
+        <Text role="alert" size="sm" tone="destructive">
+            {error.message} {error.reauth ? <Link href={PATHS.login}>Sign in again</Link> : null}
+        </Text>
     );
 }
 

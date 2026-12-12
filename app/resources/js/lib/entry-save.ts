@@ -1,6 +1,8 @@
+import { toast } from 'sonner';
+
+import { describeMutationError } from '@/lib/api';
 import { submit } from '@/lib/inertia-submit';
 import { LIBRARY_PROPS, newsletterSavePath, saveNewsletter, savePath, saveURL } from '@/lib/library';
-import { toastMutationError } from '@/lib/mutation-toast';
 import type { ReaderEntry } from '@/lib/reader';
 
 type SaveState = { saved: boolean; tags: string[]; savedAt: string | null };
@@ -56,7 +58,7 @@ export function createEntrySave(entry: ReaderEntry) {
 
     let generation = 0;
 
-    function enqueue(request: () => Promise<void>, failure: string, retry: () => unknown): Promise<boolean> {
+    function enqueue(request: () => Promise<void>, failure: string): Promise<boolean> {
         const queuedIn = generation;
         const done = queue
             .then(async () => {
@@ -67,54 +69,42 @@ export function createEntrySave(entry: ReaderEntry) {
             .catch((error: unknown) => {
                 generation += 1;
                 set(confirmed);
-                toastMutationError(error, failure, () => void retry());
+                toast.error(describeMutationError(error, failure));
                 return false;
             });
         queue = done.then(() => undefined);
         return done;
     }
 
-    async function save(): Promise<boolean> {
+    async function save() {
         if (state.saved) return true;
         const savedAt = new Date().toISOString();
         set({ saved: true, tags: [], savedAt });
-        return enqueue(
-            async () => {
-                if (id) return;
-                id = await routes.create();
-                confirmed = { saved: true, tags: [], savedAt };
-            },
-            'Couldn’t save this. Try again.',
-            save,
-        );
+        return enqueue(async () => {
+            if (id) return;
+            id = await routes.create();
+            confirmed = { saved: true, tags: [], savedAt };
+        }, 'Couldn’t save this. Try again.');
     }
 
-    async function setTags(tags: string[]): Promise<boolean> {
+    async function setTags(tags: string[]) {
         if (!state.saved) void save();
         set({ ...state, tags });
-        return enqueue(
-            async () => {
-                if (!id) return;
-                confirmed = { ...confirmed, saved: true, tags: await routes.setTags(id, tags) };
-            },
-            'Couldn’t save these tags. Try again.',
-            () => setTags(tags),
-        );
+        return enqueue(async () => {
+            if (!id) return;
+            confirmed = { ...confirmed, saved: true, tags: await routes.setTags(id, tags) };
+        }, 'Couldn’t save these tags. Try again.');
     }
 
-    async function remove(): Promise<boolean> {
+    async function remove() {
         if (!state.saved) return true;
         set({ saved: false, tags: [], savedAt: null });
-        return enqueue(
-            async () => {
-                if (!id) return;
-                await routes.remove(id);
-                id = null;
-                confirmed = { saved: false, tags: [], savedAt: null };
-            },
-            'Couldn’t remove this save. Try again.',
-            remove,
-        );
+        return enqueue(async () => {
+            if (!id) return;
+            await routes.remove(id);
+            id = null;
+            confirmed = { saved: false, tags: [], savedAt: null };
+        }, 'Couldn’t remove this save. Try again.');
     }
 
     return {

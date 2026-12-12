@@ -161,7 +161,7 @@ func rssCommit(ctx context.Context, sess *atsession.Session, repo pds.Repo, key,
 		ref, err := repo.CreateRecord(ctx, sess, syntax.NSID(lexicon.Subscription), record)
 		if err != nil {
 			slog.WarnContext(ctx, "subscribe: PDS create failed", "err", err)
-			return createdSubscription{}, upstreamPDS(err)
+			return createdSubscription{}, upstream(upstreamPDSError)
 		}
 		return createdSubscription{ref: ref}, nil
 	}, nil
@@ -226,12 +226,12 @@ func preflightStandardSubscription(ctx context.Context, sess *atsession.Session,
 	standard, err := repo.ListRecords(ctx, sess, syntax.NSID(standardfeed.CollectionSubscription))
 	if err != nil {
 		slog.WarnContext(ctx, "subscribe: standard record preflight failed", "err", err)
-		return nil, nil, upstreamPDS(err)
+		return nil, nil, upstream(upstreamPDSError)
 	}
 	sidecars, err := repo.ListRecords(ctx, sess, syntax.NSID(lexicon.Subscription))
 	if err != nil {
 		slog.WarnContext(ctx, "subscribe: sidecar preflight failed", "err", err)
-		return nil, nil, upstreamPDS(err)
+		return nil, nil, upstream(upstreamPDSError)
 	}
 	var existence *atprepo.ListedRecord
 	for i := range standard {
@@ -374,7 +374,7 @@ func EditSubscription(ctx context.Context, reader *models.User, sess *atsession.
 		ref, err := repo.PutRecord(ctx, sess, syntax.NSID(lexicon.Subscription), rkey, record)
 		if err != nil {
 			slog.WarnContext(ctx, "edit subscription: PDS put failed", "err", err)
-			return nil, upstreamPDS(err)
+			return nil, upstream(upstreamPDSError)
 		}
 		return ref, nil
 	}, func(ref *atprepo.RecordRef) error {
@@ -416,7 +416,7 @@ func Unsubscribe(ctx context.Context, reader *models.User, sess *atsession.Sessi
 		}
 		if err := repo.DeleteRecord(ctx, sess, syntax.NSID(lexicon.Subscription), rkey); err != nil {
 			slog.WarnContext(ctx, "unsubscribe: PDS delete failed", "err", err)
-			return struct{}{}, upstreamPDS(err)
+			return struct{}{}, upstream(upstreamPDSError)
 		}
 		return struct{}{}, nil
 	}, func(struct{}) error {

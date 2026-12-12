@@ -28,7 +28,7 @@ func StartMove(ctx context.Context, reader *models.User, sess *atsession.Session
 		var err error
 		if storage, err = pds.DecideStorage(ctx, reader, sess); err != nil {
 			slog.WarnContext(ctx, "move: storage check failed", "err", err)
-			return models.SyncRun{}, upstreamPDS(err)
+			return models.SyncRun{}, upstream(upstreamPDSError)
 		}
 	}
 	if storage != models.StorageSwitchable && storage != models.StorageMoving {

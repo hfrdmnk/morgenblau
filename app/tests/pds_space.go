@@ -38,6 +38,12 @@ func (p *PDS) LackSpacesLikeAnOlderHost() {
 	p.noSpaceService = true
 }
 
+func (p *PDS) LackKEMKey() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.noKEMKey = true
+}
+
 func (p *PDS) ProxySpaceMethodsLikeAnOlderHost() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
