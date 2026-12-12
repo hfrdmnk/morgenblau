@@ -23,6 +23,7 @@ export type DigestData = {
     date: string;
     entries: DigestEntry[];
     hasActiveJob: boolean;
+    storageCheckFailed: boolean;
 };
 
 export type CatchupEntry = DigestEntry & { publishedAt: string };

@@ -14,9 +14,10 @@ import (
 )
 
 type Digest struct {
-	Date         string `json:"date"`
-	Entries      []any  `json:"entries"`
-	HasActiveJob bool   `json:"hasActiveJob"`
+	Date               string `json:"date"`
+	Entries            []any  `json:"entries"`
+	HasActiveJob       bool   `json:"hasActiveJob"`
+	StorageCheckFailed bool   `json:"storageCheckFailed"`
 }
 
 type day struct {
@@ -31,7 +32,12 @@ func Index(r *web.Request) *web.Response {
 	reader, zone := models.CurrentUser(r), r.Header.Get("X-Timezone")
 	return inertia.Render("Digest/Index", inertia.Props{
 		"digest": inertia.Defer(func(ctx context.Context) (Digest, error) {
-			return Day(ctx, reader.ID, query.Date, zone)
+			digest, err := Day(ctx, reader.ID, query.Date, zone)
+			if err != nil {
+				return digest, err
+			}
+			digest.StorageCheckFailed, err = actions.StorageCheckFailed(ctx, reader)
+			return digest, err
 		}),
 		"hasSources": inertia.Defer(func(ctx context.Context) (bool, error) {
 			return HasSources(ctx, reader.ID)
