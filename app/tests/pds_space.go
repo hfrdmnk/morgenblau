@@ -38,9 +38,15 @@ func (p *PDS) LackSpacesLikeAnOlderHost() {
 	p.noSpaceService = true
 }
 
+func (p *PDS) ProxySpaceMethodsLikeAnOlderHost() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.proxiedSpaces = true
+}
+
 func (p *PDS) serveForeignSpace(w http.ResponseWriter, r *http.Request, method, spaceType string) {
 	if !strings.HasPrefix(r.Header.Get("Authorization"), grantToken) {
-		fail(w, http.StatusForbidden, "ScopeMissingError")
+		failWith(w, http.StatusForbidden, "ScopeMissingError", `Missing required scope "space:`+spaceType+`?authority=did:plc:authority&skey=self&action=read_self"`)
 		return
 	}
 	if method != "com.atproto.space.listRecords" {

@@ -60,6 +60,7 @@ type PDS struct {
 	spaceCreations int
 	foreign        map[string]map[string]storedRecord
 	noSpaceService bool
+	proxiedSpaces  bool
 	requested      []string
 }
 
@@ -247,6 +248,10 @@ func (p *PDS) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.noSpaceService && isSpaceMethod(method) {
 		failWith(w, http.StatusBadRequest, "InvalidRequest", "No service configured for "+method)
+		return
+	}
+	if p.proxiedSpaces && isSpaceMethod(method) {
+		failWith(w, http.StatusForbidden, "ScopeMissingError", `Missing required scope "rpc:`+method+`?aud=did:web:api.example.com%23bsky_appview"`)
 		return
 	}
 	query := r.URL.Query()

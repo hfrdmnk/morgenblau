@@ -61,6 +61,8 @@ func HostLacksSpaces(err error) bool {
 		return true
 	case apiErr.Name == "InvalidRequest" && strings.HasPrefix(apiErr.Message, "No service configured"):
 		return true
+	case apiErr.Name == "ScopeMissingError" && strings.HasPrefix(apiErr.Message, `Missing required scope "rpc:`):
+		return true
 	}
 	return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusNotImplemented
 }

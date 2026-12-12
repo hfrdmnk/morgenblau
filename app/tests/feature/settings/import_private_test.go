@@ -98,8 +98,9 @@ func TestAReaderWhoDeclinesGetsTheirPublicList(t *testing.T) {
 
 func TestAHostWithoutSpacesImportsThePublicListWithoutAsking(t *testing.T) {
 	for host, prepare := range map[string]func(*tests.PDS){
-		"method not implemented":         func(*tests.PDS) {},
-		"older host without the methods": (*tests.PDS).LackSpacesLikeAnOlderHost,
+		"method not implemented":          func(*tests.PDS) {},
+		"older host without the methods":  (*tests.PDS).LackSpacesLikeAnOlderHost,
+		"older host proxying the methods": (*tests.PDS).ProxySpaceMethodsLikeAnOlderHost,
 	} {
 		t.Run(host, func(t *testing.T) {
 			env := importing(t)
