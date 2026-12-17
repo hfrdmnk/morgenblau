@@ -44,7 +44,7 @@ func follow(client *laraveltest.Client, user models.User, rkey string, feed func
 			feed(f)
 		}
 	})
-	return client.Create(factories.Subscription.For("user", user).For("feed", created), append([]func(*models.Subscription){func(s *models.Subscription) {
+	return client.Create(factories.Subscription.For(user, "user").For(created, "feed"), append([]func(*models.Subscription){func(s *models.Subscription) {
 		s.Rkey, s.Kind = rkey, "rss"
 	}}, sub...)...)
 }
@@ -54,7 +54,7 @@ func post(client *laraveltest.Client, sub models.Subscription, slug string, publ
 	if err != nil {
 		panic(err)
 	}
-	return client.Create(factories.FeedEntry.For("feed", feed), append([]func(*models.FeedEntry){func(e *models.FeedEntry) {
+	return client.Create(factories.FeedEntry.For(feed, "feed"), append([]func(*models.FeedEntry){func(e *models.FeedEntry) {
 		e.Slug, e.GUID, e.URL = slug, "https://example.com/posts/"+slug, "https://"+sub.Rkey+".example.com/posts/"+slug
 		e.Title = new("Post " + slug)
 		e.ContentType = "blogpost"

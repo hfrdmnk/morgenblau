@@ -35,7 +35,7 @@ func follow(client *laraveltest.Client, user models.User, s followed) models.Sub
 	feed := client.Create(factories.Feed, func(f *models.Feed) {
 		f.FeedURL, f.Kind, f.Title, f.SiteURL = s.feedURL, kind, s.catalog, s.siteURL
 	})
-	return client.Create(factories.Subscription.For("user", user).For("feed", feed), func(sub *models.Subscription) {
+	return client.Create(factories.Subscription.For(user, "user").For(feed, "feed"), func(sub *models.Subscription) {
 		sub.Kind, sub.Title, sub.IsPrimary = kind, s.title, s.primary
 		if s.tags != nil {
 			sub.Tags = db.NewJSON(s.tags)

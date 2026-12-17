@@ -74,7 +74,7 @@ func reader(env adminEnv, handle string) models.User {
 
 func subscribe(env adminEnv, user models.User, feedURL string) {
 	feed := env.client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL = feedURL })
-	env.client.Create(factories.Subscription.For("user", user).For("feed", feed))
+	env.client.Create(factories.Subscription.For(user, "user").For(feed, "feed"))
 }
 
 func activeAt(t *testing.T, env adminEnv, user models.User, at time.Time) {

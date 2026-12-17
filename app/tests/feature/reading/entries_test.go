@@ -33,7 +33,7 @@ func TestTheReaderDefersAFollowedPostWithItsSourceAndSave(t *testing.T) {
 		e.ContentHTML = new("<p>Summary</p>")
 		e.Metadata = new(db.NewJSON(map[string]any{"author": "Example Author"}))
 	})
-	saved := client.Create(factories.Save.For("user", user), func(s *models.Save) {
+	saved := client.Create(factories.Save.For(user, "user"), func(s *models.Save) {
 		s.Rkey, s.ItemURL, s.Tags, s.CreatedAt = "3save", entry.URL, db.NewJSON([]string{"News"}), at("2026-07-10T09:00:00Z")
 	})
 
@@ -83,7 +83,7 @@ func TestAPostFromAFeedTheReaderDoesNotFollowIsUnavailable(t *testing.T) {
 func TestTheReaderOpensASavedPostFromAFeedTheReaderDoesNotFollow(t *testing.T) {
 	client, reader, user := signedIn(t)
 	entry := post(client, follow(client, client.Create(factories.User), "stranger", nil), "kept", testNow)
-	client.Create(factories.Save.For("user", user), func(s *models.Save) { s.Rkey, s.ItemURL = "3kept", entry.URL })
+	client.Create(factories.Save.For(user, "user"), func(s *models.Save) { s.Rkey, s.ItemURL = "3kept", entry.URL })
 
 	got := entryOf(t, reader, "kept")
 

@@ -153,7 +153,7 @@ func (route pdsRoute) commitsIn(mode storageMode) int {
 
 func seedSaveRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {
 	pds.Put(lexicon.Save, "3save", map[string]any{"itemUrl": "https://blog.example.com/post", "createdAt": seededAt})
-	client.Create(factories.Save.For("user", user), func(s *models.Save) {
+	client.Create(factories.Save.For(user, "user"), func(s *models.Save) {
 		s.Rkey, s.AtURI, s.ItemURL = "3save", "at://"+user.DID+"/"+lexicon.Save+"/3save", "https://blog.example.com/post"
 	})
 }

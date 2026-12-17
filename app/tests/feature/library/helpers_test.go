@@ -58,7 +58,7 @@ func seedSave(t *testing.T, e env, rkey, itemURL string, states ...func(*models.
 	t.Helper()
 	record := map[string]any{"$type": lexicon.Save, "itemUrl": itemURL, "createdAt": "2026-10-01T00:00:00Z"}
 	e.pds.Put(lexicon.Save, rkey, record)
-	return e.client.Create(factories.Save.For("user", e.user), append([]func(*models.Save){func(s *models.Save) {
+	return e.client.Create(factories.Save.For(e.user, "user"), append([]func(*models.Save){func(s *models.Save) {
 		s.Rkey, s.AtURI, s.ItemURL, s.CreatedAt = rkey, "at://"+e.user.DID+"/"+lexicon.Save+"/"+rkey, itemURL, at("2026-10-01T00:00:00Z")
 	}}, states...)...)
 }

@@ -26,7 +26,7 @@ func feedAt(e env, feedURL string, states ...func(*models.Feed)) models.Feed {
 }
 
 func entry(e env, feed models.Feed, slug, url, title string, published time.Time, states ...func(*models.FeedEntry)) models.FeedEntry {
-	return e.client.Create(factories.FeedEntry.For("feed", feed), append([]func(*models.FeedEntry){func(entry *models.FeedEntry) {
+	return e.client.Create(factories.FeedEntry.For(feed, "feed"), append([]func(*models.FeedEntry){func(entry *models.FeedEntry) {
 		entry.Slug, entry.GUID, entry.URL, entry.Title, entry.PublishedAt, entry.ContentHTML = slug, slug, url, &title, &published, nil
 	}}, states...)...)
 }
@@ -89,7 +89,7 @@ func TestASaveWhoseURLTwoFeedsCarryPrefersTheEntryFromAFeedTheReaderFollows(t *t
 	e := signIn(t)
 	seedSave(t, e, "3la", "https://blog.example.com/shared")
 	followed := feedAt(e, "https://a.example.com/feed.xml")
-	e.client.Create(factories.Subscription.For("user", e.user).For("feed", followed), func(s *models.Subscription) { s.Rkey = "sub-a" })
+	e.client.Create(factories.Subscription.For(e.user, "user").For(followed, "feed"), func(s *models.Subscription) { s.Rkey = "sub-a" })
 	entry(e, followed, "shared-followed", "https://blog.example.com/shared", "Followed Copy", at("2026-05-01T00:00:00Z"))
 	entry(e, feedAt(e, "https://b.example.com/feed.xml"), "shared-other", "https://blog.example.com/shared", "Other Copy", at("2026-05-09T00:00:00Z"))
 
@@ -108,10 +108,10 @@ func TestASaveCarriesItsSourceAndReadingTime(t *testing.T) {
 	feed := feedAt(e, exampleFeed, func(f *models.Feed) {
 		f.SiteURL, f.Title, f.IconURL = new("https://blog.example.com"), new("Example Publication"), new("https://blog.example.com/icon.png")
 	})
-	e.client.Create(factories.Subscription.For("user", e.user).For("feed", feed), func(s *models.Subscription) {
+	e.client.Create(factories.Subscription.For(e.user, "user").For(feed, "feed"), func(s *models.Subscription) {
 		s.Rkey, s.Title = "sub-reader", new("The Reader's Name For It")
 	})
-	e.client.Create(factories.Subscription.For("feed", feed), func(s *models.Subscription) { s.Title = new("Someone Else's Name") })
+	e.client.Create(factories.Subscription.For(feed, "feed"), func(s *models.Subscription) { s.Title = new("Someone Else's Name") })
 	seedSave(t, e, "3article", "https://blog.example.com/article", func(s *models.Save) { s.CreatedAt = at("2026-06-01T00:00:00Z") })
 	seedSave(t, e, "3video", "https://blog.example.com/video", func(s *models.Save) { s.CreatedAt = at("2026-06-02T00:00:00Z") })
 	long := "<h2>First heading</h2><p>Second" + strings.Repeat(" <em>word</em>", 500) + "</p><script>var hidden = 1;</script>"

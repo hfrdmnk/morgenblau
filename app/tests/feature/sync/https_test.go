@@ -170,10 +170,10 @@ func followHTTPFeed(t *testing.T, servesHTTPS bool, prepare ...func(*tests.PDS))
 		t.Fatal(err)
 	}
 	body, earlier := "Extracted article body", pipelineNow.Add(-48*time.Hour)
-	f.opened = client.Create(factories.FeedEntry.For("feed", &f.httpFeed), func(e *models.FeedEntry) {
+	f.opened = client.Create(factories.FeedEntry.For(&f.httpFeed, "feed"), func(e *models.FeedEntry) {
 		e.GUID, e.URL, e.Slug, e.ExtractedBody, e.PublishedAt = "opened", "https://blog.example.com/opened", syncengine.EntrySlug(httpFeedURL, "opened"), &body, &earlier
 	})
-	f.unopened = client.Create(factories.FeedEntry.For("feed", &f.httpFeed), func(e *models.FeedEntry) {
+	f.unopened = client.Create(factories.FeedEntry.For(&f.httpFeed, "feed"), func(e *models.FeedEntry) {
 		e.GUID, e.URL, e.Slug = "unopened", "https://blog.example.com/unopened", syncengine.EntrySlug(httpFeedURL, "unopened")
 	})
 	client.Create(factories.EntryOpen, func(o *models.EntryOpen) { o.UserID, o.FeedEntryID = user.ID, &f.opened.ID })

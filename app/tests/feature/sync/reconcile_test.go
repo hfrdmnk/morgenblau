@@ -87,8 +87,8 @@ func TestSigningInStartsAReaderSync(t *testing.T) {
 func TestReconciliationInsertsNewRecordsAndDeletesLocalRowsThePDSNoLongerHas(t *testing.T) {
 	client := tests.New(t)
 	_, user, pds := tests.SignIn(t, client)
-	client.Create(factories.Subscription.For("user", &user), func(s *models.Subscription) { s.Rkey = "3old" })
-	client.Create(factories.Save.For("user", &user), func(s *models.Save) { s.Rkey = "3gone" })
+	client.Create(factories.Subscription.For(&user, "user"), func(s *models.Subscription) { s.Rkey = "3old" })
+	client.Create(factories.Save.For(&user, "user"), func(s *models.Save) { s.Rkey = "3gone" })
 	pds.Put(lexicon.Subscription, "3new", rssRecord("https://feed.example.com/new"))
 	pds.Put(lexicon.Save, "3kept", saveRecord("https://example.com/kept"))
 
@@ -192,7 +192,7 @@ func TestDuplicateRecordsCollapseOntoTheEarliestRkey(t *testing.T) {
 func TestARecordRecreatedUnderANewRkeyReplacesItsRow(t *testing.T) {
 	client := tests.New(t)
 	_, user, pds := tests.SignIn(t, client)
-	old := client.Create(factories.Subscription.For("user", &user), func(s *models.Subscription) { s.Rkey = "3old" })
+	old := client.Create(factories.Subscription.For(&user, "user"), func(s *models.Subscription) { s.Rkey = "3old" })
 	pds.Put(lexicon.Subscription, "3new", rssRecord(feedURLOf(t, client.Context(), old.FeedID)))
 	pds.Put(standardfeed.CollectionSubscription, "3stdm", standardRecord(publication))
 	pds.Put(standardfeed.CollectionSubscription, "3stdz", standardRecord(publication))
@@ -286,9 +286,9 @@ func TestAListingErrorFailsTheSyncBeforeAnyLocalDelete(t *testing.T) {
 		t.Run(collection, func(t *testing.T) {
 			client := tests.New(t)
 			_, user, _ := tests.SignIn(t, client)
-			client.Create(factories.Subscription.For("user", &user))
-			client.Create(factories.Subscription.For("user", &user), func(s *models.Subscription) { s.Kind = "standardfeed" })
-			client.Create(factories.Save.For("user", &user))
+			client.Create(factories.Subscription.For(&user, "user"))
+			client.Create(factories.Subscription.For(&user, "user"), func(s *models.Subscription) { s.Kind = "standardfeed" })
+			client.Create(factories.Save.For(&user, "user"))
 			repo := newHookedRepo()
 			repo.listErr[syntaxNSID(collection)] = errors.New("pds down")
 
@@ -345,7 +345,7 @@ func TestASaveKeepsItsRecordsLenientCreatedAt(t *testing.T) {
 func TestASaveRecreatedUnderANewRkeyConverges(t *testing.T) {
 	client := tests.New(t)
 	_, user, pds := tests.SignIn(t, client)
-	client.Create(factories.Save.For("user", &user).State(func(_ *factory.Faker, s *models.Save) {
+	client.Create(factories.Save.For(&user, "user").State(func(_ *factory.Faker, s *models.Save) {
 		s.Rkey, s.ItemURL = "3old", "https://example.com/post"
 	}))
 	pds.Put(lexicon.Save, "3new", saveRecord("https://example.com/post"))

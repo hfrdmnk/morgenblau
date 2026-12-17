@@ -46,7 +46,7 @@ func seedFeedAt(t *testing.T, client *laraveltest.Client, user models.User, pds 
 	feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.SiteURL, f.Kind = feedURL, siteURL, "rss" })
 	title := "Example Feed"
 	created, _ := time.Parse(time.RFC3339, seededAt)
-	return client.Create(factories.Subscription.For("user", user).For("feed", feed), append([]func(*models.Subscription){func(s *models.Subscription) {
+	return client.Create(factories.Subscription.For(user, "user").For(feed, "feed"), append([]func(*models.Subscription){func(s *models.Subscription) {
 		s.Rkey, s.AtURI, s.Kind, s.Title, s.CreatedAt = rkey, "at://"+user.DID+"/"+lexicon.Subscription+"/"+rkey, "rss", &title, created
 	}}, states...)...)
 }
@@ -63,7 +63,7 @@ func seedPublication(t *testing.T, client *laraveltest.Client, user models.User,
 	feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.SiteURL, f.Kind = publication, siteURL, "standardfeed" })
 	title, sidecar := "Example Publication", "3side"
 	created, _ := time.Parse(time.RFC3339, seededAt)
-	return client.Create(factories.Subscription.For("user", user).For("feed", feed), append([]func(*models.Subscription){func(s *models.Subscription) {
+	return client.Create(factories.Subscription.For(user, "user").For(feed, "feed"), append([]func(*models.Subscription){func(s *models.Subscription) {
 		s.Rkey, s.AtURI, s.Kind, s.Title, s.SidecarRkey, s.CreatedAt = "3std", "at://"+user.DID+"/"+standardfeed.CollectionSubscription+"/3std", "standardfeed", &title, &sidecar, created
 	}}, states...)...)
 }

@@ -577,7 +577,7 @@ func TestAnEntryThatFailsToStoreDoesNotLoseItsSiblings(t *testing.T) {
 		`<item><title>Good</title><link>https://site.example.com/good</link><guid>good</guid></item>`))
 	feedURL := feed.URL + "/feed.xml"
 	stored := catalogFeed(client, feedURL)
-	client.Create(factories.FeedEntry.For("feed", &stored), func(e *models.FeedEntry) {
+	client.Create(factories.FeedEntry.For(&stored, "feed"), func(e *models.FeedEntry) {
 		e.GUID, e.Slug = "squatter", syncengine.EntrySlug(feedURL, "bad")
 	})
 

@@ -45,10 +45,10 @@ func TestInspectSnapshotsTheRunDatabase(t *testing.T) {
 	title := "Example News"
 	user := client.Create(factories.User, func(u *models.User) { u.DID = "did:plc:inspectreaderexample" })
 	feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL = "https://news.example.com/feed.xml" })
-	client.Create(factories.Subscription.For("user", &user).For("feed", &feed), func(s *models.Subscription) {
+	client.Create(factories.Subscription.For(&user, "user").For(&feed, "feed"), func(s *models.Subscription) {
 		s.Rkey, s.Title, s.IsPrimary = "3subexample", &title, true
 	})
-	client.Create(factories.Save.For("user", &user), func(s *models.Save) {
+	client.Create(factories.Save.For(&user, "user"), func(s *models.Save) {
 		s.Rkey, s.ItemURL = "3saveexample", "https://news.example.com/posts/1"
 	})
 	client.Create(factories.NewsletterAddress, func(a *models.NewsletterAddress) {
