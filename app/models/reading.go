@@ -4,9 +4,12 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 type Subscription struct {
+	model.Model
+
 	ID          int64             `json:"id"`
 	UserID      int64             `json:"user_id"`
 	FeedID      int64             `json:"feed_id"`
@@ -25,6 +28,8 @@ type Subscription struct {
 }
 
 type Save struct {
+	model.Model
+
 	ID        int64             `json:"id"`
 	UserID    int64             `json:"user_id"`
 	Rkey      string            `json:"rkey"`
@@ -39,6 +44,8 @@ type Save struct {
 }
 
 type EntryOpen struct {
+	model.Model
+
 	ID                  int64     `json:"id"`
 	UserID              int64     `json:"user_id"`
 	FeedEntryID         *int64    `json:"feed_entry_id"`

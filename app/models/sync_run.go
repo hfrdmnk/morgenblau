@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 const (
 	SyncRunSyncUser  = "sync_user"
@@ -14,6 +18,8 @@ const (
 )
 
 type SyncRun struct {
+	model.Model
+
 	ID         string     `json:"id" db:",ulid"`
 	UserID     *int64     `json:"-"`
 	FeedID     *int64     `json:"-"`

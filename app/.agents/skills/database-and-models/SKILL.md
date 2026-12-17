@@ -9,7 +9,7 @@ Consult the installed framework docs (locate via `.agents/skills/writing-laravel
 
 ## Models & Relationships
 
-- Models are plain Go structs in `models/`—do not embed a base type. Add `json` tags on every field, use pointer fields (`*string`, `*time.Time`) for nullable columns, and add `db:",default"` for columns that have database defaults.
+- Models are Go structs in `models/` that embed `model.Model` by value, so Laravel tracks which connection returned the row and which relationships are loaded (`post.RelationLoaded("user")`). Add `json` tags on every field, use pointer fields (`*string`, `*time.Time`) for nullable columns, and add `db:",default"` for columns that have database defaults.
 - Keep each model, its model-specific enums, and its authorization abilities together in `models/<model>.go` (unless the project already uses a separate `policies/` package), ordered top-down as model, then policy functions. Keep model factories in `database/factories/`.
 - Always pass a `context.Context` (`r` from handlers, `ctx` from jobs/actions, `client.Context()` from tests) to `model.Query[T]()`, `model.Create`, `model.Save`, `model.Delete`, and `model.FromRoute[T]`.
 - Declare relationships with `model` struct tags (`model:"belongs_to"`, `model:"has_many"`, `model:"has_one"`, `model:"belongs_to_many"`) and `json:"...,omitzero"` so unloaded relationships are omitted from JSON.
@@ -21,9 +21,15 @@ Consult the installed framework docs (locate via `.agents/skills/writing-laravel
 // models/post.go
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 type Post struct {
+	model.Model
+
 	ID          int64      `json:"id"`
 	UserID      int64      `json:"user_id"`
 	Title       string     `json:"title"`

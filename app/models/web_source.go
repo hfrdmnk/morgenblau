@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 const (
@@ -15,6 +16,8 @@ const (
 )
 
 type WebSource struct {
+	model.Model
+
 	ID                  string                  `json:"id"`
 	ListingKey          string                  `json:"-"`
 	ListingURL          string                  `json:"listing_url" db:"listing_url"`
@@ -51,6 +54,8 @@ type WebSource struct {
 }
 
 type WebSourceAlias struct {
+	model.Model
+
 	ID          string `json:"listing_key" db:"listing_key"`
 	WebSourceID string `json:"web_source_id"`
 }
@@ -58,6 +63,8 @@ type WebSourceAlias struct {
 func (WebSourceAlias) TableName() string { return "web_source_aliases" }
 
 type WebSourceItem struct {
+	model.Model
+
 	ID          int64      `json:"id"`
 	WebSourceID string     `json:"web_source_id"`
 	URL         string     `json:"url" db:"url"`
@@ -70,6 +77,8 @@ type WebSourceItem struct {
 }
 
 type WebSourcePoll struct {
+	model.Model
+
 	ID          int64             `json:"id"`
 	WebSourceID string            `json:"web_source_id"`
 	PolledAt    time.Time         `json:"polled_at"`
@@ -82,6 +91,8 @@ type WebSourcePoll struct {
 }
 
 type WebSourceRepair struct {
+	model.Model
+
 	ID          int64     `json:"id"`
 	WebSourceID string    `json:"web_source_id"`
 	AttemptedAt time.Time `json:"attempted_at"`
@@ -95,6 +106,8 @@ type WebSourceRepair struct {
 }
 
 type WebModelSpend struct {
+	model.Model
+
 	ID      int64     `json:"id"`
 	SpentAt time.Time `json:"spent_at"`
 	Kind    string    `json:"kind"`
