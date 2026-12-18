@@ -80,3 +80,11 @@ test('removing a save hides it and deletes its record', async () => {
     expect(removal?.url).toBe('/saves/3save');
     expect(page.container.textContent).not.toContain('An Example Post');
 });
+
+test('Everything shows its skeleton before the server answers', async () => {
+    const page = await renderPage(() => <Library />, { url: '/library?view=everything&q=example' });
+    unmount = page.unmount;
+    await settle();
+
+    expect(page.container.textContent).toContain('Loading your Library');
+});

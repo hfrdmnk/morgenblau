@@ -1,4 +1,4 @@
-import { InfiniteScroll, router } from '@inertiajs/react';
+import { InfiniteScroll, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { CopyIcon, ExternalLinkIcon, LoadingIcon, SearchIcon, TrashIcon } from '@/components/icons';
@@ -190,7 +190,7 @@ function Everything({
             </Frame>
             {saves.length ? (
                 <SaveList removal={removal} saves={groups.flatMap((group) => group.saves)}>
-                    <InfiniteScroll buffer={600} data="saves" loading={<MoreLoading />} onlyNext preserveUrl>
+                    <MoreOnScroll>
                         <Frame gap="7xl">
                             {groups.map((group) => (
                                 <Frame aria-label={group.title} as="section" gap="2xl" key={group.title}>
@@ -211,7 +211,7 @@ function Everything({
                                 </Frame>
                             ))}
                         </Frame>
-                    </InfiniteScroll>
+                    </MoreOnScroll>
                 </SaveList>
             ) : (
                 <EmptyState
@@ -236,6 +236,15 @@ function EmptyLibrary() {
             symbol="shelf"
             title="Nothing saved yet."
         />
+    );
+}
+
+function MoreOnScroll({ children }: { children: ReactNode }) {
+    if (!usePage().scrollProps?.saves) return children;
+    return (
+        <InfiniteScroll buffer={600} data="saves" loading={<MoreLoading />} onlyNext preserveUrl>
+            {children}
+        </InfiniteScroll>
     );
 }
 
