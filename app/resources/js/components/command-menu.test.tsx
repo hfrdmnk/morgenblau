@@ -144,6 +144,10 @@ function menuInput() {
     return document.querySelector<HTMLInputElement>('[cmdk-input]');
 }
 
+function menuName() {
+    return document.getElementById(menuInput()?.getAttribute('aria-labelledby') ?? '')?.textContent;
+}
+
 test('Ctrl+K opens the menu from a text field, and a typed day goes to that digest', async () => {
     setSystemTime(new Date(2026, 10, 7, 9));
     await render();
@@ -209,15 +213,15 @@ test('Rename a source… picks the source first, and Escape steps back to the pi
     await press('k', { ctrlKey: true });
     await type('rename a source');
     await press('Enter');
-    expect(menuInput()?.getAttribute('aria-label')).toBe('Rename a source');
+    expect(menuName()).toBe('Rename a source');
 
     await type('daily');
     await press('Enter');
-    expect(menuInput()?.getAttribute('aria-label')).toBe('Rename');
+    expect(menuName()).toBe('Rename');
     expect(menuInput()?.value).toBe('Example Daily');
 
     await press('Escape');
-    expect(menuInput()?.getAttribute('aria-label')).toBe('Rename a source');
+    expect(menuName()).toBe('Rename a source');
     await type('daily');
     await press('Enter');
     await type('Example Morning');
@@ -245,7 +249,7 @@ test('? opens the keyboard shortcuts list from the page, while a ? typed into a 
 
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     await press('?', { shiftKey: true });
-    expect(menuInput()?.getAttribute('aria-label')).toBe('Keyboard shortcuts');
+    expect(menuName()).toBe('Keyboard shortcuts');
     await type('search');
     expect(document.querySelector('[cmdk-item][data-selected="true"]')?.textContent).toContain('Search your Library');
 });
@@ -257,11 +261,11 @@ test('a step edits in place: Escape steps back out, and Enter submits what was t
     expect(document.querySelector('[cmdk-item][data-selected="true"]')?.textContent).toBe('Rename');
 
     await press('Enter');
-    expect(menuInput()?.getAttribute('aria-label')).toBe('Rename');
+    expect(menuName()).toBe('Rename');
     expect(menuInput()?.value).toBe('Example Publication');
 
     await press('Escape');
-    expect(menuInput()?.getAttribute('aria-label')).toBe('Search commands');
+    expect(menuName()).toBe('Search commands');
 
     await press('Enter');
     await type('Example Weekly');

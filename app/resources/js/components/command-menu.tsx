@@ -265,9 +265,8 @@ function Shell({
         return () => cancelAnimationFrame(frame);
     }, [query]);
     return (
-        <Cmdk filter={filter} label="Command menu" loop shouldFilter={shouldFilter}>
+        <Cmdk filter={filter} label={chip ?? 'Search commands'} loop shouldFilter={shouldFilter}>
             <CommandSearch
-                aria-label={chip ?? 'Search commands'}
                 autoFocus
                 chip={chip}
                 enterKeyHint="go"
