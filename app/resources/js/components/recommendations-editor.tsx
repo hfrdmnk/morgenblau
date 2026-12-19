@@ -1,10 +1,11 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Drawer } from '@base-ui/react/drawer';
+import { router } from '@inertiajs/react';
 import { useDeferredValue, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CheckIcon, CloseIcon, CopyIcon, ExternalLinkIcon, EyeIcon, LockIcon, PenIcon } from '@/components/icons';
-import { PersonAvatar } from '@/components/person-avatar';
+import { RecommendationsHeader } from '@/components/recommendations-header';
 import { EmptyState } from '@/components/status-state';
 import { AddSourceActions, SheetDrawer } from '@/components/add-source-dialog';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { InputGroup, InputGroupButton, InputGroupInput } from '@/components/ui/i
 import { Link } from '@/components/ui/link';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SlotStrip } from '@/components/ui/slot-strip';
+import { ToastAction } from '@/components/ui/sonner';
 import { SourceIcon } from '@/components/ui/source-icon';
 import { Switch, SwitchLabel } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,7 +29,7 @@ import { Text } from '@/design/text';
 import { useAppProfile } from '@/hooks/use-app-profile';
 import { useCopy } from '@/hooks/use-copy';
 import type { FeedSource } from '@/hooks/use-sources';
-import { describeMutationError } from '@/lib/api';
+import { classifyMutationError, describeMutationError } from '@/lib/api';
 import { submit } from '@/lib/inertia-submit';
 import { PATHS, recommendationsHref } from '@/lib/paths';
 import { displayURL, feedSite, feedTitle, groupByInitial, initialOf } from '@/lib/source-display';
@@ -88,18 +90,28 @@ function Editor({ feeds, draft, profile }: Loaded) {
     });
     return (
         <Frame gap={{ base: '4xl', sm: '5xl' }}>
-            <Frame as="header" align={{ base: 'start', sm: 'center' }} gap="xl">
-                <Intro fields={fields} profile={profile} />
-                <Frame align="center" direction="row" gap="s">
-                    <DetailsSheet fields={fields} onChange={change} profile={profile} />
-                    <SaveAction
-                        dirty={dirty}
-                        draft={draft}
-                        fields={fields}
-                        onSaved={() => setSaved(true)}
-                        saved={saved}
-                    />
-                </Frame>
+            <Frame gap="xl">
+                <RecommendationsHeader
+                    level="h2"
+                    title={listTitle(fields.name, profile)}
+                    description={fields.description}
+                    did={profile.did}
+                    handle={profile.handle}
+                    avatar={profile.avatar}
+                    identityOnPhones={false}
+                    actions={
+                        <Frame align="center" direction="row" gap="s">
+                            <SaveAction
+                                dirty={dirty}
+                                draft={draft}
+                                fields={fields}
+                                onSaved={() => setSaved(true)}
+                                saved={saved}
+                            />
+                            <DetailsSheet fields={fields} onChange={change} profile={profile} />
+                        </Frame>
+                    }
+                />
                 <Visibility did={profile.did} published={draft.published} selected={fields.selected.length} />
             </Frame>
             <Frame gap="m">
@@ -110,39 +122,12 @@ function Editor({ feeds, draft, profile }: Loaded) {
     );
 }
 
-function fallbackTitle(profile: AppProfile): string {
-    return `${profile.displayName || `@${profile.handle}`}’s Recommendations`;
+function listTitle(name: string, profile: AppProfile): string {
+    return name.trim() || fallbackTitle(profile);
 }
 
-function Intro({ fields, profile }: { fields: Fields; profile: AppProfile }) {
-    const align = { base: 'start', sm: 'center' } as const;
-    return (
-        <Frame align={align} gap="l">
-            <Frame align={align} gap="s">
-                <Text
-                    as="h2"
-                    align={align}
-                    size={{ base: '2xl', sm: '3xl' }}
-                    tracking="tight"
-                    weight="medium"
-                    wrap="balance"
-                >
-                    {fields.name.trim() || fallbackTitle(profile)}
-                </Text>
-                {fields.description.trim() ? (
-                    <Text align={align} size="sm" tone="muted" wrap="pretty">
-                        {fields.description}
-                    </Text>
-                ) : null}
-            </Frame>
-            <Frame align="center" direction="row" gap="s">
-                <PersonAvatar seed={profile.did} size="xs" src={profile.avatar} />
-                <Text size="sm" tone="muted">
-                    @{profile.handle}
-                </Text>
-            </Frame>
-        </Frame>
-    );
+function fallbackTitle(profile: AppProfile): string {
+    return `${profile.displayName || `@${profile.handle}`}’s Recommendations`;
 }
 
 function Visibility({ did, published, selected }: { did: string; published: boolean; selected: number }) {
@@ -550,10 +535,25 @@ async function save(fields: Fields): Promise<boolean> {
         });
         return true;
     } catch (error) {
-        toast.error(describeMutationError(error, 'Couldn’t save your Recommendations. Try again.'));
+        const message = describeMutationError(error, 'Couldn’t save your Recommendations. Try again.');
+        if (classifyMutationError(error) === 'reauth') {
+            toast.error(message, {
+                id: SIGN_IN_AGAIN,
+                duration: Infinity,
+                action: (
+                    <ToastAction id={SIGN_IN_AGAIN} onClick={() => router.post(PATHS.oauthLogout)}>
+                        Sign in again
+                    </ToastAction>
+                ),
+            });
+        } else {
+            toast.error(message);
+        }
         return false;
     }
 }
+
+const SIGN_IN_AGAIN = 'recommendations-sign-in-again';
 
 const SAMPLE: Loaded = {
     feeds: ['Example Publication', 'Another Example Journal', 'Sample Weekly'].map((title, index) => ({

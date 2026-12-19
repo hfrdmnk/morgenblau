@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 
 import { CheckIcon, ChevronDownIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, PlusIcon } from '@/components/icons';
 import { ItemList, ListItem } from '@/components/item-list';
-import { PersonAvatar } from '@/components/person-avatar';
+import { RecommendationsHeader } from '@/components/recommendations-header';
 import { Button } from '@/components/ui/button';
 import { DialogPanel } from '@/components/ui/dialog';
 import { Link } from '@/components/ui/link';
@@ -66,20 +66,13 @@ export default function ShowRecommendations({
 }) {
     useDocumentTitle(recommendations ? listTitle(recommendations) : 'Recommendations');
     return (
-        <Frame
-            as="main"
-            align="center"
-            gap="7xl"
-            id="main"
-            minHeight="screen"
-            paddingBottom="8xl"
-            paddingTop="4xl"
-            paddingX={{ base: 'xl', sm: '3xl' }}
-        >
-            <Link aria-label="Morgenblau" href={PATHS.digest} variant="brand">
-                <img src="/favicon.svg" alt="" width={40} height={40} />
-            </Link>
-            <Frame maxWidth="2xl" width="full">
+        <Frame as="main" align="center" id="main" minHeight="screen" paddingBottom="8xl" paddingTop="4xl">
+            <Frame gap="7xl" maxWidth="3xl" paddingX={{ base: 'xl', sm: '3xl' }} width="full">
+                <Frame align="start">
+                    <Link aria-label="Morgenblau" href={PATHS.digest} variant="brand">
+                        <img src="/favicon.svg" alt="" width={40} height={40} />
+                    </Link>
+                </Frame>
                 <Skeleton data={recommendations} label="Loading recommendations" sample={sample(did)}>
                     {(loaded) => <RecommendationList did={did} recommendations={loaded} />}
                 </Skeleton>
@@ -129,56 +122,52 @@ function ListHeader({
     signedIn: boolean;
 }) {
     return (
-        <Frame as="header" align="center" gap="l">
-            <Frame align="center" gap="m">
-                <Text as="h1" align="center" size="3xl" tracking="tight" weight="medium" wrap="balance">
-                    {listTitle(recommendations)}
-                </Text>
-                {recommendations.description ? (
-                    <Text align="center" tone="muted" wrap="pretty">
-                        {recommendations.description}
-                    </Text>
-                ) : null}
-                <Frame align="center" direction="row" gap="s" justify="center" wrap>
-                    <PersonAvatar seed={recommendations.did} size="xs" src={recommendations.avatar ?? null} />
-                    <Text size="sm" tone="muted">
-                        @{recommendations.handle}
-                    </Text>
-                    {recommendations.readers ? (
-                        <>
-                            <Text aria-hidden size="sm" tone="subtle">
-                                ·
-                            </Text>
-                            <Text size="sm" tone="subtle">
-                                {recommendations.readers} readers added sources from this list
-                            </Text>
-                        </>
-                    ) : null}
-                </Frame>
-            </Frame>
-            <Frame align="center" direction="row" gap="s" justify="center" wrap>
-                <Button
-                    nativeButton={false}
-                    render={<Link download href={`${recommendationsHref(did)}.opml`} target="_self" variant="plain" />}
-                    size="sm"
-                    variant="quiet"
-                >
-                    <DownloadIcon /> Download OPML
-                </Button>
-                {signedIn ? (
-                    <FollowAll did={did} sources={recommendations.sources.filter((source) => !source.following)} />
-                ) : (
-                    <SignInToFollow
-                        did={did}
-                        trigger={
-                            <Button size="sm" variant="quiet">
-                                <PlusIcon /> Follow all
-                            </Button>
+        <RecommendationsHeader
+            level="h1"
+            title={listTitle(recommendations)}
+            description={recommendations.description}
+            did={recommendations.did}
+            handle={recommendations.handle}
+            avatar={recommendations.avatar ?? null}
+            note={
+                recommendations.readers ? (
+                    <>
+                        <Text aria-hidden size="sm" tone="subtle">
+                            ·
+                        </Text>
+                        <Text size="sm" tone="subtle">
+                            {recommendations.readers} readers added sources from this list
+                        </Text>
+                    </>
+                ) : null
+            }
+            actions={
+                <Frame align="center" direction="row" gap="s" wrap>
+                    <Button
+                        nativeButton={false}
+                        render={
+                            <Link download href={`${recommendationsHref(did)}.opml`} target="_self" variant="plain" />
                         }
-                    />
-                )}
-            </Frame>
-        </Frame>
+                        size="text"
+                        variant="quiet"
+                    >
+                        <DownloadIcon /> Download OPML
+                    </Button>
+                    {signedIn ? (
+                        <FollowAll did={did} sources={recommendations.sources.filter((source) => !source.following)} />
+                    ) : (
+                        <SignInToFollow
+                            did={did}
+                            trigger={
+                                <Button size="sm" variant="quiet">
+                                    <PlusIcon /> Follow all
+                                </Button>
+                            }
+                        />
+                    )}
+                </Frame>
+            }
+        />
     );
 }
 
