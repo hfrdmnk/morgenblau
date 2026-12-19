@@ -208,7 +208,10 @@ func TestFollowingFromTheListRecordsWhichListItCameFrom(t *testing.T) {
 			t.Errorf("%s record = %v, want via pointing at the list version the reader saw", name, record)
 		}
 	}
-	c.client.AssertDatabaseHas("subscriptions", db.Values{"user_id": user.ID, "via_uri": listURI, "via_cid": c.list.CID, "kind": "rss"})
+	if rss["title"] != "An Example Blog" || sidecar["title"] != "Example Publication" {
+		t.Errorf("titles = %q and %q, want the titles the list shows", rss["title"], sidecar["title"])
+	}
+	c.client.AssertDatabaseHas("subscriptions", db.Values{"user_id": user.ID, "via_uri": listURI, "via_cid": c.list.CID, "kind": "rss", "title": "An Example Blog"})
 	c.client.AssertDatabaseHas("subscriptions", db.Values{"user_id": user.ID, "via_uri": listURI, "kind": "standardfeed"})
 }
 

@@ -51,6 +51,7 @@ type RecommendedSource struct {
 	TotalEntries    int64  `json:"totalEntries"`
 	LastPublishedAt string `json:"lastPublishedAt,omitempty"`
 	Following       bool   `json:"following"`
+	givenTitle      string
 }
 
 type published struct {
@@ -173,7 +174,7 @@ func FollowRecommendations(ctx context.Context, reader *models.User, sess *atses
 	ctx = pds.WithBudgetOf(ctx, int64(len(chosen)))
 	out := FollowedRecommendations{Failed: []string{}}
 	for _, s := range chosen {
-		in := NewSubscription{SiteURL: s.SiteURL, Via: via}
+		in := NewSubscription{Title: s.givenTitle, SiteURL: s.SiteURL, Via: via}
 		if s.Kind == KindStandard {
 			in.Publication = s.Key
 		} else {
@@ -242,6 +243,7 @@ WHERE s.user_id = ?`, append(sourceArgs(ctx, now), curatorID)...)
 			Frequency:       source.Frequency,
 			TotalEntries:    row.TotalEntries,
 			LastPublishedAt: source.LastPublishedAt,
+			givenTitle:      cmp.Or(item.Title, source.Title),
 		}
 		if s.Kind != KindStandard {
 			s.FeedURL = row.FeedURL
