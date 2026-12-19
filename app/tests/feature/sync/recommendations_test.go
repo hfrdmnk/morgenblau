@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/eventtest"
 	"go.laravel.com/model"
 
@@ -118,5 +120,30 @@ func TestUnfollowingARecommendedSourceInMorgenblauDropsItFromTheRecommendations(
 	syncWith(t, client, user, syncengine.Engine{})
 	if got, want := listedFeeds(t, pds), []string{"https://kept.example.com/feed.xml"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("recommended feeds = %v, want %v once the sync the unfollow asked for ran", got, want)
+	}
+}
+
+func TestAHiddenListStaysHiddenWhenItsCuratorDeletesAndRepublishesIt(t *testing.T) {
+	client := tests.New(t)
+	_, user, pds := tests.SignIn(t, client)
+	pds.Put(lexicon.Subscription, "3listed", rssRecord("https://listed.example.com/feed.xml"))
+	pds.Put(lexicon.Collection, lexicon.OwnCollection, recommendations(recommendedItem("https://listed.example.com/feed.xml")))
+	syncWith(t, client, user, syncengine.Engine{})
+	hidden := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	if _, err := db.Table("collections").WhereEq("user_id", user.ID).Update(client.Context(), db.Values{"hidden_at": hidden}); err != nil {
+		t.Fatal(err)
+	}
+
+	pds.Delete(lexicon.Collection, lexicon.OwnCollection)
+	syncWith(t, client, user, syncengine.Engine{})
+	pds.Put(lexicon.Collection, lexicon.OwnCollection, recommendations(recommendedItem("https://listed.example.com/feed.xml")))
+	syncWith(t, client, user, syncengine.Engine{})
+
+	mirrored, err := model.Query[models.Collection]().WhereEq("user_id", user.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mirrored.HiddenAt == nil || !mirrored.HiddenAt.Equal(hidden) {
+		t.Errorf("hidden_at = %v, want the list still hidden since %v", mirrored.HiddenAt, hidden)
 	}
 }

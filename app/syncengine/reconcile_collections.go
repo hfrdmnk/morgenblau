@@ -46,7 +46,7 @@ func (e Engine) reconcileCollections(ctx context.Context, user models.User, sess
 		})
 	}
 	return e.transaction()(ctx, func(ctx context.Context) error {
-		gone := model.Query[models.Collection]().WhereEq("user_id", user.ID)
+		gone := model.Query[models.Collection]().WhereEq("user_id", user.ID).WhereNull("hidden_at")
 		if len(rkeys) > 0 {
 			gone = gone.WhereNotIn("rkey", rkeys)
 		}
