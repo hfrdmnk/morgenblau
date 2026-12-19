@@ -380,6 +380,9 @@ func SaveRecommendations(ctx context.Context, reader *models.User, sess *atsessi
 		ref, err := repo.PutRecord(ctx, sess, syntax.NSID(lexicon.Collection), lexicon.OwnCollection, record)
 		if err != nil {
 			slog.WarnContext(ctx, "save recommendations: PDS put failed", "err", err)
+			if atprepo.SpaceAccessMissing(err) {
+				return nil, reauthRequired("Sign in again to publish your Recommendations.")
+			}
 			return nil, upstream(upstreamPDSError)
 		}
 		return ref, nil

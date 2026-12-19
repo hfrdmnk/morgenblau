@@ -228,6 +228,19 @@ func TestAListTitledByItsCuratorKeepsThatTitleOnThePageAndInOPML(t *testing.T) {
 	}
 }
 
+func TestACuratorWhoseSignInPredatesListsIsAskedToSignInAgain(t *testing.T) {
+	c := curate(t)
+	curator := c.pds.SignIn(t, c.client, c.curator)
+	editor := "/sources?view=recommendations"
+	version := tests.AssetVersion(curator, editor)
+	c.pds.RefuseCommitsAfter(0, http.StatusForbidden)
+
+	res := tests.InertiaJSON(t, curator.WithoutRedirects().From("http://localhost"+editor).WithHeader("X-Inertia-Version", version), http.MethodPut, "/sources/recommendations", map[string]any{"name": "Slow Web Picks", "description": "", "sources": []string{publication}})
+
+	tests.AssertRedirectedBackWithError(t, res, "reauth_required", "Sign in again to publish your Recommendations.")
+	c.client.AssertDatabaseHas("collections", db.Values{"user_id": c.curator.ID, "cid": c.list.CID})
+}
+
 func TestTheCuratorPublishesTheirListAndTakesItOfflineByEmptyingIt(t *testing.T) {
 	c := curate(t)
 	curator := c.pds.SignIn(t, c.client, c.curator)

@@ -84,7 +84,7 @@ func Subscribe(ctx context.Context, reader *models.User, sess *atsession.Session
 	}
 	isStandard := in.Publication != ""
 	if isStandard && !scopes.HasStandardSubscriptionWrite(sess) {
-		return Subscribed{}, reauthRequired()
+		return Subscribed{}, reauthRequired(reauthForSubscriptions)
 	}
 
 	now := date.Now(ctx).UTC()
@@ -413,7 +413,7 @@ func Unsubscribe(ctx context.Context, reader *models.User, sess *atsession.Sessi
 		return notFound()
 	}
 	if row.Kind == KindStandard && !scopes.HasStandardSubscriptionWrite(sess) {
-		return reauthRequired()
+		return reauthRequired(reauthForSubscriptions)
 	}
 	_, err = pds.CommitThenMirror(ctx, reader, "unsubscribe", func() (struct{}, error) {
 		if row.Kind == KindStandard {

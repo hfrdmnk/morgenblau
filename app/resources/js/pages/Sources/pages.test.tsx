@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { toast } from 'sonner';
 
 import { animateWithoutWebAnimations } from '../../test/web-animations';
 
@@ -103,10 +104,37 @@ test('each sources tab shows only its own list', async () => {
     expect(letters.container.textContent).not.toContain('Example Publication');
 });
 
-async function renderEditor(draft: { selected: string[]; published: boolean }) {
+test('a save the reader’s sign-in no longer covers offers to sign in again', async () => {
+    const errors = spyOn(toast, 'error').mockImplementation(() => 0);
+    const container = await renderEditor({ selected: [feed.feedUrl], published: true }, (page, visit) =>
+        visit.method === 'put'
+            ? {
+                  ...page,
+                  props: Object.assign({}, page.props, {
+                      errors: { reauth_required: 'Sign in again to publish your Recommendations.' },
+                  }),
+              }
+            : page,
+    );
+
+    await click(
+        [...container.querySelectorAll('[role="checkbox"]')].find((box) => box.textContent?.includes('Another')),
+    );
+    await click(button('Save'));
+
+    const [message, options] = errors.mock.calls.at(-1) ?? [];
+    errors.mockRestore();
+    expect(message).toBe('Sign in again to publish your Recommendations.');
+    expect(options?.action).toBeDefined();
+});
+
+async function renderEditor(
+    draft: { selected: string[]; published: boolean },
+    answer?: NonNullable<Parameters<typeof renderPage>[1]>['answer'],
+) {
     const page = await renderPage(
         () => <Sources recommendations={draft} sources={[feed, other]} pendingFetches={0} />,
-        { url: '/sources?view=recommendations', user: reader },
+        { url: '/sources?view=recommendations', user: reader, answer },
     );
     unmount = page.unmount;
     return page.container;

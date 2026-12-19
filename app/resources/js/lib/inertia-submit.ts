@@ -25,6 +25,10 @@ export function submit(method: MutationMethod, url: string, { data = {}, only }:
             preserveState: true,
             onSuccess: resolve,
             onError: (errors) => {
+                if (errors.reauth_required) {
+                    reject(new ApiError(403, 'reauth_required', errors.reauth_required, errors));
+                    return;
+                }
                 const message = Object.values(errors)[0] ?? 'Request failed (422)';
                 reject(new ApiError(422, 'invalid_request', message, errors));
             },

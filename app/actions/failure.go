@@ -48,8 +48,10 @@ func invalidRecord() *Failure {
 	return &Failure{Status: http.StatusInternalServerError, Code: "invalid_record", Message: "internal error"}
 }
 
-func reauthRequired() *Failure {
-	return &Failure{Status: http.StatusForbidden, Code: "reauth_required", Message: "sign in again to enable ATProto subscriptions"}
+func reauthRequired(message string) *Failure {
+	return &Failure{Status: http.StatusForbidden, Code: "reauth_required", Message: message}
 }
+
+const reauthForSubscriptions = "sign in again to enable ATProto subscriptions"
 
 const siteFollowedAsOtherKind = "Pick either the RSS feed or the ATProto publication for a site, not both"
