@@ -41,8 +41,8 @@ type ImportSource struct {
 
 const unreadableSubscriptions = "Could not read the subscriptions in your account. Try again."
 
-func ExportOPML(ctx context.Context, sess *atsession.Session) (string, error) {
-	records, err := atprepo.SessionWriter{}.ListRecords(ctx, sess, syntax.NSID(lexicon.Subscription))
+func ExportOPML(ctx context.Context, reader *models.User, sess *atsession.Session) (string, error) {
+	records, err := pds.ReaderRepo{Reader: reader}.ListRecords(ctx, sess, syntax.NSID(lexicon.Subscription))
 	if err != nil {
 		slog.WarnContext(ctx, "export: list subscriptions failed", "err", err)
 		return "", upstream(unreadableSubscriptions)

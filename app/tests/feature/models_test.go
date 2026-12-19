@@ -30,7 +30,7 @@ func TestEveryModelRoundTripsThroughTheSchema(t *testing.T) {
 		t.Fatalf("subscription defaults = %+v", sub)
 	}
 
-	entry := client.Create(factories.FeedEntry.For("feed", sub.Feed))
+	entry := client.Create(factories.FeedEntry.For(sub.Feed, "feed"))
 	entry.Metadata = new(db.NewJSON(map[string]any{"youtube": map[string]any{"videoId": "abc"}}))
 	must(model.Save(ctx, &entry))
 	reread, err := model.Query[models.FeedEntry]().Where("slug", "=", entry.Slug).First(ctx)
@@ -39,12 +39,12 @@ func TestEveryModelRoundTripsThroughTheSchema(t *testing.T) {
 		t.Fatalf("entry = %+v", reread)
 	}
 
-	undated := client.Create(factories.FeedEntry.For("feed", sub.Feed).State(func(_ *factory.Faker, e *models.FeedEntry) { e.PublishedAt = nil }))
+	undated := client.Create(factories.FeedEntry.For(sub.Feed, "feed").State(func(_ *factory.Faker, e *models.FeedEntry) { e.PublishedAt = nil }))
 	if undated.PublishedAt != nil {
 		t.Fatal("an undated entry must keep a NULL published_at")
 	}
 
-	save := client.Create(factories.Save.For("user", sub.User).State(func(_ *factory.Faker, s *models.Save) { s.Tags = db.NewJSON([]string{"later", "go"}) }))
+	save := client.Create(factories.Save.For(sub.User, "user").State(func(_ *factory.Faker, s *models.Save) { s.Tags = db.NewJSON([]string{"later", "go"}) }))
 	if got := save.Tags.V; len(got) != 2 || got[1] != "go" {
 		t.Fatalf("save tags = %v", got)
 	}

@@ -4,9 +4,12 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 type Feed struct {
+	model.Model
+
 	ID                  int64      `json:"id"`
 	FeedURL             string     `json:"feed_url" db:"feed_url"`
 	Kind                string     `json:"kind" db:",default"`
@@ -32,6 +35,8 @@ type Feed struct {
 }
 
 type FeedEntry struct {
+	model.Model
+
 	ID            int64                    `json:"id"`
 	FeedID        int64                    `json:"feed_id"`
 	GUID          string                   `json:"-" db:"guid"`

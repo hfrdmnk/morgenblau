@@ -7,10 +7,11 @@ import (
 
 	"app/actions"
 	"app/atsession"
+	"app/models"
 )
 
 func Show(r *web.Request) *web.Response {
-	document, err := actions.ExportOPML(r, atsession.From(r))
+	document, err := actions.ExportOPML(r, models.CurrentUser(r), atsession.From(r))
 	if err != nil {
 		return web.Fail(err)
 	}

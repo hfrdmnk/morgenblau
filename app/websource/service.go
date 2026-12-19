@@ -292,7 +292,7 @@ func (s *Service) vetAnchor(ctx context.Context, userID int64, existing models.W
 func (s *Service) followedByOthers(ctx context.Context, id string, userID int64) (bool, error) {
 	p := s.FeedURLPrefixes()
 	return model.Query[models.Subscription]().
-		WhereHas("feed", func(q *model.Builder[models.Feed]) *model.Builder[models.Feed] {
+		HasWhere("feed", func(q *model.Builder[models.Feed]) *model.Builder[models.Feed] {
 			return q.WhereIn("feed_url", []string{p.Current + id, p.Legacy + id})
 		}).
 		WhereNe("user_id", userID).

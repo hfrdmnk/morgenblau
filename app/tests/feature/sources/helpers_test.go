@@ -47,7 +47,7 @@ func seedFeedAt(t *testing.T, client *laraveltest.Client, user models.User, pds 
 	feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.SiteURL, f.Kind = feedURL, siteURL, "rss" })
 	title := "Example Feed"
 	created, _ := time.Parse(time.RFC3339, seededAt)
-	return client.Create(factories.Subscription.For("user", user).For("feed", feed), append([]func(*models.Subscription){func(s *models.Subscription) {
+	return client.Create(factories.Subscription.For(user, "user").For(feed, "feed"), append([]func(*models.Subscription){func(s *models.Subscription) {
 		s.Rkey, s.AtURI, s.Kind, s.Title, s.CreatedAt = rkey, "at://"+user.DID+"/"+lexicon.Subscription+"/"+rkey, "rss", &title, created
 	}}, states...)...)
 }
@@ -64,7 +64,7 @@ func seedPublication(t *testing.T, client *laraveltest.Client, user models.User,
 	feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.SiteURL, f.Kind = publication, siteURL, "standardfeed" })
 	title, sidecar := "Example Publication", "3side"
 	created, _ := time.Parse(time.RFC3339, seededAt)
-	return client.Create(factories.Subscription.For("user", user).For("feed", feed), append([]func(*models.Subscription){func(s *models.Subscription) {
+	return client.Create(factories.Subscription.For(user, "user").For(feed, "feed"), append([]func(*models.Subscription){func(s *models.Subscription) {
 		s.Rkey, s.AtURI, s.Kind, s.Title, s.SidecarRkey, s.CreatedAt = "3std", "at://"+user.DID+"/"+standardfeed.CollectionSubscription+"/3std", "standardfeed", &title, &sidecar, created
 	}}, states...)...)
 }
@@ -75,10 +75,10 @@ func seedRecommendations(t *testing.T, client *laraveltest.Client, feedURLs ...s
 	items := make([]models.CollectionItem, 0, len(feedURLs))
 	for _, feedURL := range feedURLs {
 		feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.Kind = feedURL, "rss" })
-		client.Create(factories.Subscription.For("user", curator).For("feed", feed), func(s *models.Subscription) { s.Kind = "rss" })
+		client.Create(factories.Subscription.For(curator, "user").For(feed, "feed"), func(s *models.Subscription) { s.Kind = "rss" })
 		items = append(items, models.CollectionItem{Kind: "rss", Key: feedURL})
 	}
-	client.Create(factories.Collection.For("user", curator), func(c *models.Collection) { c.Items = db.NewJSON(items) })
+	client.Create(factories.Collection.For(curator, "user"), func(c *models.Collection) { c.Items = db.NewJSON(items) })
 }
 
 func follow(t *testing.T, reader *laraveltest.Client, method, path string, body any) *webtest.Response {

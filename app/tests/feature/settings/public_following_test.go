@@ -245,10 +245,10 @@ func TestRecommendedKeepsOnlyTheSourcesOnTheReadersOwnRecommendations(t *testing
 		t.Errorf("titles = %v, want none from a reader without recommendations", got)
 	}
 
-	client.Create(factories.Collection.For("user", client.Create(factories.User)), func(c *models.Collection) {
+	client.Create(factories.Collection.For(client.Create(factories.User), "user"), func(c *models.Collection) {
 		c.Items = db.NewJSON([]models.CollectionItem{{Kind: "rss", Key: "https://another.example.com/feed"}})
 	})
-	list := client.Create(factories.Collection.For("user", reader), func(c *models.Collection) {
+	list := client.Create(factories.Collection.For(reader, "user"), func(c *models.Collection) {
 		c.Items = db.NewJSON([]models.CollectionItem{
 			{Kind: "rss", Key: "http://blog.example.com/feed.xml?a=1&b=2"},
 			{Kind: "rss", Key: "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa"},

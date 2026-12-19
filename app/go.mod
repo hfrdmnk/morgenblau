@@ -8,7 +8,7 @@ require (
 	github.com/PuerkitoBio/goquery v1.14.0
 	github.com/andybalholm/cascadia v1.3.5
 	github.com/anthropics/anthropic-sdk-go v1.84.0
-	github.com/bluesky-social/indigo v0.0.0-20261210085629-ef4180c2d8e1
+	github.com/bluesky-social/indigo v0.0.0-20261218033857-1d18feb38224
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6
 	github.com/emersion/go-smtp v0.26.0
@@ -16,8 +16,8 @@ require (
 	github.com/hashicorp/golang-lru/v2 v2.0.7
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/mmcdole/gofeed v1.7.0
-	github.com/yuin/goldmark v1.8.7
-	go.laravel.com v0.3.0
+	github.com/yuin/goldmark v1.8.8
+	go.laravel.com v0.4.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0

@@ -27,8 +27,8 @@ func TestAStaleSubscriptionListingKeepsMirrorWritesInBothPasses(t *testing.T) {
 			client.FreezeSecond()
 			_, user, pds := tests.SignIn(t, client)
 			old := "Old"
-			rssRow := client.Create(factories.Subscription.For("user", &user), func(s *models.Subscription) { s.Rkey, s.Title = "3sub", &old })
-			client.Create(factories.Subscription.For("user", &user).State(func(_ *factory.Faker, s *models.Subscription) {
+			rssRow := client.Create(factories.Subscription.For(&user, "user"), func(s *models.Subscription) { s.Rkey, s.Title = "3sub", &old })
+			client.Create(factories.Subscription.For(&user, "user").State(func(_ *factory.Faker, s *models.Subscription) {
 				s.Rkey, s.Kind, s.Title = "3std", "standardfeed", &old
 			}))
 			if listing == "remote metadata is stale" {
@@ -61,7 +61,7 @@ func TestAStaleSaveListingKeepsASaveMirroredInTheSnapshotSecond(t *testing.T) {
 	_, user, _ := tests.SignIn(t, client)
 	repo := newHookedRepo()
 	repo.beforeList[lexicon.Save] = func(ctx context.Context) {
-		client.Create(factories.Save.For("user", &user), func(s *models.Save) { s.Rkey = "3save" })
+		client.Create(factories.Save.For(&user, "user"), func(s *models.Save) { s.Rkey = "3save" })
 	}
 
 	syncWith(t, client, user, syncengine.Engine{PDS: repo})
@@ -148,7 +148,7 @@ func TestASyncFailsWhenTheSubscriptionMirrorDoesNotReconcile(t *testing.T) {
 	client := tests.New(t)
 	_, user, pds := tests.SignIn(t, client)
 	pub := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.Kind = publication, "standardfeed" })
-	client.Create(factories.Subscription.For("user", &user).For("feed", &pub), func(s *models.Subscription) { s.Rkey, s.Kind = "3std", "standardfeed" })
+	client.Create(factories.Subscription.For(&user, "user").For(&pub, "feed"), func(s *models.Subscription) { s.Rkey, s.Kind = "3std", "standardfeed" })
 	pds.Put(standardfeed.CollectionSubscription, "3std", standardRecord(publication))
 	pds.Put(lexicon.Subscription, "3rss", rssRecord(publication))
 
@@ -160,7 +160,7 @@ func TestASyncFailsWhenTheSubscriptionMirrorDoesNotReconcile(t *testing.T) {
 func TestFeedFetchFailuresDoNotFailTheSync(t *testing.T) {
 	client := tests.New(t)
 	_, user, pds := tests.SignIn(t, client)
-	existing := client.Create(factories.Subscription.For("user", &user), func(s *models.Subscription) { s.Rkey = "3old" })
+	existing := client.Create(factories.Subscription.For(&user, "user"), func(s *models.Subscription) { s.Rkey = "3old" })
 	existingURL := feedURLOf(t, client.Context(), existing.FeedID)
 	pds.Put(lexicon.Subscription, "3old", rssRecord(existingURL))
 	pds.Put(lexicon.Subscription, "3new", rssRecord("https://feed.example.com/new"))

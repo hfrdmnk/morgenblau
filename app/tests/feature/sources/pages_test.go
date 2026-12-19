@@ -28,7 +28,7 @@ func follows(client *laraveltest.Client, user models.User, rkey string, feed fun
 			feed(f)
 		}
 	})
-	return client.Create(factories.Subscription.For("user", user).For("feed", created), append([]func(*models.Subscription){func(s *models.Subscription) {
+	return client.Create(factories.Subscription.For(user, "user").For(created, "feed"), append([]func(*models.Subscription){func(s *models.Subscription) {
 		s.Rkey, s.Kind = rkey, created.Kind
 		if s.Kind == "" {
 			s.Kind = "rss"
@@ -200,7 +200,7 @@ func TestASourcePageShowsTheSourceAndDefersItsEntries(t *testing.T) {
 			e.FeedID, e.PublishedAt = sub.FeedID, at("2026-05-2"+strconv.Itoa(i)+"T10:00:00Z")
 		})
 	}
-	client.Create(factories.Save.For("user", user), func(s *models.Save) { s.FeedURL = new("https://3la.example.com/feed.xml") })
+	client.Create(factories.Save.For(user, "user"), func(s *models.Save) { s.FeedURL = new("https://3la.example.com/feed.xml") })
 
 	res := reader.Get("/sources/3la").AssertOK().AssertInertia("Sources/Show").AssertProp("rkey", "3la").AssertDeferred("entries")
 

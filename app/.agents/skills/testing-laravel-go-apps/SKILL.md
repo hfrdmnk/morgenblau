@@ -87,7 +87,7 @@ func TestUsersCanCreateAPost(t *testing.T) {
 
 - Always keep `laraveltest.RefreshDatabase` enabled in `tests/tests.go`. Every test runs in a rolled-back transaction on an isolated database copy, so never write manual table-cleanup code or create tables inside tests (define schema changes in migrations).
 - Never hardcode auto-increment IDs like `1` in assertions—transaction rollbacks do not reset database sequences, so always reference the created model's actual `ID`.
-- Create per-test records inline using factories and named states (e.g., `client.Create(factories.User)`, `client.CreateMany(3, factories.Post.For("user", user))`) so each test clearly shows the data it depends on. Add a factory in `database/factories/` whenever you add a new model.
+- Create per-test records inline using factories and named states (e.g., `client.Create(factories.User)`, `client.CreateMany(3, factories.Post.For(user))`) so each test clearly shows the data it depends on. Add a factory in `database/factories/` whenever you add a new model.
 - Use `client.Seed("posts")` only when a test needs a larger fixture graph, and use `laraveltest.SeedOnce("roles")` beside `RefreshDatabase` in `tests/tests.go` when almost every test needs shared baseline reference data.
 
 ## 3. Faking Subsystems

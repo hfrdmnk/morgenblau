@@ -4,9 +4,12 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 type NewsletterAddress struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	UserID    int64     `json:"user_id"`
 	LocalPart string    `json:"local_part"`
@@ -24,6 +27,8 @@ const (
 )
 
 type NewsletterSource struct {
+	model.Model
+
 	ID              string            `json:"id" db:",ulid"`
 	UserID          int64             `json:"user_id"`
 	SourceKey       string            `json:"-"`
@@ -45,6 +50,8 @@ type NewsletterSource struct {
 }
 
 type NewsletterReceipt struct {
+	model.Model
+
 	ID                 string     `json:"id" db:",ulid"`
 	UserID             int64      `json:"user_id"`
 	EnvelopeFrom       string     `json:"-"`
@@ -60,6 +67,8 @@ type NewsletterReceipt struct {
 }
 
 type NewsletterMessage struct {
+	model.Model
+
 	ID                     string                     `json:"id" db:",ulid"`
 	UserID                 int64                      `json:"user_id"`
 	SourceID               string                     `json:"source_id"`
@@ -83,6 +92,8 @@ type NewsletterMessage struct {
 }
 
 type NewsletterInlineAsset struct {
+	model.Model
+
 	ID          string    `json:"token" db:"token,ulid"`
 	UserID      int64     `json:"-"`
 	MessageID   string    `json:"-" db:"message_id"`
@@ -94,6 +105,8 @@ type NewsletterInlineAsset struct {
 }
 
 type NewsletterSave struct {
+	model.Model
+
 	ID        string            `json:"id" db:",ulid"`
 	UserID    int64             `json:"user_id"`
 	MessageID string            `json:"message_id" db:"message_id"`

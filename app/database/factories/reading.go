@@ -33,7 +33,7 @@ var FeedEntry = factory.New(func(fake *factory.Faker) models.FeedEntry {
 		PublishedAt: &published,
 		FetchedAt:   published,
 	}
-}).For("feed", Feed)
+}).For(Feed, "feed")
 
 var Subscription = factory.New(func(fake *factory.Faker) models.Subscription {
 	rkey := fake.Unique().Alphanumeric(13)
@@ -42,7 +42,7 @@ var Subscription = factory.New(func(fake *factory.Faker) models.Subscription {
 		Rkey:  rkey,
 		AtURI: "at://did:plc:reader/" + lexicon.Subscription + "/" + rkey,
 	}
-}).For("user", User).For("feed", Feed)
+}).For(User, "user").For(Feed, "feed")
 
 var Collection = factory.New(func(fake *factory.Faker) models.Collection {
 	return models.Collection{
@@ -51,7 +51,7 @@ var Collection = factory.New(func(fake *factory.Faker) models.Collection {
 		CID:   "bafyrei" + fake.Unique().Alphanumeric(20),
 		Items: db.NewJSON([]models.CollectionItem{}),
 	}
-}).For("user", User)
+}).For(User, "user")
 
 var Save = factory.New(func(fake *factory.Faker) models.Save {
 	rkey := fake.Unique().Alphanumeric(13)
@@ -61,7 +61,7 @@ var Save = factory.New(func(fake *factory.Faker) models.Save {
 		AtURI:   "at://did:plc:reader/" + lexicon.Save + "/" + rkey,
 		ItemURL: "https://example.com/saved/" + rkey,
 	}
-}).For("user", User)
+}).For(User, "user")
 
 var EntryOpen = factory.New(func(fake *factory.Faker) models.EntryOpen {
 	return models.EntryOpen{OpenedAt: fake.Now()}

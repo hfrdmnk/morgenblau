@@ -1,9 +1,11 @@
 package settings_test
 
 import (
+	"strings"
 	"testing"
 
 	"app/lexicon"
+	"app/models"
 	"app/tests"
 )
 
@@ -60,6 +62,19 @@ func TestTheOPMLExportIsByteCompatibleWithTheOldApp(t *testing.T) {
 	}
 	if len(pds.Commits()) != 0 {
 		t.Errorf("export committed %v", pds.Commits())
+	}
+}
+
+func TestAPrivateReadersExportListsTheSourcesInTheirSpace(t *testing.T) {
+	client := newClient(t)
+	reader, _, pds := tests.SignIn(t, client, func(u *models.User) { u.Storage = new(models.StoragePrivate) })
+	pds.KeepPrivate()
+	pds.PutSpace(lexicon.Subscription, "3a", map[string]any{"source": rssSource("https://private.example.com/feed.xml", ""), "title": "Private Example", "createdAt": "2026-01-01T00:00:00Z"})
+
+	body := reader.Get("/settings/export.opml").AssertOK().Body
+
+	if !strings.Contains(body, `xmlUrl="https://private.example.com/feed.xml"`) {
+		t.Errorf("export =\n%s\nwant the source kept in the reader's space", body)
 	}
 }
 

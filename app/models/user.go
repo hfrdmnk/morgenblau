@@ -6,9 +6,12 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/model"
 )
 
 type User struct {
+	model.Model
+
 	ID              int64     `json:"id"`
 	DID             string    `json:"did" db:"did"`
 	Handle          *string   `json:"handle"`

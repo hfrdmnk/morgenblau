@@ -17,7 +17,7 @@ import (
 var sweepStart = time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 
 func follow(client *laraveltest.Client, user models.User, feed models.Feed) models.Subscription {
-	return client.Create(factories.Subscription.For("user", &user).For("feed", &feed))
+	return client.Create(factories.Subscription.For(&user, "user").For(&feed, "feed"))
 }
 
 func unfollow(t *testing.T, client *laraveltest.Client, sub models.Subscription) {
@@ -37,7 +37,7 @@ func sweepAt(t *testing.T, client *laraveltest.Client, at time.Time) {
 
 func feedWithEntry(client *laraveltest.Client, feedURL string) models.Feed {
 	feed := catalogFeed(client, feedURL)
-	client.Create(factories.FeedEntry.For("feed", &feed), func(e *models.FeedEntry) { e.URL = feedURL + "/post" })
+	client.Create(factories.FeedEntry.For(&feed, "feed"), func(e *models.FeedEntry) { e.URL = feedURL + "/post" })
 	return feed
 }
 
@@ -152,7 +152,7 @@ func TestTheSweepKeepsAFeedWhileOneOfItsEntriesIsSaved(t *testing.T) {
 	client := tests.New(t).TravelTo(sweepStart)
 	alice := client.Create(factories.User)
 	feed := feedWithEntry(client, "https://saved.example.com/feed")
-	save := client.Create(factories.Save.For("user", &alice), func(s *models.Save) { s.ItemURL = "https://saved.example.com/feed/post" })
+	save := client.Create(factories.Save.For(&alice, "user"), func(s *models.Save) { s.ItemURL = "https://saved.example.com/feed/post" })
 
 	sweepAt(t, client, sweepStart)
 	sweepAt(t, client, sweepStart.Add(2*syncengine.FeedSweepGrace))

@@ -41,7 +41,7 @@ func curate(t *testing.T) curated {
 	followFeed(client, curator, "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa", "rss", "Example Channel")
 	followFeed(client, curator, publication, "standardfeed", "Example Publication")
 	followFeed(client, curator, "https://kept.example.com/feed.xml", "rss", "Not Recommended")
-	list := client.Create(factories.Collection.For("user", curator), func(c *models.Collection) {
+	list := client.Create(factories.Collection.For(curator, "user"), func(c *models.Collection) {
 		c.AtURI = listURI
 		c.Items = db.NewJSON([]models.CollectionItem{
 			{Kind: "rss", Key: "http://blog.example.com/feed.xml", Title: "An Example Blog"},
@@ -55,7 +55,7 @@ func curate(t *testing.T) curated {
 
 func followFeed(client *laraveltest.Client, user models.User, feedURL, kind, title string) models.Subscription {
 	feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.Kind, f.Title = feedURL, kind, &title })
-	return client.Create(factories.Subscription.For("user", user).For("feed", feed), func(s *models.Subscription) { s.Kind = kind })
+	return client.Create(factories.Subscription.For(user, "user").For(feed, "feed"), func(s *models.Subscription) { s.Kind = kind })
 }
 
 func keys(sources []map[string]any) []string {
@@ -95,17 +95,17 @@ func TestEveryAbsentListLooksTheSameAsAnUnknownReader(t *testing.T) {
 	c := curate(t)
 	hidden := c.client.Create(factories.User, func(u *models.User) { u.DID = "did:plc:hidden" })
 	followFeed(c.client, hidden, "https://hidden.example.com/feed.xml", "rss", "Hidden")
-	c.client.Create(factories.Collection.For("user", hidden), func(c *models.Collection) {
+	c.client.Create(factories.Collection.For(hidden, "user"), func(c *models.Collection) {
 		c.HiddenAt = new(time.Now())
 		c.Items = db.NewJSON([]models.CollectionItem{{Kind: "rss", Key: "https://hidden.example.com/feed.xml"}})
 	})
 	stale := c.client.Create(factories.User, func(u *models.User) { u.DID = "did:plc:stale" })
-	c.client.Create(factories.Collection.For("user", stale), func(c *models.Collection) {
+	c.client.Create(factories.Collection.For(stale, "user"), func(c *models.Collection) {
 		c.Items = db.NewJSON([]models.CollectionItem{{Kind: "rss", Key: "https://gone.example.com/feed.xml"}})
 	})
 	elsewhere := c.client.Create(factories.User, func(u *models.User) { u.DID = "did:plc:elsewhere" })
 	followFeed(c.client, elsewhere, "https://other.example.com/feed.xml", "rss", "Other")
-	c.client.Create(factories.Collection.For("user", elsewhere), func(c *models.Collection) {
+	c.client.Create(factories.Collection.For(elsewhere, "user"), func(c *models.Collection) {
 		c.Rkey = "starter"
 		c.Items = db.NewJSON([]models.CollectionItem{{Kind: "rss", Key: "https://other.example.com/feed.xml"}})
 	})

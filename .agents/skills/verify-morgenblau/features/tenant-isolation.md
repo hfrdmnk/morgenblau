@@ -6,7 +6,7 @@ Help article: none
 
 ## Sub-features
 
-- `foreign-newsletter-404` the run's account gets 404 for a second reader's source (read, edit, stop, resume), message image consent, move, save, unsave, extract and inline asset, and the reader shows `Post unavailable` for its message.
+- `foreign-newsletter-404` the run's account gets 404 for a second reader's source (read, edit, stop, resume, unsubscribe, delete), message image consent, move, open, save, save tags, unsave, extract and inline asset, and the reader shows `Post unavailable` for its message.
 - `foreign-not-listed` the second reader's source is absent from the run account's `GET /sources/newsletters` and digest.
 - `anon` the same page routes redirect to `/login` without a session, and the asset route answers 401.
 
@@ -32,7 +32,8 @@ Preconditions:
   - `PATCH /sources/newsletters/<sourceId> --data '{"title":"Example"}'`, `POST /sources/newsletters/<sourceId>/stop`, `DELETE /sources/newsletters/<sourceId>/stop`
   - `POST /entry/<entrySlug>/extract`
   - `GET /api/newsletter-assets/<token>`
-  - `DELETE /newsletter-saves/01EXAMPLEFOREIGNSAVE000000`
+  - `DELETE /newsletter-saves/01EXAMPLEFOREIGNSAVE000000`, `PATCH /newsletter-saves/01EXAMPLEFOREIGNSAVE000000 --data '{"tags":["x"]}'`
+  - `DELETE /sources/newsletters/<sourceId>`, `POST /sources/newsletters/<sourceId>/unsubscribe`, `POST /newsletters/messages/<messageId>/open`
   And `GET /entry/<entrySlug> --out foreign-entry` renders `Entries/Show` with `props.entry` `null` (`Post unavailable`). Collect the statuses in `probes.txt`.
 - **Not listed.** `GET /sources/newsletters` and `GET /` do not mention the second reader's source or message.
 - **Unchanged.** `$V verify:inspect $S --out inspect-after`: the second reader's message still has `remote_images_allowed` false and the same `source_id`, its source keeps its title and `active` status. `inspect` only counts newsletter saves, so `$SQL -c "select * from newsletter_saves" > $E/saves-after.txt`: the arranged save is the only row.
