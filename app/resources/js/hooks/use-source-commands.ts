@@ -9,7 +9,7 @@ import type {
 } from '@/hooks/use-sources';
 import { editSource, subscriptionChanges, unsubscribe, youtubeFeeds } from '@/lib/add-source';
 import { ACTIONS, copied, openInTab, type Command, type CommandStep } from '@/lib/commands';
-import { entryHref, newsletterSourceHref, PATHS, sourceHref } from '@/lib/paths';
+import { entryHref, newsletterSourceHref, PATHS, sourceHref, sourcesHref } from '@/lib/paths';
 import { httpURL } from '@/lib/reader';
 import { displayURL, feedTitle, newsletterTitle } from '@/lib/source-display';
 import {
@@ -246,7 +246,7 @@ function newsletterRemovals(source: NewsletterSourceDetail, onChanged: () => voi
     const title = newsletterTitle(source);
     const editable = newsletterEditable(source, source.status === 'stopped');
     const deleted = (done: string) => () => {
-        navigate(PATHS.sources);
+        navigate(sourcesHref('newsletters'));
         return done;
     };
     const confirm = (
@@ -297,7 +297,7 @@ function newsletterRemovals(source: NewsletterSourceDetail, onChanged: () => voi
             group: ACTIONS,
             label: `Delete ${title}…`,
             keywords: ['delete', 'remove'],
-            step: newsletterDeleteStep(source, editable.stopped, () => navigate(PATHS.sources)),
+            step: newsletterDeleteStep(source, editable.stopped, () => navigate(sourcesHref('newsletters'))),
         },
     ];
 }

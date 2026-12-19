@@ -21,7 +21,7 @@ function InputGroupInput({ className, ...props }: ComponentProps<typeof Input>) 
     return (
         <Input
             className={cn(
-                'h-full flex-1 bg-transparent focus-visible:outline-none aria-invalid:shadow-none disabled:opacity-100',
+                'h-full flex-1 bg-transparent text-ellipsis focus-visible:outline-none aria-invalid:shadow-none disabled:opacity-100',
                 className,
             )}
             {...props}

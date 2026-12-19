@@ -34,7 +34,18 @@ import { useHeightProperty } from '@/hooks/use-height-property';
 import { addCalendarDays, digestDateRange, selectedDigestDate, startOfToday, toDateKey } from '@/lib/digest-dates';
 import { libraryView } from '@/lib/library';
 import type { AppProfile } from '@/types/inertia';
-import { APP_MODES, appMode, digestHref, isSettingsPath, libraryHref, PATHS, SETTINGS_PAGES } from '@/lib/paths';
+import {
+    APP_MODES,
+    appMode,
+    digestHref,
+    isSettingsPath,
+    libraryHref,
+    PATHS,
+    SETTINGS_PAGES,
+    SOURCES_VIEWS,
+    sourcesHref,
+    sourcesView,
+} from '@/lib/paths';
 
 const artwork = {
     [PATHS.digest]: { Icon: DigestIcon, ActiveIcon: DigestActiveIcon },
@@ -93,6 +104,7 @@ export function AppHeader() {
                 {location === PATHS.digest ? <DigestDateNav /> : null}
                 {isSettingsPath(location) ? <SettingsNav location={location} /> : null}
                 {location === PATHS.library ? <LibraryNav /> : null}
+                {location === PATHS.sources ? <SourcesNav /> : null}
                 <Frame
                     align="center"
                     colStart={{ base: 2, md: 3 }}
@@ -179,6 +191,19 @@ function LibraryNav() {
         <PageNav label="Library">
             {libraryViews.map(({ label, view }) => (
                 <PageTab current={selected === view} href={libraryHref(view)} key={view}>
+                    {label}
+                </PageTab>
+            ))}
+        </PageNav>
+    );
+}
+
+function SourcesNav() {
+    const selected = sourcesView(useSearch());
+    return (
+        <PageNav label="Sources">
+            {SOURCES_VIEWS.map(({ label, view }) => (
+                <PageTab current={selected === view} href={sourcesHref(view)} key={view}>
                     {label}
                 </PageTab>
             ))}

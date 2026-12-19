@@ -8,7 +8,7 @@ import { useAppLocation } from '@/hooks/use-app-location';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useNewsletterCommands } from '@/hooks/use-source-commands';
 import type { NewsletterSourceDetail, SourceEntry } from '@/hooks/use-sources';
-import { newsletterSourceHref, PATHS } from '@/lib/paths';
+import { newsletterSourceHref, sourcesHref } from '@/lib/paths';
 import { newsletterFacts, newsletterTitle } from '@/lib/source-display';
 
 type Props = { id: string; source?: NewsletterSourceDetail; entries?: SourceEntry[] };
@@ -20,10 +20,14 @@ export default function NewsletterSource({ id, source, entries }: Props) {
     useNewsletterCommands(source ?? null, refresh);
 
     return (
-        <SourceDetailPage>
+        <SourceDetailPage back={sourcesHref('newsletters')}>
             <Skeleton data={source} label="Loading this newsletter" sample={SAMPLE_NEWSLETTER}>
                 {(data) => (
-                    <NewsletterHeader onChanged={refresh} onRemoved={() => navigate(PATHS.sources)} source={data} />
+                    <NewsletterHeader
+                        onChanged={refresh}
+                        onRemoved={() => navigate(sourcesHref('newsletters'))}
+                        source={data}
+                    />
                 )}
             </Skeleton>
             <SourceEntries

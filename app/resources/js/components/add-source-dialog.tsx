@@ -241,7 +241,7 @@ function EditSheet({ root }: { root: Extract<Screen, { kind: 'edit' | 'newslette
     );
 }
 
-function SheetDrawer({
+export function SheetDrawer({
     open,
     saving,
     trigger,

@@ -4,9 +4,9 @@ import { IconArrowUp as CentralArrowUpIcon } from '@central-icons-react/round-ou
 import { IconBubbleText as CentralFeedbackIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconBubbleText';
 import { IconImages2 as CentralImageIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconImages2';
 import { IconArrowCornerDownLeft as CentralEnterIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowCornerDownLeft';
-import { IconArrowDownWall as CentralDownloadIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowDownWall';
+import { IconArrowInbox as CentralDownloadIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowInbox';
 import { IconArrowRight as CentralArrowRightIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowRight';
-import { IconArrowUpWall as CentralUploadIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowUpWall';
+import { IconArrowOutOfBox as CentralUploadIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconArrowOutOfBox';
 import { IconTag as CentralTagIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconTag';
 import { IconTrashCan as CentralTrashIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconTrashCan';
 import { IconBookmarkPlus as CentralBookmarkPlusIcon } from '@central-icons-react/round-outlined-radius-2-stroke-1.5/IconBookmarkPlus';

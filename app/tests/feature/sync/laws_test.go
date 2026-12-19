@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/factory"
+	"go.laravel.com/model"
 
 	"app/database/factories"
 	"app/lexicon"
@@ -67,6 +68,41 @@ func TestAStaleSaveListingKeepsASaveMirroredInTheSnapshotSecond(t *testing.T) {
 
 	if _, ok := readerSaves(t, client.Context(), user.ID)["3save"]; !ok {
 		t.Fatal("a save mirrored while the PDS was listed was deleted by the stale listing (law 2)")
+	}
+}
+
+func TestAStaleRecommendationsListingKeepsAListSavedDuringIt(t *testing.T) {
+	for _, save := range []string{"first save", "later save"} {
+		t.Run(save, func(t *testing.T) {
+			client := tests.New(t)
+			client.FreezeSecond()
+			_, user, pds := tests.SignIn(t, client)
+			if save == "later save" {
+				pds.Put(lexicon.Collection, lexicon.OwnCollection, recommendations())
+				syncWith(t, client, user, syncengine.Engine{})
+			}
+			repo := newHookedRepo()
+			repo.beforeList[lexicon.Collection] = func(ctx context.Context) {
+				now := date.Now(ctx)
+				_, err := db.Table("collections").UpsertSet(ctx, []db.Values{{
+					"user_id": user.ID, "rkey": lexicon.OwnCollection, "at_uri": "at://did:plc:reader/" + lexicon.Collection + "/" + lexicon.OwnCollection,
+					"cid": "bafysavedduringthesync", "items": db.NewJSON([]models.CollectionItem{}), "created_at": now, "updated_at": now,
+				}}, []string{"user_id", "rkey"}, db.Values{"cid": db.Excluded("cid"), "updated_at": db.Excluded("updated_at")})
+				if err != nil {
+					t.Error(err)
+				}
+			}
+
+			syncWith(t, client, user, syncengine.Engine{PDS: repo})
+
+			mirrored, err := model.Query[models.Collection]().WhereEq("user_id", user.ID).WhereEq("rkey", lexicon.OwnCollection).First(client.Context())
+			if err != nil {
+				t.Fatalf("the list saved while the PDS was listed is gone: %v (law 2)", err)
+			}
+			if mirrored.CID != "bafysavedduringthesync" {
+				t.Errorf("cid = %s, want the save made during the listing, not the stale listing's (law 2)", mirrored.CID)
+			}
+		})
 	}
 }
 

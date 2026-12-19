@@ -15,7 +15,7 @@ import type { SourceEntry } from '@/hooks/use-sources';
 import { entryHref, PATHS } from '@/lib/paths';
 import { formatDate } from '@/lib/source-display';
 
-export function SourceDetailPage({ children }: { children: ReactNode }) {
+export function SourceDetailPage({ back = PATHS.sources, children }: { back?: string; children: ReactNode }) {
     return (
         <Frame
             as="main"
@@ -26,7 +26,7 @@ export function SourceDetailPage({ children }: { children: ReactNode }) {
             width="full"
         >
             <Frame as="nav" align="start" aria-label="Source">
-                <BackLink href={PATHS.sources} label="Sources" />
+                <BackLink href={back} label="Sources" />
             </Frame>
             <Frame>{children}</Frame>
         </Frame>

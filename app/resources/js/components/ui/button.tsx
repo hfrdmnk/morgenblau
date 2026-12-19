@@ -3,6 +3,8 @@ import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from 'cn';
 
+import { LoadingIcon } from '@/components/icons';
+
 const raised =
     'raised relative bg-(--btn-surface) bg-linear-to-b from-(--btn-from) to-(--btn-surface) shadow-raised hover:from-(--btn-highlight) aria-expanded:from-(--btn-highlight)';
 
@@ -26,6 +28,7 @@ const buttonVariants = cva(
                 default: 'h-10 px-3.5',
                 sm: 'touch-hitbox h-8 rounded-sm px-2.5 text-xs',
                 text: 'touch-hitbox h-8 rounded-sm px-2.5 text-xs -ms-2.5 self-start',
+                'text-end': 'touch-hitbox h-8 rounded-sm px-2.5 text-xs -me-3.5',
                 lg: 'h-11 px-4',
                 icon: 'size-10',
                 'icon-sm': 'relative size-8 rounded-sm before:absolute before:-inset-1.5',
@@ -53,18 +56,36 @@ function Button({
     variant = 'default',
     size = 'default',
     hideOnTouch = false,
+    busy = false,
+    disabled,
+    children,
     ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { hideOnTouch?: boolean }) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { hideOnTouch?: boolean; busy?: boolean }) {
     return (
         <ButtonPrimitive
             data-slot="button"
+            aria-busy={busy || undefined}
+            disabled={busy || disabled}
             className={cn(
                 buttonVariants({ variant, size }),
                 hideOnTouch && 'hidden pointer-fine:inline-flex',
                 className,
             )}
             {...props}
-        />
+        >
+            {busy ? (
+                <span className="grid place-items-center">
+                    <span className="col-start-1 row-start-1 inline-flex items-center gap-1.5 opacity-0">
+                        {children}
+                    </span>
+                    <span className="col-start-1 row-start-1 inline-flex">
+                        <LoadingIcon spin />
+                    </span>
+                </span>
+            ) : (
+                children
+            )}
+        </ButtonPrimitive>
     );
 }
 

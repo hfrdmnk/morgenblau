@@ -36,7 +36,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if r.Header.Get("X-Inertia") != "" {
-		return inertia.Location("/")
+		return inertia.Location(readers.Landing(r))
 	}
 	return web.NoContent().WithHeader("Cache-Control", "no-store")
 }

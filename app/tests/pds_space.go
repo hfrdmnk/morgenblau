@@ -160,8 +160,11 @@ func (p *PDS) refused(w http.ResponseWriter) bool {
 		return false
 	}
 	name := "InternalServerError"
-	if p.refuseStatus == http.StatusTooManyRequests {
+	switch p.refuseStatus {
+	case http.StatusTooManyRequests:
 		name = "RateLimitExceeded"
+	case http.StatusForbidden:
+		name = "ScopeMissingError"
 	}
 	fail(w, p.refuseStatus, name)
 	return true

@@ -14,8 +14,8 @@ import type { AppProfile } from '@/types/inertia';
 
 const settingsIcons = {
     [PATHS.general]: SettingsIcon,
-    [PATHS.import]: UploadIcon,
-    [PATHS.export]: DownloadIcon,
+    [PATHS.import]: DownloadIcon,
+    [PATHS.export]: UploadIcon,
 } as const;
 
 export function AccountMenu({ profile }: { profile: AppProfile }) {

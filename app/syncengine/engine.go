@@ -35,6 +35,7 @@ type syncReceipt struct {
 	rss          *committed[models.Subscription]
 	standardfeed *committed[models.Subscription]
 	saves        *committed[models.Save]
+	collections  *committed[models.Collection]
 }
 
 func (e Engine) SyncReader(ctx context.Context, runID string) error {
@@ -87,7 +88,7 @@ func (e Engine) SyncReader(ctx context.Context, runID string) error {
 }
 
 func (e Engine) finishSync(ctx context.Context, runID string, r syncReceipt, err error) (bool, error) {
-	if err != nil || r.rss == nil || r.standardfeed == nil || r.saves == nil {
+	if err != nil || r.rss == nil || r.standardfeed == nil || r.saves == nil || r.collections == nil {
 		return closeSyncRun(ctx, runID, db.Values{"status": models.SyncRunFailed})
 	}
 	return closeSyncRun(ctx, runID, db.Values{"status": models.SyncRunDone})
@@ -150,10 +151,11 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 		return syncReceipt{}, err
 	}
 	var (
-		receipt  syncReceipt
-		added    []string
-		subsErr  error
-		savesErr error
+		receipt        syncReceipt
+		added          []string
+		subsErr        error
+		savesErr       error
+		collectionsErr error
 	)
 	err = task.Run(ctx,
 		func(ctx context.Context) error {
@@ -162,6 +164,10 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 		},
 		func(ctx context.Context) error {
 			receipt.saves, savesErr = e.reconcileSaves(ctx, user, sess)
+			return nil
+		},
+		func(ctx context.Context) error {
+			receipt.collections, collectionsErr = e.reconcileCollections(ctx, user, sess)
 			return nil
 		},
 	)
@@ -176,6 +182,14 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 	}
 	if savesErr != nil {
 		reconcileErrs = append(reconcileErrs, fmt.Errorf("saves reconcile: %w", savesErr))
+	}
+	if collectionsErr != nil {
+		reconcileErrs = append(reconcileErrs, fmt.Errorf("collections reconcile: %w", collectionsErr))
+	}
+	if subsErr == nil && collectionsErr == nil {
+		if err := e.dropUnfollowedRecommendations(ctx, user, sess); err != nil {
+			slog.WarnContext(ctx, "sync_user: recommendations still list unfollowed sources, the next sync retries", "user", user.ID, "err", err)
+		}
 	}
 	return receipt, errors.Join(reconcileErrs...)
 }

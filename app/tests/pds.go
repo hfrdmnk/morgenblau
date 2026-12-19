@@ -199,6 +199,13 @@ func (p *PDS) Put(collection, rkey string, record map[string]any) {
 	p.set(collection, rkey, record)
 }
 
+func (p *PDS) Delete(collection, rkey string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.rev++
+	delete(p.records[collection], rkey)
+}
+
 func (p *PDS) Records(collection string) map[string]map[string]any {
 	p.mu.Lock()
 	defer p.mu.Unlock()

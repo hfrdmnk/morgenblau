@@ -1,12 +1,15 @@
 package settings_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -144,6 +147,7 @@ func TestThePublicFollowingListRejectsUnknownFiltersLikeTheOldApp(t *testing.T) 
 		"/user/did:plc:reader/following.json?kind=podcast":     "kind must be one of rss, youtube, standardfeed",
 		"/user/did:plc:reader/following.json?excludeKind=blog": "kind must be one of rss, youtube, standardfeed",
 		"/user/did:plc:reader/following.json?primary=yes":      "primary must be true",
+		"/user/did:plc:reader/following.json?recommended=yes":  "recommended must be true",
 		"/user/did:plc:reader/following.opml?folders=flat":     "folders must be tags or none",
 	} {
 		res := client.Get(path).AssertBadRequest()
@@ -215,4 +219,54 @@ func TestGuestsCannotToggleAList(t *testing.T) {
 		t.Errorf("guest toggle = %d, want a redirect to the login route", res.Status)
 	}
 	res.AssertRedirectToRoute("login")
+}
+
+func TestRecommendedKeepsOnlyTheSourcesOnTheReadersOwnRecommendations(t *testing.T) {
+	client := publishedReader(t, true)
+	reader, err := model.Query[models.User]().WhereEq("did", readerDID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := func(path string) []string {
+		t.Helper()
+		var list struct{ Sources []struct{ Title string } }
+		if err := json.Unmarshal([]byte(client.Get(path).AssertOK().Body), &list); err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, s := range list.Sources {
+			out = append(out, s.Title)
+		}
+		return out
+	}
+	const path = "/user/did:plc:reader/following.json?recommended=true"
+
+	if got := titles(path); len(got) != 0 {
+		t.Errorf("titles = %v, want none from a reader without recommendations", got)
+	}
+
+	client.Create(factories.Collection.For(client.Create(factories.User), "user"), func(c *models.Collection) {
+		c.Items = db.NewJSON([]models.CollectionItem{{Kind: "rss", Key: "https://another.example.com/feed"}})
+	})
+	list := client.Create(factories.Collection.For(reader, "user"), func(c *models.Collection) {
+		c.Items = db.NewJSON([]models.CollectionItem{
+			{Kind: "rss", Key: "http://blog.example.com/feed.xml?a=1&b=2"},
+			{Kind: "rss", Key: "https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa"},
+			{Kind: "standardfeed", Key: publication},
+			{Kind: "rss", Key: "https://other.example.com/feed"},
+		})
+	})
+	if got, want := titles(path), []string{`Example & "Blog" <1>`, "Example Channel", "Example Publication"}; !slices.Equal(got, want) {
+		t.Errorf("titles = %v, want %v: the reader's recommended sources they follow, whatever the scheme, and nobody else's", got, want)
+	}
+	if got, want := titles(path+"&excludeKind=youtube"), []string{`Example & "Blog" <1>`, "Example Publication"}; !slices.Equal(got, want) {
+		t.Errorf("titles = %v, want %v combined with the other filters", got, want)
+	}
+
+	if _, err := db.Table("collections").WhereEq("id", list.ID).Update(client.Context(), db.Values{"hidden_at": time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(path); len(got) != 0 {
+		t.Errorf("titles = %v, want none once Morgenblau hid the list", got)
+	}
 }

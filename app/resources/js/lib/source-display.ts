@@ -34,7 +34,7 @@ export function newsletterTitle(source: { title: string; senderAddress: string }
 
 const labelOrder = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
-function initialOf(label: string): string {
+export function initialOf(label: string): string {
     const first = label.trim().normalize('NFD').charAt(0).toLocaleUpperCase();
     return /\p{L}/u.test(first) ? first : '#';
 }

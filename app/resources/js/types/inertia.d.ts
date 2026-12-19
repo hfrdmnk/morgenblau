@@ -32,6 +32,7 @@ declare module '@inertiajs/core' {
             importPlan?: ImportPlan;
             importFailure?: { provider: ListProvider; message: string };
             imported?: ImportBatch;
+            followed?: { followed: number; failed: string[] };
         };
     }
 }

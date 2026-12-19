@@ -1,6 +1,7 @@
 package factories
 
 import (
+	"go.laravel.com/db"
 	"go.laravel.com/factory"
 
 	"app/lexicon"
@@ -42,6 +43,15 @@ var Subscription = factory.New(func(fake *factory.Faker) models.Subscription {
 		AtURI: "at://did:plc:reader/" + lexicon.Subscription + "/" + rkey,
 	}
 }).For(User, "user").For(Feed, "feed")
+
+var Collection = factory.New(func(fake *factory.Faker) models.Collection {
+	return models.Collection{
+		Rkey:  lexicon.OwnCollection,
+		AtURI: "at://did:plc:curator/" + lexicon.Collection + "/" + lexicon.OwnCollection,
+		CID:   "bafyrei" + fake.Unique().Alphanumeric(20),
+		Items: db.NewJSON([]models.CollectionItem{}),
+	}
+}).For(User, "user")
 
 var Save = factory.New(func(fake *factory.Faker) models.Save {
 	rkey := fake.Unique().Alphanumeric(13)

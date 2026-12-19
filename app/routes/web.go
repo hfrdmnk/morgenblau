@@ -21,6 +21,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	settings(route, cfg)
 	admin(route, cfg)
 	public(route, cfg)
+	recommendationPages(route, cfg)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

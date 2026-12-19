@@ -17,6 +17,8 @@ type Repo interface {
 	DeleteRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string) error
 	GetLatestCommit(ctx context.Context, sess *atsession.Session, collection syntax.NSID) (string, error)
 	ApplyWritesIfCommit(ctx context.Context, sess *atsession.Session, writes []atprepo.RecordWrite, commit string) ([]*atprepo.RecordRef, error)
+	GetRecord(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey syntax.RecordKey) (*atprepo.ListedRecord, error)
+	PutRecordIfCID(ctx context.Context, sess *atsession.Session, collection syntax.NSID, rkey string, record map[string]any, cid string) (*atprepo.RecordRef, error)
 }
 
 type pdsSubscription struct {
@@ -29,6 +31,8 @@ type pdsSubscription struct {
 	Title       string
 	Primary     bool
 	Tags        []string
+	ViaURI      string
+	ViaCID      string
 }
 
 type pdsStandardSubscription struct {
@@ -117,12 +121,17 @@ func toSubscription(ctx context.Context, r atprepo.ListedRecord) (pdsSubscriptio
 	}
 	title, _ := r.Value["title"].(string)
 	primary, _ := r.Value["primary"].(bool)
+	via, _ := r.Value["via"].(map[string]any)
+	viaURI, _ := via["uri"].(string)
+	viaCID, _ := via["cid"].(string)
 	sub := pdsSubscription{
 		URI:     r.URI,
 		Rkey:    atprepo.RkeyFromATURI(r.URI),
 		Title:   title,
 		Primary: primary,
 		Tags:    stringSlice(r.Value["tags"]),
+		ViaURI:  viaURI,
+		ViaCID:  viaCID,
 	}
 	switch source["$type"] {
 	case lexicon.SourceRSS:

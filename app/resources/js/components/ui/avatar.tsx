@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 
 import { cn } from 'cn';
 
-const sizes = { sm: 'size-7', md: 'size-8', lg: 'size-10', xl: 'size-14' };
+const sizes = { xs: 'size-6', sm: 'size-7', md: 'size-8', lg: 'size-10', xl: 'size-14' };
 
 function Avatar({
     size = 'md',

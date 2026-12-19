@@ -38,6 +38,7 @@ type NewSubscription struct {
 	SiteURL     string
 	Primary     bool
 	Tags        []string
+	Via         *atprepo.RecordRef
 }
 
 type Subscribed struct {
@@ -64,6 +65,8 @@ type subscriptionRow struct {
 	Tags        db.JSON[[]string]
 	CreatedAt   time.Time
 	SiteURL     *string
+	ViaURI      *string `db:"via_uri"`
+	ViaCID      *string `db:"via_cid"`
 }
 
 type createdSubscription struct {
@@ -81,7 +84,7 @@ func Subscribe(ctx context.Context, reader *models.User, sess *atsession.Session
 	}
 	isStandard := in.Publication != ""
 	if isStandard && !scopes.HasStandardSubscriptionWrite(sess) {
-		return Subscribed{}, reauthRequired()
+		return Subscribed{}, reauthRequired(reauthForSubscriptions)
 	}
 
 	now := date.Now(ctx).UTC()
@@ -132,6 +135,8 @@ func Subscribe(ctx context.Context, reader *models.User, sess *atsession.Session
 				Title:       nilIfEmpty(in.Title),
 				IsPrimary:   in.Primary,
 				Tags:        db.NewJSON(tagList),
+				ViaURI:      viaURI(in.Via),
+				ViaCID:      viaCID(in.Via),
 				CreatedAt:   now,
 				UpdatedAt:   now,
 			})
@@ -152,7 +157,7 @@ func Subscribe(ctx context.Context, reader *models.User, sess *atsession.Session
 }
 
 func rssCommit(ctx context.Context, sess *atsession.Session, repo pds.Repo, key, createdAt string, in NewSubscription, tagList []string) (func() (createdSubscription, error), error) {
-	record := subscriptionRecord(sourceUnion(KindRSS, key, in.SiteURL), createdAt, in.Title, in.Primary, tagList)
+	record := withVia(subscriptionRecord(sourceUnion(KindRSS, key, in.SiteURL), createdAt, in.Title, in.Primary, tagList), in.Via)
 	if err := lexicon.ValidateRecord(lexicon.Subscription, record); err != nil {
 		slog.WarnContext(ctx, "subscribe: record failed lexicon validation", "err", err)
 		return nil, invalidRecord()
@@ -168,8 +173,8 @@ func rssCommit(ctx context.Context, sess *atsession.Session, repo pds.Repo, key,
 }
 
 func standardCommit(ctx context.Context, sess *atsession.Session, repo pds.Repo, publication, createdAt string, in *NewSubscription, tagList *[]string) (func() (createdSubscription, error), error) {
-	customized := in.Title != "" || in.Primary || len(*tagList) > 0
-	sidecar := subscriptionRecord(sourceUnion(KindStandard, publication, ""), createdAt, in.Title, in.Primary, *tagList)
+	customized := in.Title != "" || in.Primary || len(*tagList) > 0 || in.Via != nil
+	sidecar := withVia(subscriptionRecord(sourceUnion(KindStandard, publication, ""), createdAt, in.Title, in.Primary, *tagList), in.Via)
 	if customized {
 		if err := lexicon.ValidateRecord(lexicon.Subscription, sidecar); err != nil {
 			slog.WarnContext(ctx, "subscribe: sidecar failed lexicon validation", "err", err)
@@ -335,7 +340,7 @@ func EditSubscription(ctx context.Context, reader *models.User, sess *atsession.
 	now := date.Now(ctx).UTC()
 	createdAt := row.CreatedAt.UTC().Format(time.RFC3339)
 	if row.Kind == KindStandard {
-		record := subscriptionRecord(sourceUnion(KindStandard, row.FeedURL, ""), createdAt, deref(newTitle), newPrimary, newTags)
+		record := withVia(subscriptionRecord(sourceUnion(KindStandard, row.FeedURL, ""), createdAt, deref(newTitle), newPrimary, newTags), row.via())
 		record["updatedAt"] = now.Format(time.RFC3339)
 		if err := lexicon.ValidateRecord(lexicon.Subscription, record); err != nil {
 			slog.WarnContext(ctx, "edit subscription: sidecar record failed lexicon validation", "err", err)
@@ -363,7 +368,7 @@ func EditSubscription(ctx context.Context, reader *models.User, sess *atsession.
 	if channel := feedfinder.YouTubeChannelURL(newFeedURL); feedChanged && siteURL == "" && channel != "" && channel == feedfinder.YouTubeChannelURL(row.FeedURL) {
 		siteURL = deref(row.SiteURL)
 	}
-	record := subscriptionRecord(sourceUnion(KindRSS, newFeedURL, siteURL), createdAt, deref(newTitle), newPrimary, newTags)
+	record := withVia(subscriptionRecord(sourceUnion(KindRSS, newFeedURL, siteURL), createdAt, deref(newTitle), newPrimary, newTags), row.via())
 	record["updatedAt"] = now.Format(time.RFC3339)
 	if err := lexicon.ValidateRecord(lexicon.Subscription, record); err != nil {
 		slog.WarnContext(ctx, "edit subscription: record failed lexicon validation", "err", err)
@@ -408,7 +413,7 @@ func Unsubscribe(ctx context.Context, reader *models.User, sess *atsession.Sessi
 		return notFound()
 	}
 	if row.Kind == KindStandard && !scopes.HasStandardSubscriptionWrite(sess) {
-		return reauthRequired()
+		return reauthRequired(reauthForSubscriptions)
 	}
 	_, err = pds.CommitThenMirror(ctx, reader, "unsubscribe", func() (struct{}, error) {
 		if row.Kind == KindStandard {
@@ -425,7 +430,11 @@ func Unsubscribe(ctx context.Context, reader *models.User, sess *atsession.Sessi
 			return err
 		})
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	dropFromRecommendations(ctx, reader.ID, row.FeedURL)
+	return nil
 }
 
 func subscriptionRecord(source map[string]any, createdAt, title string, primary bool, tagList []string) map[string]any {
@@ -440,6 +449,34 @@ func subscriptionRecord(source map[string]any, createdAt, title string, primary 
 		record["tags"] = tagList
 	}
 	return record
+}
+
+func withVia(record map[string]any, via *atprepo.RecordRef) map[string]any {
+	if via != nil {
+		record["via"] = map[string]any{"uri": via.URI, "cid": via.CID}
+	}
+	return record
+}
+
+func viaURI(via *atprepo.RecordRef) *string {
+	if via == nil {
+		return nil
+	}
+	return &via.URI
+}
+
+func viaCID(via *atprepo.RecordRef) *string {
+	if via == nil {
+		return nil
+	}
+	return &via.CID
+}
+
+func (row subscriptionRow) via() *atprepo.RecordRef {
+	if row.ViaURI == nil || row.ViaCID == nil {
+		return nil
+	}
+	return &atprepo.RecordRef{URI: *row.ViaURI, CID: *row.ViaCID}
 }
 
 func sidecarMetadata(record map[string]any) (string, bool, []string) {
@@ -462,7 +499,7 @@ func sidecarMetadata(record map[string]any) (string, bool, []string) {
 func subscriptionsWithFeed(userID int64) *db.Query {
 	return db.Table("subscriptions as s").
 		Join("feeds as f", "f.id", "=", "s.feed_id").
-		Select("s.rkey", "s.at_uri", "s.feed_id", "f.feed_url", "s.kind", "s.sidecar_rkey", "s.title", "s.is_primary", "s.tags", "s.created_at", "f.site_url").
+		Select("s.rkey", "s.at_uri", "s.feed_id", "f.feed_url", "s.kind", "s.sidecar_rkey", "s.title", "s.is_primary", "s.tags", "s.created_at", "f.site_url", "s.via_uri", "s.via_cid").
 		WhereEq("s.user_id", userID)
 }
 
@@ -575,6 +612,8 @@ func upsertSubscription(ctx context.Context, sub models.Subscription) error {
 			"title":        sub.Title,
 			"is_primary":   sub.IsPrimary,
 			"tags":         sub.Tags,
+			"via_uri":      sub.ViaURI,
+			"via_cid":      sub.ViaCID,
 			"created_at":   sub.CreatedAt,
 			"updated_at":   sub.UpdatedAt,
 		}},

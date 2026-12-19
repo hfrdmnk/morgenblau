@@ -5,6 +5,7 @@ import (
 	"go.laravel.com/routing"
 
 	"app/handlers/articlepreviews"
+	"app/handlers/recommendations"
 	"app/handlers/siteprofiles"
 	"app/handlers/sourcecandidates"
 	"app/handlers/sourcefeeds"
@@ -31,6 +32,7 @@ func sources(route *routing.Router, cfg *config.Config) {
 
 	commit := reader.Middleware(readers.HoldSession{}, pds.OneCommitPerRequest{})
 	commit.Post("/sources", subscriptions.Store).Name("subscriptions.store")
+	commit.Put("/sources/recommendations", recommendations.Update)
 	commit.Patch("/sources/{rkey}", subscriptions.Update).Name("subscriptions.update")
 	commit.Delete("/sources/{rkey}", subscriptions.Destroy).Name("subscriptions.destroy")
 }

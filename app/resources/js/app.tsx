@@ -15,7 +15,7 @@ const pages = import.meta.glob<PageModule>(['./pages/**/*.tsx', '!./pages/**/*.t
 });
 const devPages = import.meta.env.DEV ? import.meta.glob<PageModule>('./pages/Dev/*.tsx') : {};
 
-const PAGES_WITHOUT_SHELL = new Set(['Auth/Login', 'Entries/Show', 'Dev/Styleguide']);
+const PAGES_WITHOUT_SHELL = new Set(['Auth/Login', 'Entries/Show', 'Dev/Styleguide', 'Recommendations/Show']);
 
 registerSW({ immediate: true });
 http.onRequest((config) => ({ ...config, headers: { ...config.headers, 'X-Timezone': readerTimezone() } }));

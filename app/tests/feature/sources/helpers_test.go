@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	curatorDID  = "did:plc:curator"
 	publication = "at://did:plc:publisher/site.standard.publication/3pub"
 	seededAt    = "2026-01-02T03:04:05Z"
 )
@@ -68,6 +69,18 @@ func seedPublication(t *testing.T, client *laraveltest.Client, user models.User,
 	}}, states...)...)
 }
 
+func seedRecommendations(t *testing.T, client *laraveltest.Client, feedURLs ...string) {
+	t.Helper()
+	curator := client.Create(factories.User, func(u *models.User) { u.DID = curatorDID })
+	items := make([]models.CollectionItem, 0, len(feedURLs))
+	for _, feedURL := range feedURLs {
+		feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.Kind = feedURL, "rss" })
+		client.Create(factories.Subscription.For(curator, "user").For(feed, "feed"), func(s *models.Subscription) { s.Kind = "rss" })
+		items = append(items, models.CollectionItem{Kind: "rss", Key: feedURL})
+	}
+	client.Create(factories.Collection.For(curator, "user"), func(c *models.Collection) { c.Items = db.NewJSON(items) })
+}
+
 func follow(t *testing.T, reader *laraveltest.Client, method, path string, body any) *webtest.Response {
 	t.Helper()
 	return tests.InertiaJSON(t, reader.From("http://localhost/sources").WithHeader("X-Inertia-Version", tests.AssetVersion(reader, "/sources")), method, path, body)
@@ -90,7 +103,7 @@ func signInWithScopes(t *testing.T, client *laraveltest.Client, pds *tests.PDS, 
 func snapshot(t *testing.T, client *laraveltest.Client) string {
 	t.Helper()
 	var out bytes.Buffer
-	for _, table := range []string{"feeds", "subscriptions", "saves", "sync_runs"} {
+	for _, table := range []string{"feeds", "subscriptions", "saves", "collections", "sync_runs"} {
 		rows, err := db.Select[string](client.Context(), `SELECT COALESCE(json_agg(t ORDER BY t::text)::text, '[]') FROM `+table+` t`)
 		if err != nil {
 			t.Fatal(err)
@@ -107,6 +120,7 @@ func failMirrors(t *testing.T, client *laraveltest.Client) {
 		`CREATE TRIGGER fail_feeds BEFORE INSERT OR UPDATE OR DELETE ON feeds FOR EACH ROW EXECUTE FUNCTION fail_mirror()`,
 		`CREATE TRIGGER fail_subscriptions BEFORE INSERT OR UPDATE OR DELETE ON subscriptions FOR EACH ROW EXECUTE FUNCTION fail_mirror()`,
 		`CREATE TRIGGER fail_saves BEFORE INSERT OR UPDATE OR DELETE ON saves FOR EACH ROW EXECUTE FUNCTION fail_mirror()`,
+		`CREATE TRIGGER fail_collections BEFORE INSERT OR UPDATE OR DELETE ON collections FOR EACH ROW EXECUTE FUNCTION fail_mirror()`,
 	}
 	for _, statement := range statements {
 		if _, err := db.Exec(client.Context(), statement); err != nil {

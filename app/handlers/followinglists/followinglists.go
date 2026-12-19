@@ -51,7 +51,15 @@ func Show(format string) web.Handler {
 		if !published {
 			return jsonDocument(http.StatusNotFound, envelope{"not_found", "not found"})
 		}
-		keep, folders, problem := filter(r.URL.Query(), format)
+		query := r.URL.Query()
+		recommended := func(actions.PublicSource) bool { return true }
+		if query.Get("recommended") == "true" {
+			if recommended, err = actions.IsRecommendedBy(r, did.String()); err != nil {
+				laravel.Report(r, fmt.Errorf("public following: recommendations of %s: %w", did, err))
+				return jsonDocument(http.StatusInternalServerError, envelope{"internal_error", "internal error"})
+			}
+		}
+		keep, folders, problem := filter(query, format, recommended)
 		if problem != "" {
 			return jsonDocument(http.StatusBadRequest, envelope{"invalid_request", problem})
 		}
@@ -92,7 +100,7 @@ func Update(r *web.Request) *web.Response {
 	return web.Back()
 }
 
-func filter(q url.Values, format string) (keep func(actions.PublicSource) bool, folders bool, problem string) {
+func filter(q url.Values, format string, recommended func(actions.PublicSource) bool) (keep func(actions.PublicSource) bool, folders bool, problem string) {
 	onlyTags, skipTags := values(q, "tag"), values(q, "excludeTag")
 	onlyKinds, skipKinds := values(q, "kind"), values(q, "excludeKind")
 	for _, kind := range append(slices.Clone(onlyKinds), skipKinds...) {
@@ -103,6 +111,9 @@ func filter(q url.Values, format string) (keep func(actions.PublicSource) bool, 
 	primary := q.Get("primary")
 	if primary != "" && primary != "true" {
 		return nil, false, "primary must be true"
+	}
+	if value := q.Get("recommended"); value != "" && value != "true" {
+		return nil, false, "recommended must be true"
 	}
 	folders = true
 	if format == OPML {
@@ -120,7 +131,7 @@ func filter(q url.Values, format string) (keep func(actions.PublicSource) bool, 
 	return func(s actions.PublicSource) bool {
 		return (len(onlyTags) == 0 || hasTag(s, onlyTags)) && !hasTag(s, skipTags) &&
 			(len(onlyKinds) == 0 || slices.Contains(onlyKinds, s.Kind)) && !slices.Contains(skipKinds, s.Kind) &&
-			(primary == "" || s.Primary)
+			(primary == "" || s.Primary) && recommended(s)
 	}, folders, ""
 }
 

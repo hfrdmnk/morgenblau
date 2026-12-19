@@ -63,8 +63,9 @@ func TestTheSourcesPageListsTheReadersSourcesByTitle(t *testing.T) {
 	if len(sources) != 2 || sources[0]["title"] != "Alpha" || sources[1]["title"] != "Beta" {
 		t.Errorf("sources = %v, want the reader's own, by title with the catalog title as fallback", sources)
 	}
-	res.AssertProp("newsletters", map[string]any{"active": []any{}, "stopped": []any{}})
 	res.AssertProp("pendingFetches", 0)
+	res.AssertPropMissing("newsletters")
+	reader.Get("/sources?view=newsletters").AssertOK().AssertProp("newsletters", map[string]any{"active": []any{}, "stopped": []any{}})
 }
 
 func TestAPublicationFallsBackToItsCatalogTitle(t *testing.T) {

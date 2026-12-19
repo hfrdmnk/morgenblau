@@ -5,6 +5,7 @@ import { AddSourceActions, EditNewsletterSheet, EditSourceSheet } from '@/compon
 import { FeedHealth, GeneratedNote } from '@/components/feed-health';
 import { ItemList, ListItem } from '@/components/item-list';
 import { NewsletterAddressField } from '@/components/newsletter-address';
+import { RecommendationsEditor, type RecommendationsDraft } from '@/components/recommendations-editor';
 import { EmptyState } from '@/components/status-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageSection } from '@/components/page-section';
@@ -12,10 +13,11 @@ import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { GeneratedMark, PrimaryMark } from '@/components/ui/source-mark';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useSearch } from '@/hooks/use-app-location';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useSourcePolling } from '@/hooks/use-source-polling';
 import type { FeedSource, NewsletterSource } from '@/hooks/use-sources';
-import { newsletterSourceHref, sourceHref } from '@/lib/paths';
+import { newsletterSourceHref, sourceHref, sourcesView } from '@/lib/paths';
 import { displayURL, groupByInitial } from '@/lib/source-display';
 
 type RemovedFocus = RefObject<HTMLHeadingElement | null>;
@@ -25,8 +27,11 @@ type Newsletters = { active: NewsletterSource[]; stopped: NewsletterSource[] };
 type SourcesProps = {
     sources?: FeedSource[];
     newsletters?: Newsletters;
+    recommendations?: RecommendationsDraft;
     pendingFetches?: number;
 };
+
+const VIEW_TITLES = { feeds: 'Feeds', newsletters: 'Newsletters', recommendations: 'Recommendations' } as const;
 
 const FEED_PROPS = ['sources', 'pendingFetches'];
 
@@ -38,10 +43,11 @@ function reloadNewsletters() {
     router.reload({ only: ['newsletters'] });
 }
 
-export default function Sources({ sources, newsletters, pendingFetches = 0 }: SourcesProps) {
+export default function Sources({ sources, newsletters, recommendations, pendingFetches = 0 }: SourcesProps) {
     const heading = useRef<HTMLHeadingElement>(null);
+    const view = sourcesView(useSearch());
     useSourcePolling(pendingFetches, sources ?? [], FEED_PROPS);
-    useDocumentTitle('Sources');
+    useDocumentTitle(VIEW_TITLES[view]);
     return (
         <Frame
             as="main"
@@ -53,21 +59,13 @@ export default function Sources({ sources, newsletters, pendingFetches = 0 }: So
             width="full"
         >
             <Text as="h1" visuallyHidden ref={heading} tabIndex={-1}>
-                Sources
+                {VIEW_TITLES[view]}
             </Text>
-            {sources && newsletters && sources.length + newsletters.active.length + newsletters.stopped.length === 0 ? (
-                <EmptyState
-                    symbol="streams"
-                    title="No sources yet."
-                    description="Feeds you add and newsletters sent to your private address show up here."
-                    action={<AddSourceActions add="Add your first source" />}
-                />
-            ) : (
-                <TooltipProvider>
-                    <FeedList feeds={sources} removedFocus={heading} />
-                    <NewsletterList newsletters={newsletters} removedFocus={heading} />
-                </TooltipProvider>
-            )}
+            <TooltipProvider>
+                {view === 'feeds' ? <FeedList feeds={sources} removedFocus={heading} /> : null}
+                {view === 'newsletters' ? <NewsletterList newsletters={newsletters} removedFocus={heading} /> : null}
+                {view === 'recommendations' ? <RecommendationsEditor draft={recommendations} feeds={sources} /> : null}
+            </TooltipProvider>
         </Frame>
     );
 }
