@@ -26,6 +26,7 @@ const buttonVariants = cva(
                 default: 'h-10 px-3.5',
                 sm: 'touch-hitbox h-8 rounded-sm px-2.5 text-xs',
                 text: 'touch-hitbox h-8 rounded-sm px-2.5 text-xs -ms-2.5 self-start',
+                'text-end': 'touch-hitbox h-8 rounded-sm px-2.5 text-xs -me-3.5',
                 lg: 'h-11 px-4',
                 icon: 'size-10',
                 'icon-sm': 'relative size-8 rounded-sm before:absolute before:-inset-1.5',

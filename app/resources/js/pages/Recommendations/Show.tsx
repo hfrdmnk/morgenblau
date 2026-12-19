@@ -97,21 +97,16 @@ function RecommendationList({ did, recommendations }: { did: string; recommendat
             <Frame gap="5xl">
                 <ListHeader did={did} recommendations={recommendations} signedIn={signedIn} />
                 <Frame as="section" aria-labelledby="sources-title" gap="2xl">
-                    <Frame
-                        align={{ base: 'start', sm: 'start' }}
-                        direction={{ base: 'column', sm: 'row' }}
-                        gap="m"
-                        justify={{ sm: 'between' }}
-                    >
-                        <Frame gap="2xs">
+                    <Frame gap="2xs">
+                        <Frame align="center" direction="row" gap="m" justify="between">
                             <Text as="h2" id="sources-title" weight="medium" tone="muted">
                                 {count} {count === 1 ? 'source' : 'sources'}
                             </Text>
-                            <Text size="sm" tone="subtle">
-                                Follow a source and its new posts arrive in your daily digest on Morgenblau.
-                            </Text>
+                            <SortMenu sort={sort} onSortChange={setSort} />
                         </Frame>
-                        <SortMenu sort={sort} onSortChange={setSort} />
+                        <Text size="sm" tone="subtle">
+                            Follow a source and its new posts arrive in your daily digest on Morgenblau.
+                        </Text>
                     </Frame>
                     <ItemList>
                         {sorted(recommendations.sources, sort).map((source) => (
@@ -258,7 +253,7 @@ function SortMenu({ sort, onSortChange }: { sort: Sort; onSortChange: (sort: Sor
     const current = SORTS.find((choice) => choice.sort === sort)?.label;
     return (
         <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger render={<Button aria-label={`Sort: ${current}`} size="sm" variant="quiet" />}>
+            <PopoverTrigger render={<Button aria-label={`Sort: ${current}`} size="text-end" variant="quiet" />}>
                 Sort:
                 <Text as="span" size="xs" tone="foreground" weight="medium">
                     {current}
