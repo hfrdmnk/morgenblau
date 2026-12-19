@@ -75,11 +75,7 @@ function Editor({ feeds, draft, profile }: Loaded) {
         description: draft.description ?? '',
         selected: draft.selected,
     });
-    const [saved, setSaved] = useState(false);
-    const change = (next: Partial<Fields>) => {
-        setFields({ ...fields, ...next });
-        setSaved(false);
-    };
+    const change = (next: Partial<Fields>) => setFields({ ...fields, ...next });
     const chosen =
         draft.selected.length === fields.selected.length &&
         fields.selected.every((key) => draft.selected.includes(key));
@@ -101,13 +97,7 @@ function Editor({ feeds, draft, profile }: Loaded) {
                     identityOnPhones={false}
                     actions={
                         <Frame align="center" direction="row" gap="s">
-                            <SaveAction
-                                dirty={dirty}
-                                draft={draft}
-                                fields={fields}
-                                onSaved={() => setSaved(true)}
-                                saved={saved}
-                            />
+                            <SaveAction dirty={dirty} draft={draft} fields={fields} />
                             <DetailsSheet fields={fields} onChange={change} profile={profile} />
                         </Frame>
                     }
@@ -427,19 +417,7 @@ function SourceChoice({ feed }: { feed: FeedSource }) {
     );
 }
 
-function SaveAction({
-    draft,
-    fields,
-    dirty,
-    saved,
-    onSaved,
-}: {
-    draft: RecommendationsDraft;
-    fields: Fields;
-    dirty: boolean;
-    saved: boolean;
-    onSaved: () => void;
-}) {
+function SaveAction({ draft, fields, dirty }: { draft: RecommendationsDraft; fields: Fields; dirty: boolean }) {
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const publishing = !draft.published && fields.selected.length > 0;
@@ -448,22 +426,16 @@ function SaveAction({
         const done = await save(fields);
         setBusy(false);
         setConfirming(false);
-        if (done) onSaved();
+        if (done) toast.success(publishing ? 'Recommendations published' : 'Recommendations saved');
     };
     return (
         <>
-            <Button disabled={!dirty || busy} onClick={() => (publishing ? setConfirming(true) : void run())}>
-                {saved && !dirty ? (
-                    <>
-                        <CheckIcon /> Saved
-                    </>
-                ) : busy ? (
-                    'Saving…'
-                ) : draft.published || (dirty && !publishing) ? (
-                    'Save'
-                ) : (
-                    'Save and publish'
-                )}
+            <Button
+                busy={busy && !confirming}
+                disabled={!dirty}
+                onClick={() => (publishing ? setConfirming(true) : void run())}
+            >
+                {draft.published || (dirty && !publishing) ? 'Save' : 'Save and publish'}
             </Button>
             <PublishDialog
                 busy={busy}
@@ -507,8 +479,8 @@ function PublishDialog({
                         <Dialog.Close disabled={busy} ref={cancel} render={<Button variant="ghost" />}>
                             Cancel
                         </Dialog.Close>
-                        <Button disabled={busy} onClick={onPublish}>
-                            {busy ? 'Publishing…' : 'Publish'}
+                        <Button busy={busy} onClick={onPublish}>
+                            Publish
                         </Button>
                     </>
                 }

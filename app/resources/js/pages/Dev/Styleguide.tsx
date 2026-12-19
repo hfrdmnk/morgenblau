@@ -353,6 +353,9 @@ function ButtonSpecimens() {
                             <Button size="sm" variant={variant} disabled>
                                 Disabled
                             </Button>
+                            <Button size="sm" variant={variant} busy>
+                                Busy
+                            </Button>
                         </Frame>
                     </Frame>
                 ))}

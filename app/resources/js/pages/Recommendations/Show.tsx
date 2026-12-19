@@ -317,7 +317,7 @@ function FollowButton({ did, source }: { did: string; source: RecommendedSource 
     return (
         <Button
             aria-label={`Follow ${source.title}`}
-            disabled={busy}
+            busy={busy}
             onClick={() => {
                 setBusy(true);
                 void follow(did, [source.key], `Couldn’t follow ${source.title}. Try again.`).finally(() =>
@@ -369,7 +369,7 @@ function FollowAll({ did, sources }: { did: string; sources: RecommendedSource[]
                             Cancel
                         </Dialog.Close>
                         <Button
-                            disabled={busy}
+                            busy={busy}
                             onClick={() => {
                                 setBusy(true);
                                 void follow(
@@ -382,7 +382,7 @@ function FollowAll({ did, sources }: { did: string; sources: RecommendedSource[]
                                 });
                             }}
                         >
-                            {busy ? 'Following…' : 'Follow sources'}
+                            Follow sources
                         </Button>
                     </>
                 }
@@ -397,7 +397,12 @@ async function follow(did: string, sources: string[], failure: string): Promise<
             data: { sources },
             only: ['recommendations'],
         });
-        const failed = page.flash.followed?.failed ?? [];
+        const { followed = 0, failed = [] } = page.flash.followed ?? {};
+        if (followed) {
+            toast.success(followed === 1 ? 'Source added' : `${followed} sources added`, {
+                description: `Morgenblau is fetching ${followed === 1 ? 'its' : 'their'} latest posts.`,
+            });
+        }
         if (failed.length) toast.error(`Couldn’t follow ${failed.join(', ')}. Try again.`);
         return true;
     } catch (error) {

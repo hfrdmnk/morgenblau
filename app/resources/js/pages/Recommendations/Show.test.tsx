@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { toast } from 'sonner';
 
 import { animateWithoutWebAnimations } from '../../test/web-animations';
 
@@ -48,12 +49,14 @@ const recommendations = {
 async function render(
     props: Partial<typeof recommendations> & { name?: string; description?: string } = {},
     signedIn = false,
+    answer?: NonNullable<Parameters<typeof renderPage>[1]>['answer'],
 ) {
     const page = await renderPage(
         () => <ShowRecommendations did={did} recommendations={{ ...recommendations, ...props }} />,
         {
             url,
             user: signedIn ? reader : null,
+            answer,
         },
     );
     unmount = page.unmount;
@@ -95,7 +98,8 @@ test('a list with its own title shows it and its description', async () => {
 });
 
 test('a signed-in reader follows a source from the list and sees what they already follow', async () => {
-    const page = await render({}, true);
+    const added = spyOn(toast, 'success').mockImplementation(() => 0);
+    const page = await render({}, true, (page) => ({ ...page, flash: { followed: { followed: 1, failed: [] } } }));
 
     const bravo = [...page.container.querySelectorAll('li')].find((row) => row.textContent?.includes('Bravo'));
     expect(bravo?.textContent).toContain('Following');
@@ -107,6 +111,9 @@ test('a signed-in reader follows a source from the list and sees what they alrea
         url: `${url}/follows`,
         data: { sources: ['https://alpha.example.com/feed.xml'] },
     });
+    const [message] = added.mock.calls.at(-1) ?? [];
+    added.mockRestore();
+    expect(message).toBe('Source added');
 });
 
 test('visitors sort the list without changing what it holds', async () => {

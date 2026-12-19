@@ -164,6 +164,7 @@ async function type(input: HTMLInputElement, value: string) {
 }
 
 test('a curator confirms before their first selection goes public, and saves the list it shows', async () => {
+    const saved = spyOn(toast, 'success').mockImplementation(() => 0);
     const container = await renderEditor({ selected: [], published: false });
     expect(button('Save and publish')?.disabled).toBe(true);
 
@@ -190,9 +191,13 @@ test('a curator confirms before their first selection goes public, and saves the
             data: { name: 'Slow Web Picks', description: '', sources: ['https://journal.example.com/feed.xml'] },
         },
     ]);
+    const [message] = saved.mock.calls.at(-1) ?? [];
+    saved.mockRestore();
+    expect(message).toBe('Recommendations published');
 });
 
 test('a published list goes offline when the curator clears it, without asking again', async () => {
+    const saved = spyOn(toast, 'success').mockImplementation(() => 0);
     const container = await renderEditor({ selected: [feed.feedUrl], published: true });
 
     await click(
@@ -206,4 +211,7 @@ test('a published list goes offline when the curator clears it, without asking a
     expect(visits.filter(({ method }) => method === 'put')).toEqual([
         { method: 'put', url: '/sources/recommendations', data: { name: '', description: '', sources: [] } },
     ]);
+    const [message] = saved.mock.calls.at(-1) ?? [];
+    saved.mockRestore();
+    expect(message).toBe('Recommendations saved');
 });
