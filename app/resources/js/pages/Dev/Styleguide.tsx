@@ -18,6 +18,7 @@ import { ItemList, ListItem } from '@/components/item-list';
 import { EmptyState, ErrorState, LoadingState } from '@/components/status-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CheckboxRow } from '@/components/ui/checkbox';
 import {
     Card,
     CardAction,
@@ -50,6 +51,7 @@ import {
 import { StateSymbol } from '@/components/ui/state-symbol';
 import { PostList } from '@/components/ui/post-list';
 import { ProgressBar } from '@/components/ui/progress-bar';
+import { SlotStrip } from '@/components/ui/slot-strip';
 import { SpecimenAside, SpecimenStrip, StateSpecimen, Swatch, ThemeScope } from '@/components/ui/specimen';
 import { Textarea } from '@/components/ui/textarea';
 import { Frame } from '@/design/frame';
@@ -469,6 +471,29 @@ function FormSpecimens() {
             <Field label="Note">
                 <Textarea placeholder="Add a short note" />
             </Field>
+            <Frame gap="m">
+                <CheckboxRow defaultChecked>
+                    <Text as="span" display="block">
+                        Checkbox row, ticked
+                    </Text>
+                </CheckboxRow>
+                <CheckboxRow>
+                    <Text as="span" display="block">
+                        Checkbox row
+                    </Text>
+                </CheckboxRow>
+                <CheckboxRow disabled>
+                    <Text as="span" display="block">
+                        Checkbox row, disabled
+                    </Text>
+                </CheckboxRow>
+            </Frame>
+            <Frame gap="xs" justify="center">
+                <SlotStrip icons={[null, null, null]} />
+                <Text size="xs" tone="subtle">
+                    Slot strip: three of 25 taken
+                </Text>
+            </Frame>
         </Frame>
     );
 }

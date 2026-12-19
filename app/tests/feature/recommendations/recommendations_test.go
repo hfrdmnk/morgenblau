@@ -224,3 +224,35 @@ func TestAListTitledByItsCuratorKeepsThatTitleOnThePageAndInOPML(t *testing.T) {
 		t.Errorf("OPML title missing the list's own title:\n%s", body)
 	}
 }
+
+func TestTheCuratorPublishesTheirListAndTakesItOfflineByEmptyingIt(t *testing.T) {
+	c := curate(t)
+	curator := c.pds.SignIn(t, c.client, c.curator)
+	editor := "/sources?view=recommendations"
+	version := tests.AssetVersion(curator, editor)
+	save := func(body map[string]any) {
+		tests.InertiaJSON(t, curator.WithoutRedirects().From("http://localhost"+editor).WithHeader("X-Inertia-Version", version), http.MethodPut, "/sources/recommendations", body).AssertRedirect(editor)
+	}
+
+	draft := curator.Get(editor).AssertOK().AssertInertia("Sources/Index").AssertProp("recommendations.published", true)
+	if got := draft.Prop[[]string]("recommendations.selected"); strings.Join(got, ",") != "https://blog.example.com/feed.xml,https://www.youtube.com/feeds/videos.xml?channel_id=UCaaaaaaaaaaaaaaaaaaaaaa,"+publication {
+		t.Errorf("selected = %v, want the listed sources the curator still follows, keyed by the feed they follow", got)
+	}
+
+	save(map[string]any{"name": " Slow Web Picks ", "description": "Blogs that post rarely.", "sources": []string{"https://kept.example.com/feed.xml", publication}})
+	record := c.pds.Records(lexicon.Collection)[lexicon.OwnCollection]
+	if record["name"] != "Slow Web Picks" || len(record["items"].([]any)) != 2 {
+		t.Fatalf("record = %v, want the trimmed title and the two chosen sources", record)
+	}
+	got := keys(c.client.Get(page).AssertOK().AssertProp("recommendations.name", "Slow Web Picks").Prop[[]map[string]any]("recommendations.sources"))
+	if strings.Join(got, ",") != publication+" following=no,https://kept.example.com/feed.xml following=no" {
+		t.Errorf("public sources = %v, want exactly the two just chosen", got)
+	}
+
+	save(map[string]any{"name": "Slow Web Picks", "description": "Blogs that post rarely.", "sources": []string{}})
+	c.client.Get(page).AssertNotFound()
+	curator.Get(editor).AssertOK().
+		AssertProp("recommendations.published", false).
+		AssertProp("recommendations.name", "Slow Web Picks").
+		AssertProp("recommendations.description", "Blogs that post rarely.")
+}

@@ -147,7 +147,7 @@ func TestTheSourcesPageAndCommandMenuListNewslettersByStatus(t *testing.T) {
 	message := deliver(t, client, reader.address, issue(1))
 	reader.WithoutRedirects().From("/sources").Post("/sources/newsletters/"+message.SourceID+"/stop", nil)
 
-	reader.Get("/sources").AssertOK().AssertInertia("Sources/Index").
+	reader.Get("/sources?view=newsletters").AssertOK().AssertInertia("Sources/Index").
 		AssertInertiaMatches(func(props *webtest.JSON) {
 			props.Count("newsletters.active", 0).Count("newsletters.stopped", 1).Etc()
 		})

@@ -6,7 +6,7 @@ import { animateWithoutWebAnimations } from '../../test/web-animations';
 GlobalRegistrator.register({ url: 'http://app.example.com/sources' });
 animateWithoutWebAnimations();
 const { act } = await import('react');
-const { renderPage } = await import('../../test/inertia');
+const { reader, renderPage, settle, visits } = await import('../../test/inertia');
 const { default: Sources } = await import('./Index');
 const { default: Source } = await import('./Show');
 
@@ -26,6 +26,7 @@ globalThis.fetch = Object.assign(
 afterEach(() => {
     act(() => unmount());
     requested.length = 0;
+    visits.length = 0;
 });
 
 afterAll(() => {
@@ -43,25 +44,18 @@ const feed = {
 };
 
 test('the sources page lists the feeds it was given and reads no API', async () => {
-    const page = await renderPage(
-        () => <Sources sources={[feed]} newsletters={{ active: [], stopped: [] }} pendingFetches={0} />,
-        { url: '/sources' },
-    );
+    const page = await renderPage(() => <Sources sources={[feed]} pendingFetches={0} />, { url: '/sources' });
     unmount = page.unmount;
 
     expect(page.container.textContent).toContain('Example Publication');
-    expect(page.container.textContent).toContain('No newsletters yet.');
     expect(requested.filter((url) => url.startsWith('/api/'))).toEqual([]);
 });
 
-test('the sources page with nothing in it offers an import', async () => {
-    const page = await renderPage(
-        () => <Sources sources={[]} newsletters={{ active: [], stopped: [] }} pendingFetches={0} />,
-        { url: '/sources' },
-    );
+test('the sources page with no feeds offers an import', async () => {
+    const page = await renderPage(() => <Sources sources={[]} pendingFetches={0} />, { url: '/sources' });
     unmount = page.unmount;
 
-    expect(page.container.textContent).toContain('No sources yet.');
+    expect(page.container.textContent).toContain('No feeds yet.');
     expect(page.container.textContent).toContain('Import sources');
 });
 
@@ -92,4 +86,96 @@ test('a source the reader no longer follows reads as unavailable', async () => {
     unmount = page.unmount;
 
     expect(page.container.textContent).toContain('Source unavailable');
+});
+
+test('each sources tab shows only its own list', async () => {
+    const feeds = await renderPage(() => <Sources sources={[feed]} pendingFetches={0} />, { url: '/sources' });
+    unmount = feeds.unmount;
+    expect(feeds.container.textContent).toContain('Example Publication');
+    expect(feeds.container.textContent).not.toContain('Newsletters');
+    act(() => unmount());
+
+    const letters = await renderPage(() => <Sources newsletters={{ active: [], stopped: [] }} />, {
+        url: '/sources?view=newsletters',
+    });
+    unmount = letters.unmount;
+    expect(letters.container.textContent).toContain('No newsletters yet.');
+    expect(letters.container.textContent).not.toContain('Example Publication');
+});
+
+async function renderEditor(draft: { selected: string[]; published: boolean }) {
+    const page = await renderPage(
+        () => <Sources recommendations={draft} sources={[feed, other]} pendingFetches={0} />,
+        { url: '/sources?view=recommendations', user: reader },
+    );
+    unmount = page.unmount;
+    return page.container;
+}
+
+const other = {
+    ...feed,
+    rkey: '3other',
+    title: 'Another Example Journal',
+    feedUrl: 'https://journal.example.com/feed.xml',
+};
+
+function button(name: string) {
+    return [...document.querySelectorAll('button')].find((element) => element.textContent === name);
+}
+
+async function click(element: Element | null | undefined) {
+    await act(async () => (element as HTMLElement).click());
+    await settle();
+}
+
+async function type(input: HTMLInputElement, value: string) {
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+}
+
+test('a curator confirms before their first selection goes public, and saves the list it shows', async () => {
+    const container = await renderEditor({ selected: [], published: false });
+    expect(button('Save and publish')?.disabled).toBe(true);
+
+    await click(button(' Edit'));
+    await type(
+        document.querySelector<HTMLInputElement>('input[placeholder="@reader.example’s Recommendations"]')!,
+        ' Slow Web Picks ',
+    );
+    await click(button('Done'));
+    expect(container.querySelector('header h2')?.textContent).toBe('Slow Web Picks');
+
+    await click(
+        [...container.querySelectorAll('[role="checkbox"]')].find((box) => box.textContent?.includes('Another')),
+    );
+    await click(button('Save and publish'));
+    expect(document.body.textContent).toContain('Publish your Recommendations?');
+    expect(visits.filter(({ method }) => method === 'put')).toEqual([]);
+
+    await click(button('Publish'));
+    expect(visits.filter(({ method }) => method === 'put')).toEqual([
+        {
+            method: 'put',
+            url: '/sources/recommendations',
+            data: { name: 'Slow Web Picks', description: '', sources: ['https://journal.example.com/feed.xml'] },
+        },
+    ]);
+});
+
+test('a published list goes offline when the curator clears it, without asking again', async () => {
+    const container = await renderEditor({ selected: [feed.feedUrl], published: true });
+
+    await click(
+        [...container.querySelectorAll('[role="checkbox"]')].find((box) =>
+            box.textContent?.includes('Example Publication'),
+        ),
+    );
+    await click(button('Save'));
+
+    expect(document.body.textContent).not.toContain('Publish your Recommendations?');
+    expect(visits.filter(({ method }) => method === 'put')).toEqual([
+        { method: 'put', url: '/sources/recommendations', data: { name: '', description: '', sources: [] } },
+    ]);
 });

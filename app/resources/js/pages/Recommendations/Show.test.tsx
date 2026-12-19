@@ -61,7 +61,7 @@ async function render(
 }
 
 function titles(container: HTMLElement): string[] {
-    return [...container.querySelectorAll('h3')].map((heading) => heading.textContent ?? '');
+    return [...container.querySelectorAll('[data-post-link]')].map((link) => link.textContent ?? '');
 }
 
 async function click(element: Element | null) {
@@ -74,13 +74,17 @@ test('a visitor signs in to follow and lands back on the list', async () => {
     const back = `/login?return=${encodeURIComponent(url)}`;
 
     expect(page.container.querySelector('h1')?.textContent).toBe('Example Person’s Recommendations');
-    expect(page.container.querySelector('[aria-label="Follow Alpha"]')?.getAttribute('href')).toBe(back);
-    expect(page.container.querySelector('[aria-label="Follow Bravo"]')?.getAttribute('href')).toBe(back);
-    expect(
-        [...page.container.querySelectorAll('a')]
-            .find((a) => a.textContent?.includes('Follow all'))
-            ?.getAttribute('href'),
-    ).toBe(back);
+    for (const follow of [
+        page.container.querySelector('[aria-label="Follow Alpha"]'),
+        [...page.container.querySelectorAll('button')].find((button) => button.textContent?.includes('Follow all')),
+    ]) {
+        await click(follow ?? null);
+        expect(document.body.textContent).toContain('Sign in to follow');
+        const signIn = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Sign in');
+        expect(signIn?.getAttribute('href')).toBe(back);
+        await click([...document.querySelectorAll('button')].find((button) => button.textContent === 'Cancel') ?? null);
+    }
+    expect(visits.filter(({ method }) => method === 'post')).toEqual([]);
 });
 
 test('a list with its own title shows it and its description', async () => {

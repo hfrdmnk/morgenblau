@@ -1,16 +1,9 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
-import {
-    CheckIcon,
-    ChevronDownIcon,
-    CopyIcon,
-    DownloadIcon,
-    ExternalLinkIcon,
-    MoreIcon,
-    PlusIcon,
-} from '@/components/icons';
+import { CheckIcon, ChevronDownIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, PlusIcon } from '@/components/icons';
+import { ItemList, ListItem } from '@/components/item-list';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Button } from '@/components/ui/button';
 import { DialogPanel } from '@/components/ui/dialog';
@@ -18,7 +11,7 @@ import { Link } from '@/components/ui/link';
 import { MenuButton, MenuList, MenuPopup } from '@/components/ui/menu';
 import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SourceIcon } from '@/components/ui/source-icon';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 import { useAppProfile } from '@/hooks/use-app-profile';
@@ -64,11 +57,6 @@ const SORTS: { sort: Sort; label: string }[] = [
 
 const FREQUENCY_ORDER = ['daily', 'weekly', 'biweekly', 'monthly', 'irregular', 'new', 'noPosts'];
 
-const KIND_LABELS: Partial<Record<RecommendedSource['kind'], string>> = {
-    youtube: 'YouTube channel',
-    standardfeed: 'Standard.site publication',
-};
-
 export default function ShowRecommendations({
     did,
     recommendations,
@@ -105,32 +93,34 @@ function RecommendationList({ did, recommendations }: { did: string; recommendat
     const signedIn = useAppProfile() !== null;
     const count = recommendations.sources.length;
     return (
-        <Frame gap="5xl">
-            <ListHeader did={did} recommendations={recommendations} signedIn={signedIn} />
-            <Frame as="section" aria-labelledby="sources-title" gap="2xl">
-                <Frame
-                    align={{ base: 'start', sm: 'start' }}
-                    direction={{ base: 'column', sm: 'row' }}
-                    gap="m"
-                    justify={{ sm: 'between' }}
-                >
-                    <Frame gap="2xs">
-                        <Text as="h2" id="sources-title" weight="medium" tone="muted">
-                            {count} {count === 1 ? 'source' : 'sources'}
-                        </Text>
-                        <Text size="sm" tone="subtle">
-                            Follow a source and its new posts arrive in your daily digest on Morgenblau.
-                        </Text>
+        <TooltipProvider>
+            <Frame gap="5xl">
+                <ListHeader did={did} recommendations={recommendations} signedIn={signedIn} />
+                <Frame as="section" aria-labelledby="sources-title" gap="2xl">
+                    <Frame
+                        align={{ base: 'start', sm: 'start' }}
+                        direction={{ base: 'column', sm: 'row' }}
+                        gap="m"
+                        justify={{ sm: 'between' }}
+                    >
+                        <Frame gap="2xs">
+                            <Text as="h2" id="sources-title" weight="medium" tone="muted">
+                                {count} {count === 1 ? 'source' : 'sources'}
+                            </Text>
+                            <Text size="sm" tone="subtle">
+                                Follow a source and its new posts arrive in your daily digest on Morgenblau.
+                            </Text>
+                        </Frame>
+                        <SortMenu sort={sort} onSortChange={setSort} />
                     </Frame>
-                    <SortMenu sort={sort} onSortChange={setSort} />
-                </Frame>
-                <Frame as="ul" gap="3xl">
-                    {sorted(recommendations.sources, sort).map((source) => (
-                        <SourceRow did={did} key={source.key} signedIn={signedIn} source={source} />
-                    ))}
+                    <ItemList>
+                        {sorted(recommendations.sources, sort).map((source) => (
+                            <SourceRow did={did} key={source.key} signedIn={signedIn} source={source} />
+                        ))}
+                    </ItemList>
                 </Frame>
             </Frame>
-        </Frame>
+        </TooltipProvider>
     );
 }
 
@@ -183,9 +173,14 @@ function ListHeader({
                 {signedIn ? (
                     <FollowAll did={did} sources={recommendations.sources.filter((source) => !source.following)} />
                 ) : (
-                    <SignInToFollow did={did} variant="quiet">
-                        <PlusIcon /> Follow all
-                    </SignInToFollow>
+                    <SignInToFollow
+                        did={did}
+                        trigger={
+                            <Button size="sm" variant="quiet">
+                                <PlusIcon /> Follow all
+                            </Button>
+                        }
+                    />
                 )}
             </Frame>
         </Frame>
@@ -193,38 +188,68 @@ function ListHeader({
 }
 
 function SourceRow({ did, source, signedIn }: { did: string; source: RecommendedSource; signedIn: boolean }) {
-    const kind = KIND_LABELS[source.kind];
+    const site = source.siteUrl || source.feedUrl;
     return (
-        <Frame as="li" align="start" direction="row" gap="l">
-            <SourceIcon size="tile" src={source.faviconUrl} />
-            <Frame grow gap="3xs" minWidth={0}>
-                <Text as="h3" break="words" size="lg" weight="medium">
-                    {source.title}
-                </Text>
-                <Text size="sm" tone="muted">
-                    {source.siteUrl ? (
-                        <Link href={source.siteUrl} rel="noopener noreferrer" target="_blank" variant="underline">
-                            {displayURL(source.siteUrl)}
-                        </Link>
-                    ) : null}
-                    {source.siteUrl && kind ? ' · ' : null}
-                    {kind}
-                </Text>
+        <ListItem
+            href={site ?? recommendationsHref(did)}
+            title={source.title}
+            icon={source.faviconUrl}
+            meta={site ? displayURL(site) : undefined}
+            note={
                 <Text size="sm" tone="subtle">
                     {feedFacts(source).join(' · ')}
                 </Text>
-            </Frame>
-            <Frame align="center" direction="row" gap="m" alignSelf="center" shrink={false}>
-                <SourceMenu source={source} />
-                {signedIn ? (
-                    <FollowButton did={did} source={source} />
-                ) : (
-                    <SignInToFollow aria-label={`Follow ${source.title}`} did={did} variant="secondary">
-                        Follow
-                    </SignInToFollow>
-                )}
-            </Frame>
-        </Frame>
+            }
+            actions={
+                <Frame align="center" direction="row" gap="s" shrink={false}>
+                    {source.siteUrl ? (
+                        <IconAction
+                            label="Open site"
+                            onClick={() => window.open(source.siteUrl, '_blank', 'noopener,noreferrer')}
+                        >
+                            <ExternalLinkIcon size="md" />
+                        </IconAction>
+                    ) : null}
+                    {source.feedUrl ? (
+                        <IconAction label="Copy feed URL" onClick={() => copyLink(source.feedUrl ?? '')}>
+                            <CopyIcon size="md" />
+                        </IconAction>
+                    ) : null}
+                    {signedIn ? (
+                        <FollowButton did={did} source={source} />
+                    ) : (
+                        <SignInToFollow
+                            did={did}
+                            trigger={
+                                <Button aria-label={`Follow ${source.title}`} size="sm" variant="secondary">
+                                    Follow
+                                </Button>
+                            }
+                        />
+                    )}
+                </Frame>
+            }
+        />
+    );
+}
+
+function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger render={<Button aria-label={label} onClick={onClick} size="icon-sm" variant="subtle" />}>
+                {children}
+            </TooltipTrigger>
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+function Unavailable({ reason, children }: { reason: string; children: ReactNode }) {
+    return (
+        <Tooltip>
+            <TooltipTrigger render={<Text as="span" display="inline-flex" />}>{children}</TooltipTrigger>
+            <TooltipContent>{reason}</TooltipContent>
+        </Tooltip>
     );
 }
 
@@ -263,73 +288,50 @@ function SortMenu({ sort, onSortChange }: { sort: Sort; onSortChange: (sort: Sor
     );
 }
 
-function SourceMenu({ source }: { source: RecommendedSource }) {
-    const [open, setOpen] = useState(false);
+function SignInToFollow({ did, trigger }: { did: string; trigger: ReactElement }) {
+    const cancel = useRef<HTMLButtonElement>(null);
     return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger render={<Button aria-label={`More for ${source.title}`} size="icon-sm" variant="subtle" />}>
-                <MoreIcon size="xl" />
-            </PopoverTrigger>
-            <MenuPopup align="end">
-                <MenuList aria-label={source.title}>
-                    {source.siteUrl ? (
-                        <MenuButton
-                            onClick={() => {
-                                setOpen(false);
-                                window.open(source.siteUrl, '_blank', 'noopener,noreferrer');
-                            }}
+        <Dialog.Root>
+            <Dialog.Trigger render={trigger} />
+            <DialogPanel
+                size="md"
+                short
+                initialFocus={cancel}
+                title="Sign in to follow"
+                description="Following needs a Morgenblau account. Sign in with your Atmosphere account, and the sources you follow send their new posts to your daily digest. You come back to this list afterwards."
+                buttons={
+                    <>
+                        <Dialog.Close ref={cancel} render={<Button variant="ghost" />}>
+                            Cancel
+                        </Dialog.Close>
+                        <Button
+                            nativeButton={false}
+                            render={<Link href={loginHref(recommendationsHref(did))} variant="plain" />}
                         >
-                            <ExternalLinkIcon size="md" />
-                            <Text as="span">Open site</Text>
-                        </MenuButton>
-                    ) : null}
-                    {source.feedUrl ? (
-                        <MenuButton
-                            onClick={() => {
-                                setOpen(false);
-                                copyLink(source.feedUrl ?? '');
-                            }}
-                        >
-                            <CopyIcon size="md" />
-                            <Text as="span">Copy feed URL</Text>
-                        </MenuButton>
-                    ) : null}
-                </MenuList>
-            </MenuPopup>
-        </Popover>
-    );
-}
-
-function SignInToFollow({
-    did,
-    variant,
-    children,
-    ...props
-}: {
-    did: string;
-    variant: 'quiet' | 'secondary';
-    children: ReactNode;
-    'aria-label'?: string;
-}) {
-    return (
-        <Button
-            nativeButton={false}
-            render={<Link href={loginHref(recommendationsHref(did))} variant="plain" />}
-            size="sm"
-            variant={variant}
-            {...props}
-        >
-            {children}
-        </Button>
+                            Sign in
+                        </Button>
+                    </>
+                }
+            />
+        </Dialog.Root>
     );
 }
 
 function FollowButton({ did, source }: { did: string; source: RecommendedSource }) {
     const [busy, setBusy] = useState(false);
+    if (source.following) {
+        return (
+            <Unavailable reason="You already follow this source">
+                <Button aria-label={`Following ${source.title}`} disabled size="sm" variant="ghost">
+                    <CheckIcon /> Following
+                </Button>
+            </Unavailable>
+        );
+    }
     return (
         <Button
-            aria-label={source.following ? `Following ${source.title}` : `Follow ${source.title}`}
-            disabled={source.following || busy}
+            aria-label={`Follow ${source.title}`}
+            disabled={busy}
             onClick={() => {
                 setBusy(true);
                 void follow(did, [source.key], `Couldn’t follow ${source.title}. Try again.`).finally(() =>
@@ -339,7 +341,7 @@ function FollowButton({ did, source }: { did: string; source: RecommendedSource 
             size="sm"
             variant="secondary"
         >
-            {source.following ? 'Following' : 'Follow'}
+            Follow
         </Button>
     );
 }
@@ -349,6 +351,15 @@ function FollowAll({ did, sources }: { did: string; sources: RecommendedSource[]
     const [busy, setBusy] = useState(false);
     const cancel = useRef<HTMLButtonElement>(null);
     const count = sources.length;
+    if (count === 0) {
+        return (
+            <Unavailable reason="You already follow every source on this list">
+                <Button disabled size="sm" variant="quiet">
+                    <PlusIcon /> Follow all
+                </Button>
+            </Unavailable>
+        );
+    }
     return (
         <Dialog.Root
             open={open}
@@ -357,7 +368,7 @@ function FollowAll({ did, sources }: { did: string; sources: RecommendedSource[]
                 else setOpen(next);
             }}
         >
-            <Dialog.Trigger disabled={count === 0} render={<Button size="sm" variant="quiet" />}>
+            <Dialog.Trigger render={<Button size="sm" variant="quiet" />}>
                 <PlusIcon /> Follow all
             </Dialog.Trigger>
             <DialogPanel

@@ -13,15 +13,23 @@ import (
 
 func Index(r *web.Request) *web.Response {
 	reader := models.CurrentUser(r)
-	return inertia.Render("Sources/Index", inertia.Props{
+	props := inertia.Props{
 		"sources": inertia.Lazy(func(ctx context.Context) ([]actions.Source, error) {
 			return actions.Sources(ctx, reader.ID)
 		}),
-		"newsletters": inertia.Lazy(func(ctx context.Context) (newsletters.SourceGroups, error) {
-			return newsletters.ListSources(ctx, reader.ID)
-		}),
 		"pendingFetches": pendingFetches(reader),
-	})
+	}
+	switch r.URL.Query().Get("view") {
+	case "newsletters":
+		props = inertia.Props{"newsletters": inertia.Lazy(func(ctx context.Context) (newsletters.SourceGroups, error) {
+			return newsletters.ListSources(ctx, reader.ID)
+		})}
+	case "recommendations":
+		props["recommendations"] = inertia.Lazy(func(ctx context.Context) (actions.RecommendationsDraft, error) {
+			return actions.DraftRecommendations(ctx, reader.ID)
+		})
+	}
+	return inertia.Render("Sources/Index", props)
 }
 
 func Show(r *web.Request) *web.Response {

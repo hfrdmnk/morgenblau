@@ -38,6 +38,7 @@ type pdsRoute struct {
 	reported   func(t *testing.T, env routeEnv) bool
 	pdsAfter   func(t *testing.T, pds *tests.PDS)
 	split      bool
+	public     bool
 }
 
 type storageMode struct {
@@ -151,6 +152,21 @@ var pdsRoutes = []pdsRoute{
 		name: "follow every recommended feed", pattern: "POST /user/{did}/recommendations/follows", method: http.MethodPost, path: "/user/" + curatorDID + "/recommendations/follows",
 		body: map[string]any{"sources": []string{"https://feeds.example.com/a.xml", "https://feeds.example.com/b.xml"}}, seed: seedRecommendationsRoute,
 		maxCommits: 2, mirrors: true, bulk: true, reported: followFailuresReported,
+	},
+	{
+		name: "publish recommendations", pattern: "PUT /sources/recommendations", method: http.MethodPut, path: "/sources/recommendations",
+		body: map[string]any{"name": "Example Picks", "sources": []string{"https://feeds.example.com/a.xml"}}, seed: seedFeedRoute,
+		maxCommits: 1, mirrors: true, public: true,
+		pdsAfter: func(t *testing.T, pds *tests.PDS) {
+			if len(pds.Records(lexicon.Collection)) != 1 || len(pds.SpaceRecords(lexicon.Collection)) != 0 {
+				t.Errorf("PDS = %v %v, want the recommendations in the public repository for every reader", pds.Records(lexicon.Collection), pds.SpaceRecords(lexicon.Collection))
+			}
+		},
+	},
+	{
+		name: "recommend a source the reader does not follow", pattern: "PUT /sources/recommendations", method: http.MethodPut, path: "/sources/recommendations",
+		body: map[string]any{"sources": []string{"https://elsewhere.example.com/feed.xml"}}, seed: seedFeedRoute,
+		invalid: "sources",
 	},
 	{
 		name: "follow a source the recommendations leave out", pattern: "POST /user/{did}/recommendations/follows", method: http.MethodPost, path: "/user/" + curatorDID + "/recommendations/follows",
@@ -305,7 +321,7 @@ func TestPDSRoutesCommitAtMostOnceThenMirror(t *testing.T) {
 			route.pdsAfter(t, env.pds)
 		}
 		if mode.name == "private" {
-			assertKeptPrivate(t, env.pds, route.mirrors)
+			assertKeptPrivate(t, env.pds, route.mirrors && !route.public)
 		}
 	})
 }

@@ -26,6 +26,7 @@ export const PATHS = {
     importPrepare: '/sources/import/prepare',
     importPrivate: '/sources/import/private',
     newsletterSources: '/sources/newsletters',
+    recommendations: '/sources/recommendations',
     webSources: '/web-sources',
     saves: '/saves',
     saveTags: '/saves/tags',
@@ -99,6 +100,23 @@ export function isAdminPath(path: string): boolean {
 
 export function isAccountMenuPath(path: string): boolean {
     return isSettingsPath(path) || isAdminPath(path);
+}
+
+export const SOURCES_VIEWS = [
+    { label: 'Feeds', view: 'feeds' },
+    { label: 'Newsletters', view: 'newsletters' },
+    { label: 'Recommendations', view: 'recommendations' },
+] as const;
+
+export type SourcesView = (typeof SOURCES_VIEWS)[number]['view'];
+
+export function sourcesView(search: string): SourcesView {
+    const view = new URLSearchParams(search).get('view');
+    return SOURCES_VIEWS.find((choice) => choice.view === view)?.view ?? 'feeds';
+}
+
+export function sourcesHref(view: SourcesView = 'feeds'): string {
+    return view === 'feeds' ? PATHS.sources : `${PATHS.sources}?view=${view}`;
 }
 
 export function sourceHref(rkey: string): string {

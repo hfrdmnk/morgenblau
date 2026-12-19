@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	laravel "go.laravel.com"
@@ -304,4 +305,124 @@ func IsRecommendedBy(ctx context.Context, did string) (func(PublicSource) bool, 
 		key := cmp.Or(s.FeedURL, s.Publication)
 		return slices.ContainsFunc(collection.Items.V, func(item models.CollectionItem) bool { return feedfinder.SameFeedURL(key, item.Key) })
 	}, nil
+}
+
+type RecommendationsDraft struct {
+	Name        string   `json:"name,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Selected    []string `json:"selected"`
+	Published   bool     `json:"published"`
+}
+
+func DraftRecommendations(ctx context.Context, readerID int64) (RecommendationsDraft, error) {
+	draft := RecommendationsDraft{Selected: []string{}}
+	collection, err := model.Query[models.Collection]().WhereEq("user_id", readerID).WhereEq("rkey", lexicon.OwnCollection).First(ctx)
+	if db.IsNotFound(err) {
+		return draft, nil
+	}
+	if err != nil {
+		return draft, err
+	}
+	followed, err := db.Table("subscriptions as s").
+		Join("feeds as f", "f.id", "=", "s.feed_id").
+		WhereEq("s.user_id", readerID).
+		Pluck[string](ctx, "f.feed_url")
+	if err != nil {
+		return draft, err
+	}
+	for _, item := range collection.Items.V {
+		i := slices.IndexFunc(followed, func(feedURL string) bool { return feedfinder.SameFeedURL(feedURL, item.Key) })
+		if i >= 0 && !slices.Contains(draft.Selected, followed[i]) {
+			draft.Selected = append(draft.Selected, followed[i])
+		}
+	}
+	draft.Name, draft.Description = deref(collection.Name), deref(collection.Description)
+	draft.Published = collection.HiddenAt == nil && len(draft.Selected) > 0
+	return draft, nil
+}
+
+type RecommendationsEdit struct {
+	Name        string
+	Description string
+	Sources     []string
+}
+
+func SaveRecommendations(ctx context.Context, reader *models.User, sess *atsession.Session, repo pds.Repo, edit RecommendationsEdit) error {
+	followed, err := Sources(ctx, reader.ID)
+	if err != nil {
+		return err
+	}
+	var chosen []Source
+	for _, key := range edit.Sources {
+		i := slices.IndexFunc(followed, func(s Source) bool { return s.FeedURL == key })
+		if i < 0 {
+			return invalid("sources", "You no longer follow one of these sources. Reload the page and try again.")
+		}
+		if !slices.ContainsFunc(chosen, func(s Source) bool { return s.FeedURL == key }) {
+			chosen = append(chosen, followed[i])
+		}
+	}
+	createdAt := date.Now(ctx).UTC()
+	existing, err := model.Query[models.Collection]().WhereEq("user_id", reader.ID).WhereEq("rkey", lexicon.OwnCollection).First(ctx)
+	if err == nil {
+		createdAt = existing.CreatedAt.UTC()
+	} else if !db.IsNotFound(err) {
+		return err
+	}
+	record, items := collectionRecord(edit, chosen, createdAt)
+	if err := lexicon.ValidateRecord(lexicon.Collection, record); err != nil {
+		slog.WarnContext(ctx, "save recommendations: record failed lexicon validation", "err", err)
+		return invalidRecord()
+	}
+	_, err = pds.CommitThenMirror(ctx, reader, "save recommendations", func() (*atprepo.RecordRef, error) {
+		ref, err := repo.PutRecord(ctx, sess, syntax.NSID(lexicon.Collection), lexicon.OwnCollection, record)
+		if err != nil {
+			slog.WarnContext(ctx, "save recommendations: PDS put failed", "err", err)
+			return nil, upstream(upstreamPDSError)
+		}
+		return ref, nil
+	}, func(ref *atprepo.RecordRef) error {
+		now := date.Now(ctx)
+		_, err := db.Table("collections").UpsertSet(ctx, []db.Values{{
+			"user_id":     reader.ID,
+			"rkey":        lexicon.OwnCollection,
+			"at_uri":      ref.URI,
+			"cid":         ref.CID,
+			"name":        nilIfEmpty(strings.TrimSpace(edit.Name)),
+			"description": nilIfEmpty(strings.TrimSpace(edit.Description)),
+			"items":       db.NewJSON(items),
+			"created_at":  now,
+			"updated_at":  now,
+		}}, []string{"user_id", "rkey"}, db.Values{
+			"at_uri":      db.Excluded("at_uri"),
+			"cid":         db.Excluded("cid"),
+			"name":        db.Excluded("name"),
+			"description": db.Excluded("description"),
+			"items":       db.Excluded("items"),
+			"updated_at":  db.Excluded("updated_at"),
+		})
+		return err
+	})
+	return err
+}
+
+func collectionRecord(edit RecommendationsEdit, chosen []Source, createdAt time.Time) (map[string]any, []models.CollectionItem) {
+	listed := make([]any, 0, len(chosen))
+	items := make([]models.CollectionItem, 0, len(chosen))
+	for _, s := range chosen {
+		entry := map[string]any{"source": sourceUnion(s.Kind, s.FeedURL, s.SiteURL)}
+		if s.Title != "" {
+			entry["title"] = s.Title
+		}
+		listed = append(listed, entry)
+		items = append(items, models.CollectionItem{Kind: s.Kind, Key: s.FeedURL, SiteURL: s.SiteURL, Title: s.Title})
+	}
+	record := map[string]any{"items": listed, "createdAt": createdAt.Format(time.RFC3339)}
+	if name := strings.TrimSpace(edit.Name); name != "" {
+		record["name"] = name
+	}
+	if description := strings.TrimSpace(edit.Description); description != "" {
+		record["description"] = description
+	}
+	return record, items
 }
