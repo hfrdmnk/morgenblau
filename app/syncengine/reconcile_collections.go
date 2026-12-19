@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -18,54 +19,79 @@ import (
 	"app/models"
 )
 
-func (e Engine) reconcileCollections(ctx context.Context, user models.User, sess *atsession.Session) error {
+func (e Engine) reconcileCollections(ctx context.Context, user models.User, sess *atsession.Session) (*committed[models.Collection], error) {
+	snapshotAt := date.Now(ctx)
+	baseline, err := shownCollections(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+
 	records, err := e.repo().ListRecords(ctx, sess, lexicon.Collection)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	now := date.Now(ctx)
-	rows := make([]db.Values, 0, len(records))
-	rkeys := make([]string, 0, len(records))
+	desired := make([]desiredRow, 0, len(records))
 	for _, r := range records {
 		if err := lexicon.ValidateRecordLenient(lexicon.Collection, r.Value); err != nil {
 			slog.WarnContext(ctx, "sync: skipping collection that failed lexicon validation", "uri", r.URI, "err", err)
 			continue
 		}
 		rkey := atprepo.RkeyFromATURI(r.URI)
-		rkeys = append(rkeys, rkey)
-		rows = append(rows, db.Values{
-			"user_id":     user.ID,
-			"rkey":        rkey,
-			"at_uri":      r.URI,
-			"cid":         r.CID,
-			"name":        optionalString(r.Value["name"]),
-			"description": optionalString(r.Value["description"]),
-			"items":       db.NewJSON(collectionItems(r.Value["items"])),
-			"created_at":  now,
-			"updated_at":  now,
+		desired = append(desired, desiredRow{
+			rkey: rkey,
+			write: func(ctx context.Context) error {
+				now := date.Now(ctx)
+				_, err := db.Table("collections").UpsertSet(ctx,
+					[]db.Values{{
+						"user_id":     user.ID,
+						"rkey":        rkey,
+						"at_uri":      r.URI,
+						"cid":         r.CID,
+						"name":        optionalString(r.Value["name"]),
+						"description": optionalString(r.Value["description"]),
+						"items":       db.NewJSON(collectionItems(r.Value["items"])),
+						"created_at":  now,
+						"updated_at":  now,
+					}},
+					[]string{"user_id", "rkey"},
+					db.Values{
+						"at_uri":      db.Excluded("at_uri"),
+						"cid":         db.Excluded("cid"),
+						"name":        db.Excluded("name"),
+						"description": db.Excluded("description"),
+						"items":       db.Excluded("items"),
+						"updated_at":  db.Excluded("updated_at"),
+					},
+				)
+				return err
+			},
 		})
 	}
-	return e.transaction()(ctx, func(ctx context.Context) error {
-		gone := model.Query[models.Collection]().WhereEq("user_id", user.ID).WhereNull("hidden_at")
-		if len(rkeys) > 0 {
-			gone = gone.WhereNotIn("rkey", rkeys)
-		}
-		if _, err := gone.Delete(ctx); err != nil {
+
+	return reconcileCollection(ctx, e.transaction(), reconcilePass[models.Collection]{
+		collection:           "collections",
+		snapshotAt:           snapshotAt,
+		baseline:             baseline,
+		updatedAtOf:          func(row models.Collection) time.Time { return row.UpdatedAt },
+		changedSinceSnapshot: collectionChangedSinceSnapshot,
+		snapshot: func(ctx context.Context) ([]models.Collection, error) {
+			return shownCollections(ctx, user.ID)
+		},
+		rkeyOf:  func(row models.Collection) string { return row.Rkey },
+		desired: desired,
+		deleteRow: func(ctx context.Context, rkey string) error {
+			_, err := model.Query[models.Collection]().WhereEq("user_id", user.ID).WhereEq("rkey", rkey).Delete(ctx)
 			return err
-		}
-		if len(rows) == 0 {
-			return nil
-		}
-		_, err := db.Table("collections").UpsertSet(ctx, rows, []string{"user_id", "rkey"}, db.Values{
-			"at_uri":      db.Excluded("at_uri"),
-			"cid":         db.Excluded("cid"),
-			"name":        db.Excluded("name"),
-			"description": db.Excluded("description"),
-			"items":       db.Excluded("items"),
-			"updated_at":  db.Excluded("updated_at"),
-		})
-		return err
+		},
 	})
+}
+
+func shownCollections(ctx context.Context, userID int64) ([]models.Collection, error) {
+	return model.Query[models.Collection]().WhereEq("user_id", userID).WhereNull("hidden_at").Get(ctx)
+}
+
+func collectionChangedSinceSnapshot(current, baseline models.Collection) bool {
+	return current.AtURI != baseline.AtURI || current.CID != baseline.CID || !current.UpdatedAt.Equal(baseline.UpdatedAt)
 }
 
 func collectionItems(v any) []models.CollectionItem {

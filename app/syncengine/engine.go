@@ -35,6 +35,7 @@ type syncReceipt struct {
 	rss          *committed[models.Subscription]
 	standardfeed *committed[models.Subscription]
 	saves        *committed[models.Save]
+	collections  *committed[models.Collection]
 }
 
 func (e Engine) SyncReader(ctx context.Context, runID string) error {
@@ -87,7 +88,7 @@ func (e Engine) SyncReader(ctx context.Context, runID string) error {
 }
 
 func (e Engine) finishSync(ctx context.Context, runID string, r syncReceipt, err error) (bool, error) {
-	if err != nil || r.rss == nil || r.standardfeed == nil || r.saves == nil {
+	if err != nil || r.rss == nil || r.standardfeed == nil || r.saves == nil || r.collections == nil {
 		return closeSyncRun(ctx, runID, db.Values{"status": models.SyncRunFailed})
 	}
 	return closeSyncRun(ctx, runID, db.Values{"status": models.SyncRunDone})
@@ -166,7 +167,7 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 			return nil
 		},
 		func(ctx context.Context) error {
-			collectionsErr = e.reconcileCollections(ctx, user, sess)
+			receipt.collections, collectionsErr = e.reconcileCollections(ctx, user, sess)
 			return nil
 		},
 	)
