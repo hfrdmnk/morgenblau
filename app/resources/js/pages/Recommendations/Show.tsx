@@ -190,6 +190,7 @@ function SourceRow({ did, source, signedIn }: { did: string; source: Recommended
             title={source.title}
             icon={source.faviconUrl}
             meta={site ? displayURL(site) : undefined}
+            stackActions
             note={
                 <Text size="sm" tone="subtle">
                     {feedFacts(source).join(' · ')}

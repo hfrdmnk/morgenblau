@@ -4,6 +4,7 @@ import { Link } from '@/components/ui/link';
 import { PostRow, PostRowActions } from '@/components/ui/post-list';
 import { GutterMark } from '@/components/ui/source-mark';
 import { SourceIcon } from '@/components/ui/source-icon';
+import { StackedActions } from '@/components/ui/stacked-actions';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
 
@@ -38,6 +39,7 @@ export function ListItem({
     status,
     note,
     actions,
+    stackActions = false,
     rowActions,
 }: {
     title: string;
@@ -48,11 +50,18 @@ export function ListItem({
     status?: ReactNode;
     note?: ReactNode;
     actions?: ReactNode;
+    stackActions?: boolean;
     rowActions?: ReactNode;
 }) {
     return (
-        <Frame align="center" as="li" direction="row" gap="m" minWidth={0}>
-            <Frame grow minWidth={0}>
+        <Frame
+            align={stackActions ? 'start' : 'center'}
+            as="li"
+            direction={stackActions ? { base: 'column', sm: 'row' } : 'row'}
+            gap="m"
+            minWidth={0}
+        >
+            <Frame alignSelf={stackActions ? 'stretch' : undefined} grow minWidth={0}>
                 <PostRow>
                     <Frame gap="s">
                         <Frame
@@ -86,7 +95,7 @@ export function ListItem({
                 </PostRow>
                 {note}
             </Frame>
-            {actions}
+            {stackActions ? <StackedActions>{actions}</StackedActions> : actions}
         </Frame>
     );
 }
