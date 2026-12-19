@@ -30,7 +30,7 @@ import type { FeedSource } from '@/hooks/use-sources';
 import { describeMutationError } from '@/lib/api';
 import { submit } from '@/lib/inertia-submit';
 import { PATHS, recommendationsHref } from '@/lib/paths';
-import { displayURL, feedSite, feedTitle, groupByInitial } from '@/lib/source-display';
+import { displayURL, feedSite, feedTitle, groupByInitial, initialOf } from '@/lib/source-display';
 import type { AppProfile } from '@/types/inertia';
 
 export type RecommendationsDraft = {
@@ -82,7 +82,10 @@ function Editor({ feeds, draft, profile }: Loaded) {
         draft.selected.length === fields.selected.length &&
         fields.selected.every((key) => draft.selected.includes(key));
     const dirty = fields.name !== (draft.name ?? '') || fields.description !== (draft.description ?? '') || !chosen;
-    const icons = fields.selected.map((key) => feeds.find((feed) => feed.feedUrl === key)?.faviconUrl ?? null);
+    const slots = fields.selected.map((key) => {
+        const feed = feeds.find((candidate) => candidate.feedUrl === key);
+        return { icon: feed?.faviconUrl ?? null, initial: initialOf(feed ? feedTitle(feed) : key) };
+    });
     return (
         <Frame gap={{ base: '4xl', sm: '5xl' }}>
             <Frame as="header" align={{ base: 'start', sm: 'center' }} gap="xl">
@@ -100,7 +103,7 @@ function Editor({ feeds, draft, profile }: Loaded) {
                 <Visibility did={profile.did} published={draft.published} selected={fields.selected.length} />
             </Frame>
             <Frame gap="m">
-                <SlotStrip aria-hidden icons={icons} />
+                <SlotStrip aria-hidden slots={slots} />
                 <Picker feeds={feeds} onChange={(selected) => change({ selected })} selected={fields.selected} />
             </Frame>
         </Frame>

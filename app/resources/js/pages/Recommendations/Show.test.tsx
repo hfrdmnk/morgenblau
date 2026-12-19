@@ -97,7 +97,9 @@ test('a list with its own title shows it and its description', async () => {
 test('a signed-in reader follows a source from the list and sees what they already follow', async () => {
     const page = await render({}, true);
 
-    expect(page.container.querySelector<HTMLButtonElement>('[aria-label="Following Bravo"]')?.disabled).toBe(true);
+    const bravo = [...page.container.querySelectorAll('li')].find((row) => row.textContent?.includes('Bravo'));
+    expect(bravo?.textContent).toContain('Following');
+    expect(bravo?.querySelector('[aria-label="Follow Bravo"]')).toBeNull();
     await click(page.container.querySelector('[aria-label="Follow Alpha"]'));
 
     expect(visits).toContainEqual({

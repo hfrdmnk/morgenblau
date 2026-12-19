@@ -321,11 +321,12 @@ function FollowButton({ did, source }: { did: string; source: RecommendedSource 
     const [busy, setBusy] = useState(false);
     if (source.following) {
         return (
-            <Unavailable reason="You already follow this source">
-                <Button aria-label={`Following ${source.title}`} disabled size="sm" variant="ghost">
-                    <CheckIcon /> Following
-                </Button>
-            </Unavailable>
+            <Frame align="center" as="span" direction="row" gap="xs">
+                <CheckIcon size="md" tone="success" />
+                <Text as="span" size="sm" tone="muted">
+                    Following
+                </Text>
+            </Frame>
         );
     }
     return (

@@ -489,7 +489,13 @@ function FormSpecimens() {
                 </CheckboxRow>
             </Frame>
             <Frame gap="xs" justify="center">
-                <SlotStrip icons={[null, null, null]} />
+                <SlotStrip
+                    slots={[
+                        { icon: null, initial: 'A' },
+                        { icon: null, initial: 'E' },
+                        { icon: null, initial: 'S' },
+                    ]}
+                />
                 <Text size="xs" tone="subtle">
                     Slot strip: three of 25 taken
                 </Text>
