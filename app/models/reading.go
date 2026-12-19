@@ -17,11 +17,35 @@ type Subscription struct {
 	Title       *string           `json:"title"`
 	IsPrimary   bool              `json:"is_primary" db:",default"`
 	Tags        db.JSON[[]string] `json:"tags" db:",default"`
+	ViaURI      *string           `json:"via_uri" db:"via_uri"`
+	ViaCID      *string           `json:"via_cid" db:"via_cid"`
 	CreatedAt   time.Time         `json:"created_at"`
 	UpdatedAt   time.Time         `json:"updated_at"`
 
 	User *User `json:"user,omitzero" model:"belongs_to"`
 	Feed *Feed `json:"feed,omitzero" model:"belongs_to"`
+}
+
+type Collection struct {
+	ID          int64                     `json:"id"`
+	UserID      int64                     `json:"user_id"`
+	Rkey        string                    `json:"rkey"`
+	AtURI       string                    `json:"at_uri" db:"at_uri"`
+	CID         string                    `json:"cid" db:"cid"`
+	Name        *string                   `json:"name"`
+	Description *string                   `json:"description"`
+	Items       db.JSON[[]CollectionItem] `json:"items" db:",default"`
+	HiddenAt    *time.Time                `json:"hidden_at"`
+	CreatedAt   time.Time                 `json:"created_at"`
+	UpdatedAt   time.Time                 `json:"updated_at"`
+	User        *User                     `json:"user,omitzero" model:"belongs_to"`
+}
+
+type CollectionItem struct {
+	Kind    string `json:"kind"`
+	Key     string `json:"key"`
+	SiteURL string `json:"siteUrl,omitempty"`
+	Title   string `json:"title,omitempty"`
 }
 
 type Save struct {

@@ -26,6 +26,8 @@ type subscriptionRow struct {
 	title       *string
 	primary     bool
 	tags        []string
+	viaURI      *string
+	viaCID      *string
 }
 
 func (e Engine) reconcileSubscriptions(
@@ -82,6 +84,8 @@ func (e Engine) reconcileRSS(
 			title:   nilIfEmpty(r.Title),
 			primary: r.Primary,
 			tags:    r.Tags,
+			viaURI:  nilIfEmpty(r.ViaURI),
+			viaCID:  nilIfEmpty(r.ViaCID),
 		}
 		desired = append(desired, desiredRow{rkey: r.Rkey, write: catalogThenSubscription(feed, sub, existed, onAdded)})
 	}
@@ -141,6 +145,7 @@ func (e Engine) reconcileStandardfeed(
 			sub.title = nilIfEmpty(sc.Title)
 			sub.primary = sc.Primary
 			sub.tags = sc.Tags
+			sub.viaURI, sub.viaCID = nilIfEmpty(sc.ViaURI), nilIfEmpty(sc.ViaCID)
 			sub.sidecarRkey = &sc.Rkey
 		}
 		desired = append(desired, desiredRow{rkey: canon.Rkey, write: catalogThenSubscription(feed, sub, existed, onAdded)})
@@ -195,6 +200,8 @@ func catalogThenSubscription(feed catalogFeed, sub subscriptionRow, existed bool
 				"title":        sub.title,
 				"is_primary":   sub.primary,
 				"tags":         db.NewJSON(nonNilTags(sub.tags)),
+				"via_uri":      sub.viaURI,
+				"via_cid":      sub.viaCID,
 				"created_at":   now,
 				"updated_at":   now,
 			}},
@@ -206,6 +213,8 @@ func catalogThenSubscription(feed catalogFeed, sub subscriptionRow, existed bool
 				"title":        db.Excluded("title"),
 				"is_primary":   db.Excluded("is_primary"),
 				"tags":         db.Excluded("tags"),
+				"via_uri":      db.Excluded("via_uri"),
+				"via_cid":      db.Excluded("via_cid"),
 				"updated_at":   db.Excluded("updated_at"),
 			},
 		)
@@ -236,6 +245,7 @@ func subscriptionChangedSinceSnapshot(current, baseline models.Subscription) boo
 	return current.AtURI != baseline.AtURI || current.FeedID != baseline.FeedID || current.Kind != baseline.Kind ||
 		current.IsPrimary != baseline.IsPrimary || !current.CreatedAt.Equal(baseline.CreatedAt) || !current.UpdatedAt.Equal(baseline.UpdatedAt) ||
 		optionalStringChanged(current.SidecarRkey, baseline.SidecarRkey) || optionalStringChanged(current.Title, baseline.Title) ||
+		optionalStringChanged(current.ViaURI, baseline.ViaURI) || optionalStringChanged(current.ViaCID, baseline.ViaCID) ||
 		!slices.Equal(current.Tags.V, baseline.Tags.V)
 }
 

@@ -1,0 +1,54 @@
+{
+  "lexicon": 1,
+  "id": "blue.morgen.feed.collection",
+  "revision": 1,
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A public, hand-curated set of sources. A reader's own set uses the key 'self'. Without a name, apps title the set after its curator. Item order carries no meaning; readers sort.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["items", "createdAt"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxGraphemes": 64,
+            "maxLength": 640
+          },
+          "description": {
+            "type": "string",
+            "maxGraphemes": 300,
+            "maxLength": 3000
+          },
+          "items": {
+            "type": "array",
+            "maxLength": 25,
+            "items": { "type": "ref", "ref": "#item" }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["source"],
+      "properties": {
+        "source": {
+          "type": "union",
+          "refs": ["blue.morgen.feed.subscription#rssFeed", "blue.morgen.feed.subscription#standardPublication"],
+          "description": "Same identity as a subscription. Open union; readers tolerate unknown variants."
+        },
+        "title": {
+          "type": "string",
+          "maxGraphemes": 128,
+          "maxLength": 1280
+        }
+      }
+    }
+  }
+}

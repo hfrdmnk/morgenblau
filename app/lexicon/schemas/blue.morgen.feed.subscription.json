@@ -42,6 +42,11 @@
           "createdAt": {
             "type": "string",
             "format": "datetime"
+          },
+          "via": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "The blue.morgen.feed.collection record this subscription was added from, when it came from one."
           }
         }
       },
@@ -83,5 +88,5 @@
   },
   "$type": "com.atproto.lexicon.schema",
   "lexicon": 1,
-  "revision": 2
+  "revision": 3
 }

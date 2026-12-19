@@ -62,7 +62,16 @@ const PAGES: Array<[RegExp, string]> = [
     [/^\/settings\/import$/, 'Settings/Import'],
     [/^\/settings\/export$/, 'Settings/Export'],
     [/^\/admin$/, 'Admin/Index'],
+    [/^\/user\/(?<did>did:[^/]+)\/recommendations$/, 'Recommendations/Show'],
 ];
+
+export function recommendationsHref(did: string): string {
+    return `/user/${did}/recommendations`;
+}
+
+export function loginHref(landing: string): string {
+    return `${PATHS.login}?${new URLSearchParams({ return: landing })}`;
+}
 
 export function pageAt(path: string): { component: string; params: Record<string, string> } | null {
     for (const [pattern, component] of PAGES) {

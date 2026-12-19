@@ -376,6 +376,17 @@ var (
 	ytLongFormPlaylistID = regexp.MustCompile(`^` + ytLongFormPlaylist + `([A-Za-z0-9_-]{22})$`)
 )
 
+func SameFeedURL(a, b string) bool {
+	return withoutScheme(a) == withoutScheme(b)
+}
+
+func withoutScheme(feedURL string) string {
+	if rest, ok := strings.CutPrefix(feedURL, "https://"); ok {
+		return rest
+	}
+	return strings.TrimPrefix(feedURL, "http://")
+}
+
 func SameYouTubeFeedURLs(raw string) []string {
 	id := ytFeedChannel(raw)
 	if id == "" {

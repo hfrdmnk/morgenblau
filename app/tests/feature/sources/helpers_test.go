@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	curatorDID  = "did:plc:curator"
 	publication = "at://did:plc:publisher/site.standard.publication/3pub"
 	seededAt    = "2026-01-02T03:04:05Z"
 )
@@ -66,6 +67,18 @@ func seedPublication(t *testing.T, client *laraveltest.Client, user models.User,
 	return client.Create(factories.Subscription.For("user", user).For("feed", feed), append([]func(*models.Subscription){func(s *models.Subscription) {
 		s.Rkey, s.AtURI, s.Kind, s.Title, s.SidecarRkey, s.CreatedAt = "3std", "at://"+user.DID+"/"+standardfeed.CollectionSubscription+"/3std", "standardfeed", &title, &sidecar, created
 	}}, states...)...)
+}
+
+func seedRecommendations(t *testing.T, client *laraveltest.Client, feedURLs ...string) {
+	t.Helper()
+	curator := client.Create(factories.User, func(u *models.User) { u.DID = curatorDID })
+	items := make([]models.CollectionItem, 0, len(feedURLs))
+	for _, feedURL := range feedURLs {
+		feed := client.Create(factories.Feed, func(f *models.Feed) { f.FeedURL, f.Kind = feedURL, "rss" })
+		client.Create(factories.Subscription.For("user", curator).For("feed", feed), func(s *models.Subscription) { s.Kind = "rss" })
+		items = append(items, models.CollectionItem{Kind: "rss", Key: feedURL})
+	}
+	client.Create(factories.Collection.For("user", curator), func(c *models.Collection) { c.Items = db.NewJSON(items) })
 }
 
 func follow(t *testing.T, reader *laraveltest.Client, method, path string, body any) *webtest.Response {

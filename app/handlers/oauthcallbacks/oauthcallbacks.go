@@ -38,5 +38,5 @@ func Show(r *web.Request) *web.Response {
 	if err := readers.SignIn(r, sess.AccountDID, sess.SessionID); err != nil {
 		return web.Fail(err)
 	}
-	return web.RedirectRoute("digest")
+	return web.Redirect(readers.Landing(r))
 }

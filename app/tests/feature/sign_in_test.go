@@ -84,6 +84,23 @@ func TestTheCallbackSignsTheReaderInAndAnnouncesIt(t *testing.T) {
 	client.WithoutRedirects().Get("/login").AssertRedirect("/")
 }
 
+func TestTheCallbackReturnsToTheLocalPageTheLoginWasOpenedFrom(t *testing.T) {
+	for landing, want := range map[string]string{
+		"/user/did:plc:curator/recommendations": "/user/did:plc:curator/recommendations",
+		"//elsewhere.example.com/page":          "/",
+		"https://elsewhere.example.com/page":    "/",
+		`/\elsewhere.example.com`:               "/",
+	} {
+		t.Run(landing, func(t *testing.T) {
+			client := tests.New(t)
+			installSignIn(client, &fakeSignIn{session: &oauth.ClientSessionData{AccountDID: "did:plc:firstvisit", SessionID: "sid-1"}})
+
+			client.Get("/login?" + url.Values{"return": {landing}}.Encode()).AssertOK()
+			client.WithoutRedirects().Get("/oauth/callback?state=s&code=c").AssertRedirect(want).AssertAuthenticated()
+		})
+	}
+}
+
 func TestTheCallbackCreatesTheReaderOnFirstSignIn(t *testing.T) {
 	client := tests.New(t)
 	installSignIn(client, &fakeSignIn{session: &oauth.ClientSessionData{AccountDID: "did:plc:firstvisit", SessionID: "sid-1"}})

@@ -1,11 +1,12 @@
 {
   "lexicon": 1,
   "id": "blue.morgen.access",
+  "revision": 2,
   "defs": {
     "main": {
       "type": "permission-set",
       "title": "Morgenblau",
-      "detail": "Manage your Morgenblau subscriptions, saves, shares, and follows, including the ones you keep private.",
+      "detail": "Manage your Morgenblau subscriptions and saves, including the ones you keep private, and your public recommendations, shares, and follows.",
       "permissions": [
         {
           "type": "permission",
@@ -13,6 +14,7 @@
           "collection": [
             "blue.morgen.feed.subscription",
             "blue.morgen.feed.save",
+            "blue.morgen.feed.collection",
             "blue.morgen.feed.share",
             "blue.morgen.graph.follow"
           ]

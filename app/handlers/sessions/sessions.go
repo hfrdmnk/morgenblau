@@ -18,6 +18,7 @@ import (
 type loginPage struct {
 	Error  string `json:"error"`
 	Handle string `json:"handle"`
+	Return string `json:"return"`
 }
 
 func Create(r *web.Request) *web.Response {
@@ -25,6 +26,7 @@ func Create(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	readers.RememberLanding(r, page.Return)
 	var code any
 	if page.Error != "" {
 		code = page.Error

@@ -150,10 +150,11 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 		return syncReceipt{}, err
 	}
 	var (
-		receipt  syncReceipt
-		added    []string
-		subsErr  error
-		savesErr error
+		receipt        syncReceipt
+		added          []string
+		subsErr        error
+		savesErr       error
+		collectionsErr error
 	)
 	err = task.Run(ctx,
 		func(ctx context.Context) error {
@@ -162,6 +163,10 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 		},
 		func(ctx context.Context) error {
 			receipt.saves, savesErr = e.reconcileSaves(ctx, user, sess)
+			return nil
+		},
+		func(ctx context.Context) error {
+			collectionsErr = e.reconcileCollections(ctx, user, sess)
 			return nil
 		},
 	)
@@ -176,6 +181,14 @@ func (e Engine) reconcileAndFetch(ctx context.Context, user models.User, sess *a
 	}
 	if savesErr != nil {
 		reconcileErrs = append(reconcileErrs, fmt.Errorf("saves reconcile: %w", savesErr))
+	}
+	if collectionsErr != nil {
+		reconcileErrs = append(reconcileErrs, fmt.Errorf("collections reconcile: %w", collectionsErr))
+	}
+	if subsErr == nil && collectionsErr == nil {
+		if err := e.dropUnfollowedRecommendations(ctx, user, sess); err != nil {
+			slog.WarnContext(ctx, "sync_user: recommendations still list unfollowed sources, the next sync retries", "user", user.ID, "err", err)
+		}
 	}
 	return receipt, errors.Join(reconcileErrs...)
 }

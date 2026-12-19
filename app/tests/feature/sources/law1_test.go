@@ -142,6 +142,21 @@ var pdsRoutes = []pdsRoute{
 		}},
 		maxCommits: 2, mirrors: true, bulk: true, reported: importFailuresReported,
 	},
+	{
+		name: "follow a recommended feed", pattern: "POST /user/{did}/recommendations/follows", method: http.MethodPost, path: "/user/" + curatorDID + "/recommendations/follows",
+		body: map[string]any{"sources": []string{"https://feeds.example.com/a.xml"}}, seed: seedRecommendationsRoute,
+		maxCommits: 1, mirrors: true,
+	},
+	{
+		name: "follow every recommended feed", pattern: "POST /user/{did}/recommendations/follows", method: http.MethodPost, path: "/user/" + curatorDID + "/recommendations/follows",
+		body: map[string]any{"sources": []string{"https://feeds.example.com/a.xml", "https://feeds.example.com/b.xml"}}, seed: seedRecommendationsRoute,
+		maxCommits: 2, mirrors: true, bulk: true, reported: followFailuresReported,
+	},
+	{
+		name: "follow a source the recommendations leave out", pattern: "POST /user/{did}/recommendations/follows", method: http.MethodPost, path: "/user/" + curatorDID + "/recommendations/follows",
+		body: map[string]any{"sources": []string{"https://elsewhere.example.com/feed.xml"}}, seed: seedRecommendationsRoute,
+		invalid: "sources",
+	},
 }
 
 func (route pdsRoute) commitsIn(mode storageMode) int {
@@ -164,6 +179,18 @@ func importFailuresReported(t *testing.T, env routeEnv) bool {
 		Failures []map[string]string `json:"failures"`
 	}]("imported")
 	return len(result.Failures) > 0
+}
+
+func followFailuresReported(t *testing.T, env routeEnv) bool {
+	t.Helper()
+	result := env.reader.Get("/sources").AssertOK().Flash[struct {
+		Failed []string `json:"failed"`
+	}]("followed")
+	return len(result.Failed) > 0
+}
+
+func seedRecommendationsRoute(t *testing.T, client *laraveltest.Client, _ models.User, _ *tests.PDS) {
+	seedRecommendations(t, client, "https://feeds.example.com/a.xml", "https://feeds.example.com/b.xml")
 }
 
 func seedFeedRoute(t *testing.T, client *laraveltest.Client, user models.User, pds *tests.PDS) {

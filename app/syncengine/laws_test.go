@@ -80,8 +80,13 @@ var recordWrites = map[string]bool{
 	"CreateRecord": true, "CreateRecordIfCommit": true, "PutRecord": true, "PutRecordIfCID": true, "ApplyWrites": true, "ApplyWritesIfCommit": true,
 }
 
-func TestTheSyncRewritesAReadersRecordsOnlyToMoveThemToHTTPS(t *testing.T) {
-	upgrades := false
+var syncRecordWriters = map[string]string{
+	"Engine.upgradeToHTTPS":                "move an http feed URL to https",
+	"Engine.dropUnfollowedRecommendations": "drop sources the reader no longer follows from their recommendations",
+}
+
+func TestTheSyncWritesRecordsOnlyForHTTPSAndUnfollowedRecommendations(t *testing.T) {
+	writers := map[string]bool{}
 	for path, file := range parseGoSources(t, ".") {
 		eachDecl(file, func(name string, decl ast.Node) {
 			ast.Inspect(decl, func(n ast.Node) bool {
@@ -93,16 +98,18 @@ func TestTheSyncRewritesAReadersRecordsOnlyToMoveThemToHTTPS(t *testing.T) {
 				if !ok || !recordWrites[sel.Sel.Name] {
 					return true
 				}
-				if name != "Engine.upgradeToHTTPS" {
-					t.Errorf("%s: %s writes a record with %s; the sync mirrors the PDS and only rewrites a record to move an http feed URL to https (law 1)", path, name, sel.Sel.Name)
+				if _, allowed := syncRecordWriters[name]; !allowed {
+					t.Errorf("%s: %s writes a record with %s; the sync mirrors the PDS and writes a record only to move an http feed URL to https or to drop unfollowed recommendations (law 1)", path, name, sel.Sel.Name)
 				}
-				upgrades = true
+				writers[name] = true
 				return true
 			})
 		})
 	}
-	if !upgrades {
-		t.Error("keep the https rewrite in Engine.upgradeToHTTPS so this law still has a subject (law 1)")
+	for name, purpose := range syncRecordWriters {
+		if !writers[name] {
+			t.Errorf("keep the write that exists to %s in %s so this law still has its subject (law 1)", purpose, name)
+		}
 	}
 }
 
