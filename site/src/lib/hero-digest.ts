@@ -2,9 +2,10 @@ import { decodeHTML } from 'entities';
 import { XMLParser } from 'fast-xml-parser';
 import sharp from 'sharp';
 
-// Dominik's account: the hero shows his digest, read the way Morgenblau reads it, from his PDS and the feeds it names.
+// Dominik's account: the hero shows his digest, read the way Morgenblau reads it, from the feeds on his public following list.
+// His subscriptions live in his private space, so the following list is the only public copy of them.
 const ACCOUNT = 'did:plc:fthx2gjakdj4ynxxu5vysjty';
-const SUBSCRIPTION = 'blue.morgen.feed.subscription';
+const FOLLOWING = `https://app.morgen.blue/user/${ACCOUNT}/following.json`;
 const USER_AGENT = 'Mozilla/5.0 (compatible; Morgenblau/0.1; +https://morgen.blue)';
 const ZONE = 'Europe/Zurich';
 const FETCH_TIMEOUT_MS = 10_000;
@@ -43,8 +44,7 @@ export function heroDigest(): Promise<HeroDigest> {
 
 async function loadHeroDigest(now: Date): Promise<HeroDigest> {
     const { day, start, end } = zurichDay(now);
-    const pds = await resolvePDS(ACCOUNT);
-    const [subscriptions, avatar] = await Promise.all([listSubscriptions(pds), loadAvatar(pds)]);
+    const [subscriptions, avatar] = await Promise.all([listSubscriptions(), resolvePDS(ACCOUNT).then(loadAvatar)]);
     const feeds = await mapPool(subscriptions, 8, async (subscription) => {
         const items = await fetchFeed(subscription.feedUrl).catch(() => []);
         return items.filter(({ publishedAt }) => publishedAt >= start && publishedAt < end);
@@ -56,7 +56,7 @@ async function loadHeroDigest(now: Date): Promise<HeroDigest> {
         ...subscription,
         favicon: await loadFavicon(subscription.siteUrl ?? subscription.feedUrl),
     }));
-    // The app lists posts newest first and breaks publish-time ties by row id, newest first. PDS listings start with the newest subscription, and a feed stores its items in document order, so each feed's items go in reversed before the stable sort.
+    // The app lists posts newest first and breaks publish-time ties by row id, newest first. A feed stores its items in document order, so each feed's items go in reversed before the stable sort.
     const posts = followed
         .flatMap(({ items }, index) => items.toReversed().map((item) => ({ source: sources[index], item })))
         .sort((a, b) => b.item.publishedAt.getTime() - a.item.publishedAt.getTime());
@@ -120,31 +120,16 @@ async function resolvePDS(did: string): Promise<string> {
     return service.serviceEndpoint;
 }
 
-async function listSubscriptions(pds: string): Promise<Subscription[]> {
-    const subscriptions: Subscription[] = [];
-    let cursor = '';
-    do {
-        const page = await retry(async () =>
-            (
-                await get(
-                    `${pds}/xrpc/com.atproto.repo.listRecords?repo=${ACCOUNT}&collection=${SUBSCRIPTION}&limit=100&cursor=${cursor}`,
-                    'application/json',
-                )
-            ).json(),
-        );
-        for (const { value } of page.records) {
-            // Standardfeed sidecars carry no feed URL; the account follows none, so they are left out.
-            if (value.source?.$type !== `${SUBSCRIPTION}#rssFeed`) continue;
-            subscriptions.push({
-                feedUrl: value.source.feedUrl,
-                siteUrl: value.source.siteUrl ?? null,
-                title: value.title || null,
-                primary: value.primary === true,
-            });
-        }
-        cursor = page.cursor ?? '';
-    } while (cursor);
-    return subscriptions;
+type FollowingSource = { title: string; feedUrl?: string; siteUrl?: string; primary: boolean };
+
+async function listSubscriptions(): Promise<Subscription[]> {
+    const { sources }: { sources: FollowingSource[] } = await retry(async () =>
+        (await get(FOLLOWING, 'application/json')).json(),
+    );
+    // Standardfeed publications carry no feed URL; the account follows none, so they are left out.
+    return sources.flatMap(({ title, feedUrl, siteUrl, primary }) =>
+        feedUrl ? [{ feedUrl, siteUrl: siteUrl ?? null, title: title || null, primary }] : [],
+    );
 }
 
 async function loadAvatar(pds: string): Promise<string | null> {
@@ -356,7 +341,7 @@ async function get(url: string, accept: string): Promise<Response> {
     return response;
 }
 
-// The hero cannot render without the account's own records, so one slow PLC or PDS answer is retried rather than failing the build; feeds and icons stay best effort.
+// The hero cannot render without the account's own data, so one slow PLC, PDS or following list answer is retried rather than failing the build; feeds and icons stay best effort.
 async function retry<T>(load: () => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt++) {
         try {
