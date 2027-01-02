@@ -78,14 +78,29 @@ install_bun() {
 
 warm_go_cache() {
 	go mod download
-	go build -o /dev/null .
+	# go run caches the linked binary, which key:generate and the services then reuse; go build would link again.
+	go run . list >/dev/null
 }
 
 install_dependencies() {
 	bun install --frozen-lockfile
 	bun install --cwd "$repo_root/.agents/skills/verify-morgenblau/tools" --frozen-lockfile
 	bun run build
-	[[ -x /opt/google/chrome/chrome ]] || "$repo_root/.agents/skills/verify-morgenblau/tools/node_modules/.bin/playwright-core" install chrome --with-deps
+	install_chrome
+}
+
+install_chrome() {
+	local playwright="$repo_root/.agents/skills/verify-morgenblau/tools/node_modules/.bin/playwright-core" chrome
+	[[ ! -x /opt/google/chrome/chrome ]] || return 0
+	# Orbs ship Chrome for agent-browser; Playwright's chrome channel only looks in /opt/google/chrome.
+	chrome="$(compgen -G "$HOME/.agent-browser/browsers/chrome-*/chrome" | sort -V | tail -1 || true)"
+	if [[ -n "$chrome" ]]; then
+		sudo mkdir -p /opt/google/chrome
+		sudo ln -sfn "$chrome" /opt/google/chrome/chrome
+		"$playwright" install ffmpeg
+	else
+		"$playwright" install chrome --with-deps
+	fi
 }
 
 prepare_postgres() {
