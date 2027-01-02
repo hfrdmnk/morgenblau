@@ -165,6 +165,15 @@
     color: var(--background);
 }
 
+/* Fonts place their digits differently between ascent and descent, so the box is measured from the digits themselves.
+   Whole pixels above and below the baseline keep its edges and the digits rounding the same way on every line. */
+@supports (text-box: trim-both cap alphabetic) {
+    .reader-body [data-footnote] {
+        text-box: trim-both cap alphabetic;
+        padding-block: calc(round(up, 1cap + 0.45em, 1px) - 1cap) round(0.45em, 1px);
+    }
+}
+
 /* The card floats so it drops below the line that holds its number while the rest of that line stays put. */
 .footnote {
     --footnote-padding: 0.75rem;
@@ -200,6 +209,12 @@
     background: var(--secondary);
     color: var(--muted-foreground);
     text-wrap: pretty;
+}
+@supports (text-box: trim-both cap alphabetic) {
+    .footnote > div > div {
+        text-box: trim-both cap alphabetic;
+        padding-block: 1.1875rem;
+    }
 }
 .footnote[data-last] > div > div {
     margin-bottom: 0;
