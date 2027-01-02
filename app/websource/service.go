@@ -407,7 +407,7 @@ func (s *Service) storeSetup(ctx context.Context, userID int64, setup setupRow) 
 
 func storedSource(ctx context.Context, setup setupRow) (models.WebSource, error) {
 	if setup.replaces != "" {
-		if row, err := findSource(ctx, setup.replaces); !db.IsNotFound(err) {
+		if row, err := model.Query[models.WebSource]().WhereEq("id", setup.replaces).LockForUpdate().First(ctx); !db.IsNotFound(err) {
 			return row, err
 		}
 	}

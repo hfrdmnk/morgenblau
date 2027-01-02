@@ -3,6 +3,7 @@ package websource
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -324,6 +325,56 @@ func TestPollDueSectionCheckNeverOverwritesANewerSetup(t *testing.T) {
 				t.Errorf("row = %+v, want the newer setup left alone", row)
 			}
 		})
+	}
+}
+
+func TestASectionCheckNeverOverwritesAReadersFixThatCommitsWhileItSaves(t *testing.T) {
+	env := newCommittingTestEnv(t)
+	reader := env.uid(testDID)
+	env.gen.generated.Recipe = json.RawMessage(uncheckedRecipe)
+	env.gen.generated.Health = HealthNeedsAttention
+	id := create(t, env, testDID, homeURL).Source.ID
+	follow(t, env, id)
+	env.advance(31 * time.Minute)
+
+	const fixedRecipe = `{"mode":"css","version":1}`
+	commitFix, fixed := make(chan struct{}), make(chan error, 1)
+	env.gen.beforeSetup = func(context.Context) {
+		env.gen.beforeSetup = nil
+		env.gen.generated = exampleGenerated()
+		env.gen.generated.Recipe = json.RawMessage(fixedRecipe)
+		fixSaved := make(chan struct{})
+		go func() {
+			fixed <- db.Transaction(env.ctx, func(ctx context.Context) error {
+				defer close(fixSaved)
+				_, err := env.service.Create(ctx, reader, homeURL, "https://news.example.com/posts/third")
+				if err == nil {
+					fixSaved <- struct{}{}
+					<-commitFix
+				}
+				return err
+			})
+		}()
+		<-fixSaved
+		env.gen.generated = movedGenerated()
+	}
+	checked := make(chan error, 1)
+	go func() { checked <- env.service.Poll(env.ctx, id, true) }()
+
+	waitsForTheFix := `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+	for deadline := time.Now().Add(10 * time.Second); env.count(waitsForTheFix) == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			close(commitFix)
+			t.Fatal("the section check never reached the row the reader's fix holds")
+		}
+	}
+	close(commitFix)
+	if err := errors.Join(<-fixed, <-checked); err != nil {
+		t.Fatal(err)
+	}
+
+	if row := readKeyed(t, env, id); row.recipe != canon(fixedRecipe) || row.listingURL != homeURL || row.setupSeq != 1 {
+		t.Errorf("row = %+v, want the reader's fix kept", row)
 	}
 }
 

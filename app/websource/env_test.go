@@ -9,6 +9,7 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
@@ -100,24 +101,40 @@ type testEnv struct {
 }
 
 func newClient(t *testing.T) *laraveltest.Client {
-	return laraveltest.New(t, laravel.Options{
-		Drivers:    []db.Driver{postgres.Driver},
-		Migrations: migrations.All,
-	},
-		laraveltest.Env(map[string]string{
-			"APP_ENV":           "testing",
-			"CACHE_STORE":       "memory",
-			"QUEUE_CONNECTION":  "sync",
-			"SESSION_DRIVER":    "memory",
-			"OTEL_SDK_DISABLED": "true",
-		}),
-		laraveltest.RefreshDatabase,
-	)
+	return laraveltest.New(t, testOptions(), testVars, laraveltest.RefreshDatabase)
 }
+
+func testOptions() laravel.Options {
+	return laravel.Options{Drivers: []db.Driver{postgres.Driver}, Migrations: migrations.All}
+}
+
+var testVars = laraveltest.Env(map[string]string{
+	"APP_ENV":           "testing",
+	"CACHE_STORE":       "memory",
+	"QUEUE_CONNECTION":  "sync",
+	"SESSION_DRIVER":    "memory",
+	"OTEL_SDK_DISABLED": "true",
+})
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
-	client := newClient(t)
+	return envFor(t, newClient(t))
+}
+
+func newCommittingTestEnv(t *testing.T) *testEnv {
+	t.Helper()
+	testDatabase := config.From(newClient(t).Context()).Database.URL
+	env := envFor(t, laraveltest.New(t, testOptions(), testVars, laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase})))
+	t.Cleanup(func() {
+		if _, err := db.Exec(context.WithoutCancel(env.ctx), `TRUNCATE users, feeds, web_sources, web_model_spend CASCADE`); err != nil {
+			t.Error(err)
+		}
+	})
+	return env
+}
+
+func envFor(t *testing.T, client *laraveltest.Client) *testEnv {
+	t.Helper()
 	client.TravelTo(testNow)
 	env := &testEnv{t: t, client: client, ctx: client.Context(), gen: &fakeGenerator{generated: exampleGenerated()}, users: map[string]int64{}}
 	env.service = NewService(env.gen, Config{PublicBaseURL: testBase, PollInterval: 30 * time.Minute, ModelDailyUSD: 1})
