@@ -109,17 +109,24 @@ func TestResolve_NoSectionLinkStaysUnresolvable(t *testing.T) {
 	}
 }
 
-func TestResolve_SectionLinkToAnotherHostIsIgnored(t *testing.T) {
+func TestResolve_AnotherHostIsFollowedOnlyWhenTheLinkSaysBlog(t *testing.T) {
 	other := newSiteServer(t, map[string]page{
 		"/blog": htmlPage(`<html><head>` + advertisedPostsFeed + `</head></html>`),
 	})
 	srv := newSiteServer(t, map[string]page{
-		"/": htmlPage(`<html><body><a href="` + other.URL + `/blog">Blog</a></body></html>`),
+		"/": htmlPage(`<html><body><a href="` + other.URL + `/blog">A magazine I like</a></body></html>`),
 	})
 
 	resolveNone(t, srv.URL+"/")
 	if len(other.paths()) != 0 {
 		t.Errorf("other host got %v, want no requests", other.paths())
+	}
+
+	own := newSiteServer(t, map[string]page{
+		"/": htmlPage(`<html><body><a href="` + other.URL + `/blog">Blog ↗</a></body></html>`),
+	})
+	if got := resolveOne(t, own.URL+"/"); got.FeedURL != other.URL+"/blog/index.xml" || got.SiteURL != own.URL+"/" {
+		t.Errorf("candidate = %+v, want the linked blog's feed for the pasted site", got)
 	}
 }
 
@@ -206,5 +213,27 @@ func TestResolve_RootFeedRejectedOnTheHomepageIsReweighedOnTheSectionWithoutRefe
 	}
 	if !srv.requested("/blog/rss.xml") {
 		t.Error("the section's own guessed paths were never probed")
+	}
+}
+
+func TestResolve_AListingPutsItsOwnFeedBeforeTheOthersItAdvertises(t *testing.T) {
+	const advertised = `<html><head>
+<link rel="alternate" type="application/rss+xml" title="Blog" href="/blog/rss.xml">
+<link rel="alternate" type="application/rss+xml" title="Changelog" href="/changelog/rss.xml">
+</head><body>`
+	srv := newSiteServer(t, map[string]page{
+		"/blog":              htmlPage(advertised + `<a href="https://news.example.com/blog/one">One</a><a href="https://news.example.com/blog/two">Two</a></body></html>`),
+		"/changelog":         htmlPage(advertised + `<a href="https://news.example.com/changelog#v2">v2</a><a href="https://news.example.com/changelog#v1">v1</a></body></html>`),
+		"/blog/rss.xml":      rssPage("Example Blog", "https://news.example.com/blog/one", "https://news.example.com/blog/two"),
+		"/changelog/rss.xml": rssPage("Example Changelog", "https://news.example.com/changelog#v2", "https://news.example.com/changelog#v1"),
+	})
+	for _, listing := range []string{"/blog", "/changelog"} {
+		cands, err := discoverFinder().Resolve(context.Background(), srv.URL+listing)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cands) != 2 || cands[0].FeedURL != srv.URL+listing+"/rss.xml" {
+			t.Errorf("%s found %+v, want its own feed first and both listed", listing, cands)
+		}
 	}
 }

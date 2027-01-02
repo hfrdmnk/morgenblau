@@ -16,7 +16,9 @@ import (
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/mmcdole/gofeed"
 
+	"app/postkey"
 	"app/safehttp"
+	"app/sitesection"
 	"app/standardfeed"
 )
 
@@ -142,17 +144,27 @@ func (f *Finder) Resolve(ctx context.Context, raw string) ([]Candidate, error) {
 
 	base := finalURL(resp, u)
 	ct := mediaType(resp)
-	if _, isFeed := feedContentTypes[strings.ToLower(ct)]; isFeed {
-		title, link := sniffFeed(resp.Body)
-		return []Candidate{{FeedURL: raw, ContentType: ct, SiteURL: siteLink(base, link), Title: title}}, nil
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFeedSniffBytes))
+	if err != nil {
+		return nil, fmt.Errorf("read page: %w", err)
 	}
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	_, isFeed := feedContentTypes[strings.ToLower(ct)]
+	if isFeed || gofeed.DetectFeedType(bytes.NewReader(body)) != gofeed.FeedTypeUnknown {
+		feed := sniffFeed(bytes.NewReader(body))
+		if isOtherJSON(feed) {
+			return nil, nil
+		}
+		title, link := strings.TrimSpace(feed.Title), strings.TrimSpace(feed.Link)
+		return []Candidate{{FeedURL: f.plainFeedURL(ctx, u, base, title), ContentType: ct, SiteURL: siteLink(base, link), Title: title}}, nil
+	}
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("parse html: %w", err)
 	}
 	readable := resp.StatusCode >= 200 && resp.StatusCode < 300
 	probed := map[string]*probedFeed{}
-	out := f.pageFeeds(ctx, doc, base, readable, probed)
+	out, sure := f.pageFeeds(ctx, doc, base, readable, probed)
+	publications := 0
 	if f.standard != nil {
 		probe.Wait()
 		var pubURIs []string
@@ -164,22 +176,42 @@ func (f *Finder) Resolve(ctx context.Context, raw string) ([]Candidate, error) {
 				pubURIs = append(pubURIs, sdoc.Site)
 			}
 		}
-		out = append(out, f.publicationCandidates(ctx, pubURIs)...)
+		found := f.publicationCandidates(ctx, pubURIs)
+		publications = len(found)
+		out = append(out, found...)
 	}
-	if len(out) == 0 && readable {
-		out = f.sectionFeeds(ctx, doc, base, probed)
+	homeHasOne := sitesection.Home(base) && len(out) > 0
+	if !sure && !homeHasOne && publications == 0 && readable {
+		out = f.feedsBeyond(ctx, doc, base, out, probed)
 	}
 	return out, nil
 }
 
-func (f *Finder) pageFeeds(ctx context.Context, doc *goquery.Document, base *url.URL, readable bool, probed map[string]*probedFeed) []Candidate {
-	if out := extractLinkRels(doc, base); len(out) > 0 {
-		return out
+func (f *Finder) plainFeedURL(ctx context.Context, pasted, final *url.URL, title string) string {
+	plain := *pasted
+	if postkey.FromURL(final) == postkey.FromURL(pasted) {
+		plain = *final
 	}
-	if c := f.discoverFeed(ctx, doc, base, readable, probed); c != nil {
-		return []Candidate{*c}
+	untracked := plain
+	postkey.StripTracking(&untracked)
+	if len(untracked.Query()) == len(plain.Query()) {
+		return plain.String()
 	}
-	return nil
+	if same := f.probeFeed(ctx, probe{url: untracked.String()}, ""); same == nil || same.notAFeed || same.title != title {
+		return plain.String()
+	}
+	return untracked.String()
+}
+
+func (f *Finder) pageFeeds(ctx context.Context, doc *goquery.Document, base *url.URL, readable bool, probed map[string]*probedFeed) (found []Candidate, sure bool) {
+	if out := f.advertisedFeeds(ctx, doc, base, probed); len(out) > 0 {
+		return out, true
+	}
+	c, sure := f.discoverFeed(ctx, doc, base, readable, probed)
+	if c == nil {
+		return nil, false
+	}
+	return []Candidate{*c}, sure
 }
 
 func (f *Finder) resolveATURI(ctx context.Context, raw string) ([]Candidate, error) {
@@ -246,16 +278,12 @@ func extractStandardDocLink(doc *goquery.Document) string {
 	return href
 }
 
-func sniffFeed(body io.Reader) (title, link string) {
-	buf, err := io.ReadAll(io.LimitReader(body, maxFeedSniffBytes))
+func sniffFeed(body io.Reader) *gofeed.Feed {
+	parsed, err := gofeed.NewParser().Parse(io.LimitReader(body, maxFeedSniffBytes))
 	if err != nil {
-		return "", ""
+		return &gofeed.Feed{}
 	}
-	parsed, err := gofeed.NewParser().Parse(bytes.NewReader(buf))
-	if err != nil || parsed == nil {
-		return "", ""
-	}
-	return strings.TrimSpace(parsed.Title), strings.TrimSpace(parsed.Link)
+	return parsed
 }
 
 func siteLink(feedURL *url.URL, link string) string {
@@ -353,8 +381,7 @@ func (f *Finder) fetchYTFeedTitle(ctx context.Context, feedURL string) string {
 		_, _ = io.Copy(io.Discard, resp.Body)
 		return ""
 	}
-	title, _ := sniffFeed(resp.Body)
-	return title
+	return strings.TrimSpace(sniffFeed(resp.Body).Title)
 }
 
 func ytFeedCandidate(channelID string, u *url.URL) *Candidate {

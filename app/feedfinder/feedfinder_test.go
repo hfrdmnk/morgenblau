@@ -29,13 +29,14 @@ const htmlWithFeeds = `<!doctype html><html><head>
 <link rel="alternate" type="application/json" href="https://alternate.example.com/feed.json">
 </head><body></body></html>`
 
+const alternateFeed = `{"version":"https://jsonfeed.org/version/1.1","title":"Example Publication","items":[]}`
+
 func TestResolve_LinkRelAlternate_MultipleCandidates(t *testing.T) {
 	finder := New(&http.Client{Transport: roundTripperFunc(func(r *http.Request) *http.Response {
 		if r.URL.Host == "example.test" {
 			return resp(htmlWithFeeds, "text/html; charset=utf-8")
 		}
-		t.Fatalf("unexpected host: %s", r.URL.Host)
-		return nil
+		return resp(alternateFeed, "application/json")
 	})})
 
 	cands, err := finder.Resolve(context.Background(), "https://example.test/blog")

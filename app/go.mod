@@ -23,6 +23,7 @@ require (
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/text v0.45.0
+	pgregory.net/rapid v1.3.0
 )
 
 require (

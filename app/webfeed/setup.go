@@ -52,6 +52,15 @@ func setupListing(ctx context.Context, listingURL string, opts Options, toSectio
 		return nil, errClient
 	}
 	s := newSession(opts)
+	if toSection {
+		if res, err := s.listingOf(ctx, listingURL); res != nil || err != nil {
+			if res != nil {
+				res.release()
+				res.Recipe.Setup.SectionChecked = true
+			}
+			return res, err
+		}
+	}
 	res, err := s.setup(ctx, listingURL, "", opts.Model)
 	if err != nil {
 		return res, err

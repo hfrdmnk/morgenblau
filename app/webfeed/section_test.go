@@ -219,7 +219,8 @@ func TestSectionCandidate(t *testing.T) {
 		{"weak leaves an index document", "https://www.example.com/index.html", `<nav><a href="/blog">Blog</a></nav>`, nil, true, "https://www.example.com/blog"},
 		{"teaser leaves a one-segment page", "https://www.example.com/home", `<nav><a href="/blog">Blog</a></nav>`, items("/blog/one", "/blog/two"), false, "https://www.example.com/blog"},
 		{"healthy ignores blog-like words", "https://www.example.com/", nav, items("/a-year-in"), false, ""},
-		{"weak skips other hosts", "https://www.example.com/", `<nav><a href="https://other.example.com/blog">Blog</a></nav>`, nil, true, ""},
+		{"weak skips other hosts", "https://www.example.com/", `<nav><a href="https://other.example.org/blog">Blog</a></nav>`, nil, true, ""},
+		{"weak follows a blog on a subdomain", "https://www.example.com/", `<nav><a href="https://words.example.com/">Blog</a></nav>`, nil, true, "https://words.example.com/"},
 		{"www. is the same site", "https://www.example.com/", `<nav><a href="https://example.com/blog">Blog</a></nav>`, nil, true, "https://example.com/blog"},
 		{"teaser items without www.", "https://www.example.com/", `<nav><a href="https://example.com/blog">Blog</a></nav>`, []Item{{URL: "https://example.com/blog/one"}, {URL: "https://example.com/blog/two"}}, false, "https://example.com/blog"},
 		{"another port is another site", "https://example.com/", `<nav><a href="https://example.com:8443/blog">Blog</a></nav>`, nil, true, ""},
@@ -339,5 +340,42 @@ func TestSetupMovesABrowserBuiltFrontPageToItsServedSection(t *testing.T) {
 	}
 	if res.Recipe.ListingURL != s.url("/blog") || res.BrowserBuilt() || !res.Healthy() || len(res.Items) != 5 {
 		t.Fatalf("listing %s reasons %v items %v; want the served section's working feed", res.Recipe.ListingURL, res.Reasons, itemURLs(res.Items))
+	}
+}
+
+func TestSetupKeepsAColumnWhenAnIndexAboveListsColumns(t *testing.T) {
+	s := newTestSite(t)
+	s.addBlog(8)
+	var columns strings.Builder
+	for _, title := range postTitles[:6] {
+		fmt.Fprintf(&columns, `<li><h2><a href="/columns/%s">%s</a></h2><p>Posts about it.</p></li>`, slugify(title), title)
+		s.set("/columns/"+slugify(title), page(title, siteNav+"<h1>"+title+"</h1>"+blogList(8)+siteFooter))
+	}
+	s.set("/columns", page("Columns", siteNav+`<main><ul class="columns">`+columns.String()+`</ul></main>`+siteFooter))
+	if index := homeOnly(t, s, "/columns"); !index.Healthy() || len(index.Items) != 6 {
+		t.Fatalf("fixture: the index is no healthy listing: %v, %d items", index.Reasons, len(index.Items))
+	}
+
+	column := "/columns/" + slugify(postTitles[0])
+	if res := setupRecipe(t, s, column); res.Recipe.ListingURL != s.url(column) || len(res.Items) != 8 {
+		t.Fatalf("listing %s items %v, want the pasted column", res.Recipe.ListingURL, itemURLs(res.Items))
+	}
+}
+
+func TestSetupFindsTheListingOfAPostInTheSecondSectionTheHomepageLinks(t *testing.T) {
+	s := newTestSite(t)
+	nav := `<header><nav><a href="/">Home</a><a href="/news">News</a><a href="/blog">Blog</a></nav></header>`
+	s.set("/", page("Example Publication", nav+`<main><p>Calm software for careful readers.</p></main>`))
+	s.set("/news", page("News", nav+`<main><p>Nothing yet.</p></main>`))
+	s.set("/blog", page("Blog", nav+movedList(8, "entries")))
+	post := "/entries/" + slugify(postTitles[0])
+	recent := `<h2>Recent posts</h2><ul>`
+	for _, title := range postTitles[1:6] {
+		recent += `<li><a href="/entries/` + slugify(title) + `">` + title + `</a></li>`
+	}
+	s.set(post, page(postTitles[0], nav+`<main><h1>`+postTitles[0]+`</h1><p>The text of the post.</p>`+recent+`</ul></main>`))
+
+	if res := setupRecipe(t, s, post); res.Recipe.ListingURL != s.url("/blog") || len(res.Items) != 8 {
+		t.Fatalf("listing %s items %v, want the blog", res.Recipe.ListingURL, itemURLs(res.Items))
 	}
 }

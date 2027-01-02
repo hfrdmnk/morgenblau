@@ -55,6 +55,9 @@ func normalizedPub() *standardfeed.Publication {
 func htmlTransport(t *testing.T, body string) HTTPDoer {
 	t.Helper()
 	return &http.Client{Transport: roundTripperFunc(func(r *http.Request) *http.Response {
+		if r.URL.Host == "alternate.example.com" {
+			return resp(alternateFeed, "application/json")
+		}
 		return resp(body, "text/html; charset=utf-8")
 	})}
 }

@@ -20,17 +20,18 @@ import (
 const maxTimesOnOnePost = 2
 
 type articleInfo struct {
-	url       string
-	ok        bool
-	ogTitle   string
-	h1        string
-	siteName  string
-	published time.Time
-	isArticle bool
-	page      *pageDoc
-	lists     [][]string
-	prose     int
-	ownTitle  string
+	url        string
+	ok         bool
+	ogTitle    string
+	h1         string
+	siteName   string
+	published  time.Time
+	isArticle  bool
+	page       *pageDoc
+	lists      [][]string
+	prose      int
+	otherPosts int
+	ownTitle   string
 }
 
 func (s *session) article(ctx context.Context, rawURL string) *articleInfo {
@@ -97,18 +98,26 @@ func (s *session) article(ctx context.Context, rawURL string) *articleInfo {
 }
 
 func (a *articleInfo) summarizeLists() {
-	self := postkey.URL(a.url)
+	self, own := postkey.URL(a.url), URLTemplate(a.url)
 	for _, c := range a.page.clusters() {
 		if c.sideList() {
 			continue
 		}
 		var ts []string
+		otherShape := 0
 		for _, e := range c.entries {
 			if postkey.URL(e.URL) != self {
-				ts = append(ts, URLTemplate(e.URL))
+				t := URLTemplate(e.URL)
+				ts = append(ts, t)
+				if !matchTemplate(own, t) {
+					otherShape++
+				}
 			}
 		}
 		a.lists = append(a.lists, ts)
+		if c.navShare < 0.5 && c.taxShare < 0.5 {
+			a.otherPosts = max(a.otherPosts, otherShape)
+		}
 	}
 	a.page.doc.Find("p").Each(func(_ int, sel *goquery.Selection) {
 		if sel.Closest("a").Length() == 0 && sel.Find("a").Length() == 0 {
