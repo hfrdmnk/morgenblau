@@ -133,3 +133,114 @@
     font-size: var(--text-lg);
     font-weight: 600;
 }
+
+.reader-body [data-footnote] {
+    position: relative;
+    margin-inline: 0.15em 0.05em;
+    padding: 0.15em 0.4em;
+    border-radius: calc(var(--radius) * 0.6);
+    background: var(--secondary);
+    color: var(--muted-foreground);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition-property: color, background-color;
+    transition-duration: var(--motion-duration-fast);
+}
+.reader-body [data-footnote]::before {
+    content: '';
+    position: absolute;
+    inset: -10px -8px;
+}
+@media (hover: hover) and (pointer: fine) {
+    .reader-body [data-footnote]:hover {
+        background: var(--accent);
+        color: var(--foreground);
+    }
+}
+.reader-body [data-footnote][aria-expanded='true'] {
+    background: var(--foreground);
+    color: var(--background);
+}
+
+/* The card floats so it drops below the line that holds its number while the rest of that line stays put. */
+.footnote {
+    --footnote-padding: 0.75rem;
+    float: left;
+    clear: both;
+    display: grid;
+    grid-template-rows: 1fr;
+    width: calc(100% + 2 * var(--footnote-padding));
+    margin-inline: calc(var(--footnote-padding) * -1);
+    font-size: var(--text-base);
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1.6;
+    animation: footnote-open var(--motion-duration-overlay) var(--ease-out);
+}
+@media (min-width: 640px) {
+    .footnote {
+        --footnote-padding: 1rem;
+    }
+}
+.footnote[data-closing] {
+    animation: footnote-close var(--motion-duration-ui) var(--ease-out) forwards;
+}
+.footnote > div {
+    min-height: 0;
+    overflow: hidden;
+}
+.footnote > div > div {
+    position: relative;
+    margin-block: 0.625rem 0.75rem;
+    padding: 0.75rem var(--footnote-padding);
+    border-radius: var(--radius);
+    background: var(--secondary);
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+}
+.footnote[data-last] > div > div {
+    margin-bottom: 0;
+}
+.footnote > div > div::before {
+    content: '';
+    position: absolute;
+    top: -5px;
+    left: calc(var(--footnote-x) - 7px);
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: inherit;
+    rotate: 45deg;
+}
+.reader-body .footnote > div > div :first-child {
+    margin-top: 0;
+}
+.reader-body .footnote > div > div :last-child {
+    margin-bottom: 0;
+}
+.reader-body .footnote :where(p, ul, ol, blockquote, pre, figure, table, dl) {
+    margin-block: 0.75em;
+}
+
+.reader-body :is(p, dd, h1, h2, h3, h4, h5, h6):has(.footnote) {
+    display: flow-root;
+}
+.reader-body li:has(> .footnote) {
+    display: flow-root list-item;
+}
+
+@keyframes footnote-open {
+    from {
+        grid-template-rows: 0fr;
+        opacity: 0;
+    }
+}
+@keyframes footnote-close {
+    to {
+        grid-template-rows: 0fr;
+        opacity: 0;
+    }
+}

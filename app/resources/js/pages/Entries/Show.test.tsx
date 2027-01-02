@@ -184,3 +184,53 @@ test('a YouTube video shows its embed and asks the server for nothing more', asy
         'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1',
     );
 });
+
+const withFootnote = {
+    ...post,
+    body: '<p>A claim<sup id="fnref-1"><a href="https://publication.example.com/posts/first#fn-1">1</a></sup>.</p><hr><ol><li id="fn-1"><p>The evidence.</p><a href="#fnref-1">↩</a></li></ol>',
+};
+
+const openNotes = (container: HTMLElement) =>
+    [...container.querySelectorAll('[role="note"]')].map((note) => note.textContent);
+
+async function press(target: EventTarget, key: string) {
+    await act(async () => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+    await settle();
+}
+
+test('a footnote opens under its number and stays open while the page scrolls', async () => {
+    const container = await show(withFootnote);
+    const number = container.querySelector<HTMLElement>('[aria-label="Footnote 1"]')!;
+    expect(container.textContent).not.toContain('The evidence.');
+
+    await act(async () => number.click());
+    expect(openNotes(container)).toEqual(['The evidence.']);
+    expect(number.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('[data-slot="reader-body"] p')?.textContent).toBe('A claim1.The evidence.');
+
+    for (const y of [400, 100]) {
+        await act(async () => {
+            window.scrollTo(0, y);
+            window.dispatchEvent(new Event('scroll'));
+        });
+    }
+    expect(openNotes(container)).toEqual(['The evidence.']);
+
+    await act(async () => number.click());
+    await settle();
+    expect(openNotes(container)).toEqual([]);
+});
+
+test('Escape closes the footnote in focus before it leaves the reader', async () => {
+    const container = await show(withFootnote);
+    const number = container.querySelector<HTMLElement>('[aria-label="Footnote 1"]')!;
+
+    await press(number, 'Enter');
+    expect(openNotes(container)).toEqual(['The evidence.']);
+    await press(number, 'Escape');
+    expect(openNotes(container)).toEqual([]);
+    expect(visits).toEqual([]);
+
+    await press(number, 'Escape');
+    expect(visits.map(({ url }) => url)).toEqual(['/?date=2026-10-14']);
+});

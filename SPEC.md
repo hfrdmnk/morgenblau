@@ -82,7 +82,7 @@ A source with several entries on one day shows its latest entry in its place, wi
 
 **From the past week.** Today's digest ends with a link to `/catchup`, a separate page with at most ten posts from the seven local days before today, newsletters included, so an infrequent source is not lost in a busy week. Each source shows its best post, and a source that publishes less often ranks higher; a primary source is boosted and a post the reader opened is damped. Only opens from before today count, so the list stays the same all day and changes only when the day does. The ranking and its constants live in `app/actions/catchup.go`.
 
-The in-app reader is the default for articles, with an option to open the original URL. YouTube playback and inline microblog rendering are supported. Default content-type filters and custom Views are part of v1.
+The in-app reader is the default for articles, with an option to open the original URL. A footnote opens in place, under the line that cites it, and the list of notes at the end of the post is left out. YouTube playback and inline microblog rendering are supported. Default content-type filters and custom Views are part of v1.
 
 HTML is sanitized before storage. Feed-supplied bodies are processed during ingestion; summary-only entries may lazily extract and cache sanitized article content on first open. Native Standardfeed documents use the canonical web page for the reader rather than requiring renderers for each publisher's content format. Documents without a web path may fall back to plain text.
 

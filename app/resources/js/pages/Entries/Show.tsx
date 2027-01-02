@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { BackLink } from '@/components/back-link';
 import { NewsletterImages } from '@/components/newsletter-images';
+import { PostBody } from '@/components/post-body';
 import { ReaderEnd } from '@/components/reader-end';
 import { ReaderNotice } from '@/components/reader-notice';
 import { ReaderRail } from '@/components/reader-rail';
@@ -10,7 +11,6 @@ import { AppHeaderBar } from '@/components/ui/app-chrome';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/components/ui/link';
-import { ReaderBody as ArticleBody } from '@/components/ui/reader-body';
 import { VideoEmbed, VideoPlayer } from '@/components/ui/video';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
@@ -21,7 +21,6 @@ import { copyLink } from '@/hooks/use-copy';
 import { useEntrySave, useSaveState } from '@/hooks/use-entry-save';
 import { useEntryOpen } from '@/hooks/use-entry-open';
 import { useEntrySteps } from '@/hooks/use-entry-steps';
-import { useReaderFont } from '@/hooks/use-reader-font';
 import { useModeShortcuts, useShortcuts } from '@/hooks/use-shortcuts';
 import { ACTIONS, CommandProblem, copied, openInTab, type Command } from '@/lib/commands';
 import { PATHS, readerBack, readerSourceHref } from '@/lib/paths';
@@ -417,9 +416,8 @@ function ReaderYouTube({ videoID, title }: { videoID: string; title: string }) {
 }
 
 function ReaderBody({ entry }: { entry: ReaderEntry }) {
-    const [font] = useReaderFont();
     const body = readerBody(entry);
-    if (body.trim()) return <ArticleBody data-font={font} dangerouslySetInnerHTML={{ __html: body }} />;
+    if (body.trim()) return <PostBody html={body} />;
     if (entry.contentType === 'video') return null;
     return (
         <Text tone="muted">

@@ -29,6 +29,7 @@ import {
 } from '@/components/icons';
 import { NewsletterAddress } from '@/components/newsletter-address';
 import { PersonAvatar } from '@/components/person-avatar';
+import { PostBody } from '@/components/post-body';
 import { SourcesHint } from '@/components/storage-hint';
 import { StandardfeedMark } from '@/components/ui/source-mark';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -1766,13 +1767,7 @@ function ArticleBody({
     hasNotice: boolean;
 }) {
     const [font] = useReaderFont();
-    if (body)
-        return (
-            <ReaderBody
-                dangerouslySetInnerHTML={{ __html: readerBody({ body, url, contentType: 'blogpost' }) }}
-                data-font={font}
-            />
-        );
+    if (body) return <PostBody html={readerBody({ body, url, contentType: 'blogpost' })} />;
     if (pending)
         return (
             <Skeleton label="Loading post">
