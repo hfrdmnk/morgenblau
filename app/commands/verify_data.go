@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"app/models"
 	"app/newsletters"
 	"app/services"
+	"app/standardfeed"
 )
 
 type RunSnapshot struct {
@@ -310,4 +312,108 @@ func randomBase32(n int) string {
 		out.WriteByte(alphabet[int(b)%len(alphabet)])
 	}
 	return out.String()
+}
+
+type VerifyPublication struct{}
+
+func (*VerifyPublication) Name() string { return "verify:publication" }
+func (*VerifyPublication) Description() string {
+	return "Publish a Standardfeed publication for the fixture site from a second account on the run's PDS; prints {handle,did,uri,url}"
+}
+
+func (*VerifyPublication) Arguments() []laravel.Argument {
+	return []laravel.Argument{slugArgument()}
+}
+
+func (*VerifyPublication) Run(ctx context.Context, c *console.Console) error {
+	_, state, err := findRun(ctx, c.Args[0])
+	if err != nil {
+		return err
+	}
+	if state.Status != "up" {
+		return errRunDown
+	}
+	if err := requireAccount(state); err != nil {
+		return err
+	}
+	if err := requireIntactPDS(state); err != nil {
+		return err
+	}
+	if state.Publication == nil {
+		pub, err := publishFixtureSite(ctx, state.PDS.URL, state.Fixtures.URL)
+		if err != nil {
+			return err
+		}
+		state.Publication = &pub
+		if err := state.save(); err != nil {
+			return err
+		}
+	}
+	if err := postText(ctx, state.Fixtures.URL+"/control/publication", state.Publication.URI); err != nil {
+		return fmt.Errorf("the fixture server did not take the publication: %w; see %s/fixtures.log", err, state.Dir)
+	}
+	return printJSON(c.Stdout(), state.Publication)
+}
+
+func publishFixtureSite(ctx context.Context, pds, site string) (runPublication, error) {
+	handle := "publisher-" + randomBase32(6) + ".test"
+	acct, err := createAccount(ctx, pds, handle)
+	if err != nil {
+		return runPublication{}, fmt.Errorf("could not create %s on %s: %w", handle, pds, err)
+	}
+	pub := runPublication{Handle: acct.Handle, DID: acct.DID, URL: site}
+	var created struct {
+		URI string `json:"uri"`
+	}
+	if err := createRecord(ctx, pds, acct, standardfeed.CollectionPublication, map[string]any{
+		"name":        "Example Fixture Publication",
+		"url":         site,
+		"description": "The fixture site's Standardfeed publication, published on the verify run's own PDS.",
+	}, &created); err != nil {
+		return runPublication{}, err
+	}
+	pub.URI = created.URI
+	now := time.Now().UTC()
+	for _, doc := range []struct {
+		title, path string
+		at          time.Time
+	}{
+		{"Standard fixture document published just now", "/posts/standard-fresh", now.Add(-time.Minute)},
+		{"Standard fixture document from 2024", "/posts/standard-2024", time.Date(2024, 3, 1, 9, 0, 0, 0, time.UTC)},
+	} {
+		if err := createRecord(ctx, pds, acct, standardfeed.CollectionDocument, map[string]any{
+			"site":        pub.URI,
+			"title":       doc.title,
+			"path":        doc.path,
+			"publishedAt": doc.at.Format(time.RFC3339),
+			"textContent": "A fixture document served from the verify run's own PDS.",
+		}, &struct{}{}); err != nil {
+			return runPublication{}, err
+		}
+	}
+	return pub, nil
+}
+
+func createRecord(ctx context.Context, pds string, acct runAccount, collection string, record map[string]any, into any) error {
+	record["$type"] = collection
+	return postJSON(ctx, pds+"/xrpc/com.atproto.repo.createRecord", acct.AccessJwt, map[string]any{
+		"repo": acct.DID, "collection": collection, "record": record, "validate": false,
+	}, into)
+}
+
+func postText(ctx context.Context, target, body string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "text/plain; charset=utf-8")
+	res, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s answered %s", target, res.Status)
+	}
+	return nil
 }

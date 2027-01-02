@@ -16,7 +16,7 @@ import (
 func TestVerifyCommandsExistOnlyInTheLocalEnvironment(t *testing.T) {
 	local := tests.New(t, laraveltest.Env(map[string]string{"APP_ENV": "local"}))
 	listing := local.Command("list").AssertSuccessful()
-	for _, name := range []string{"verify:doctor", "verify:up", "verify:login", "verify:oauth", "verify:wait", "verify:visit", "verify:inspect", "verify:mail", "verify:foreign", "verify:browser", "verify:down", "verify:stale", "verify:status"} {
+	for _, name := range []string{"verify:doctor", "verify:up", "verify:login", "verify:oauth", "verify:wait", "verify:visit", "verify:inspect", "verify:mail", "verify:foreign", "verify:publication", "verify:browser", "verify:down", "verify:stale", "verify:status"} {
 		listing.AssertOutputContains(name)
 	}
 
@@ -29,6 +29,7 @@ func TestVerifyLeversRejectBadArgumentsBeforeTouchingAnything(t *testing.T) {
 
 	client.CommandArgs([]string{"verify:up", "Bad_Slug"}).AssertExitCode(1).AssertErrorOutputContains("must be lowercase letters, digits and dashes")
 	client.CommandArgs([]string{"verify:login", "../demo"}).AssertExitCode(1).AssertErrorOutputContains("must be lowercase letters, digits and dashes")
+	client.CommandArgs([]string{"verify:publication", "../demo"}).AssertExitCode(1).AssertErrorOutputContains("must be lowercase letters, digits and dashes")
 	client.CommandArgs([]string{"verify:up"}).AssertExitCode(2)
 	client.CommandArgs([]string{"verify:visit", "demo", "GET"}).AssertExitCode(2)
 	client.CommandArgs([]string{"verify:visit", "demo", "GET", "login"}).AssertExitCode(1).AssertErrorOutputContains("path must start with /")

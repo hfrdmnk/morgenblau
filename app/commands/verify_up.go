@@ -61,6 +61,7 @@ type runAccount struct {
 	DID         string `json:"did"`
 	Password    string `json:"password"`
 	AppPassword string `json:"app_password"`
+	AccessJwt   string `json:"-"`
 }
 
 func readAccount(state *runState) (runAccount, error) {
@@ -408,7 +409,7 @@ func createAccount(ctx context.Context, pds, handle string) (runAccount, error) 
 		AccessJwt string `json:"accessJwt"`
 	}
 	if err := postJSON(ctx, pds+"/xrpc/com.atproto.server.createAccount", "", map[string]string{
-		"handle": handle, "email": "verify@example.com", "password": password,
+		"handle": handle, "email": strings.TrimSuffix(handle, ".test") + "@example.com", "password": password,
 	}, &created); err != nil {
 		return runAccount{}, err
 	}
@@ -418,7 +419,7 @@ func createAccount(ctx context.Context, pds, handle string) (runAccount, error) 
 	if err := postJSON(ctx, pds+"/xrpc/com.atproto.server.createAppPassword", created.AccessJwt, map[string]string{"name": "verify"}, &app); err != nil {
 		return runAccount{}, err
 	}
-	return runAccount{Handle: created.Handle, DID: created.DID, Password: password, AppPassword: app.Password}, nil
+	return runAccount{Handle: created.Handle, DID: created.DID, Password: password, AppPassword: app.Password, AccessJwt: created.AccessJwt}, nil
 }
 
 func postJSON(ctx context.Context, target, bearer string, body, into any) error {

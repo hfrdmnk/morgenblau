@@ -32,6 +32,7 @@ Preconditions:
 - **Anonymous redirect.** `goto /settings`, then `eval "() => location.href"`: ends on `/login`. `GET /sources/feeds --anon --out anon-feeds`: status `401`. `GET / --anon`: `redirect: 302 /login` and `component` `Auth/Login`.
 - **Dev login unavailable.** On a doctor-exit-3 run, `GET /__dev/login --anon --out dev-login`: `404`, `GET /login --anon` has `props.devLoginEnabled` false, and `find "Log me in"` on `/login` finds nothing.
 - **OAuth sign-in.** On `/login`, `fill "getByRole('combobox', { name: 'Handle' })" "<handle>"`, click `Continue`, and poll `eval "() => location.href"` until it is the PDS's `/oauth/authorize`. `$V verify:browser $S fill-password "getByRole('textbox', { name: 'Password' })"`, click `Sign in`, wait for `snapshot` to show the `Authorize` button (`screenshot --filename=oauth-consent.png`), click it. Poll until the URL is the instance root; `snapshot` shows `Digest date` and `Open account menu`; `screenshot --filename=oauth-digest.png`. `$V verify:inspect $S` counts one more `oauth_sessions` row.
+- **Sign-in errors.** With the jar signed out, `GET /login`, then `POST /oauth/login --data '{"handle":""}' --out signin-blank`: `redirect: 302 /login` and `props.errors.handle` `The handle field is required.`; `{"handle":"nobody.invalid"}` (`--out signin-bad`) gives `Couldn’t start sign-in with that handle. Check the spelling and try again.` `GET "/oauth/callback?state=bogus&code=bogus" --out callback-bad`: `redirect: 303 /login?error=callback`, and `goto "/login?error=callback"` shows `Sign-in didn’t finish. Try again.`
 - **OAuth into the cookie jar.** `$V verify:oauth $S`, then `GET /settings/general --out profile-me` (`200`, `props.auth.user.handle` the `.test` handle) and `GET / --out digest` (`200`, `component` `Digest/Index`).
 - **Dev login.** On `/login`, `find "Development login"` shows the panel; `click "getByRole('button', { name: 'Log me in' })"`. Poll `eval "() => location.href"` until it is the instance root. `snapshot` shows the date navigation `Digest date` and the button `Open account menu` (`digest-signed-in.png`).
 - **Signed-in redirect.** `goto /login`: ends on `/`. Over HTTP, after `verify:login`, `GET /login`: `redirect: 302 /` on stderr and `component` `Digest/Index`.
@@ -41,6 +42,7 @@ Preconditions:
 ## Evidence
 
 - `login-anon.png`, `anon-feeds.json` + `.status`, `dev-login.status` (on anonymous runs)
+- `signin-blank.json`, `signin-bad.json`, `callback-bad.json`
 - `oauth-consent.png`, `oauth-digest.png`, `profile-me.json`, `digest.json`
 - `digest-signed-in.png`, `account-menu.png`
 - `after-logout.status`
@@ -50,7 +52,7 @@ Preconditions:
 - `Log me in` renders only when `devLoginEnabled` is true: `APP_ENV=local` and a dev login account (`DevLoginEnabled` in `handlers/sessions`); `up` sets `DEV_LOGIN_ENABLED` only when it started the run's PDS (doctor exit `0`).
 - The browser and the cookie jar keep separate Laravel sessions, so sign in in each. A dev login reuses the server's one dev PDS session while it is valid (`LoginDev` in `atsession/dev.go`) and stores it in `oauth_sessions`, so logging out in either ends it for both. OAuth sessions are one per sign-in.
 - Runs sign in as the loopback public client (`oauth/config/`); the confidential client and its metadata document are not exercised.
-- The run's PDS cannot resolve the `include:blue.morgen.access` permission set, so `up` asks for the permissions it lists (`localOAuthScope` in `commands/verify_up.go`). The consent screen therefore shows those repo permissions, not the permission set's title and detail.
+- `up` points the run's PDS at the working tree's `blue.morgen` lexicons (`PDS_LEXICONS` in `commands/verify_up.go`), so the consent screen shows the `Morgenblau` permission set with its detail, not the raw repo permissions.
 - `Continue` with any handle but the run's starts OAuth on that account's real server. Drive only the run's handle.
 - Typing in `Handle` sends the text to the public typeahead in `TYPEAHEAD_SEARCH` (`resources/js/pages/Auth/Login.tsx`), so an OAuth drive shares the run's throwaway `.test` handle off-machine; without network the field just shows no suggestions.
 - The authorization server always asks for consent from a loopback client, so every OAuth sign-in passes the `Authorize` screen.

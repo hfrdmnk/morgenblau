@@ -34,6 +34,7 @@ var Verify = []laravel.Command{
 	&VerifyInspect{},
 	&VerifyMail{},
 	&VerifyForeign{},
+	&VerifyPublication{},
 	&VerifyBrowser{},
 	&VerifyDown{},
 	&VerifyStale{},

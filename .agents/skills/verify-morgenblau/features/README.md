@@ -31,6 +31,7 @@ UI and public:
 - [Private storage switch](./private-storage.md): the lock banner above today's posts, the confirm dialog, and moving a reader's public sources and saves into their space.
 - [Entry reader](./entry-reader.md): `/entry/<slug>`, `Load the full article` (extract), newsletter inline assets and `Load images`, `Back to digest`.
 - [Subscriptions and Sources](./subscriptions.md): `/sources`, the `Add a source` dialog, the mode selector, resolve, add, edit, remove (PDS writes).
+- [Recommendations](./recommendations.md): the `Recommendations` tab on `/sources`, publishing and unpublishing the list, the public `/user/<did>/recommendations` page and OPML, following from another reader's list.
 - [Generated feeds](./generated-feeds.md): `Generate a feed` for a page without one, the preview, pointing at a post, blocked sites, the hourly limit, generated-feed health on `/sources`, the public `/feed/<id>` feed and its `/web/<id>` alias, section pages and their aliases, browser-built pages.
 - [Command menu](./command-menu.md): `⌘K` on signed-in pages, search, page commands, steps, toggles, actions, `Log out`.
 - [Import and export](./import-export.md): `/settings/import` (OPML, YouTube, Skyreader, Glean), `/settings/export`, the import and export routes (PDS writes), the public following list (`/user/<did>/following.opml|json`).
@@ -53,7 +54,7 @@ Isolation:
 
 - OAuth with the production confidential client: only the loopback public client runs on an instance (see [sign-in](./sign-in.md) gotchas).
 - Favicon proxy: `GET /api/favicon` in `handlers/favicons`.
-- Avatar proxy: `GET /api/avatars/{did}/{cid}` in `handlers/avatars` (a thumbnail of the profile's avatar blob; run accounts have no avatar).
+- Avatar proxy: `GET /api/avatars/{did}/{cid}` in `handlers/avatars` and `GET /user/{did}/avatar/{cid}` on Recommendations pages (`recommendations.Avatar`), a thumbnail of the profile's avatar blob; run accounts have no avatar.
 - Dev styleguide: `/__dev/styleguide`, the `Dev/Styleguide` page (`routes/public.go`, local only).
 - Feedback mail: `POST /feedback` in `handlers/feedback` sends mail only with `FEEDBACK_EMAIL`, which `up` blanks.
 - Scheduled tasks in `commands/schedule.go` (feed refresh, web-source polls, sweeps, garbage collection): runs start no scheduler, so their feature tests prove them.

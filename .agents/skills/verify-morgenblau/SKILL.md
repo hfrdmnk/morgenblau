@@ -45,6 +45,7 @@ A sandboxed shell may be unable to bind ports, reach Postgres or run `node`; rer
 | Browser | `$V verify:browser <slug> -- <playwright-cli command>`; `$V verify:browser <slug> -- --help` for the driver's commands |
 | Deliver a newsletter to the instance | `$V verify:mail <slug> --to <address>` (`--from`, `--subject`, `--eml FILE` for your own message) |
 | Arrange a second reader with a newsletter address | `$V verify:foreign <slug>` prints `{did, address}` |
+| Give the fixture site a Standardfeed publication | `$V verify:publication <slug>` creates a `publisher-<random>.test` account on the run's PDS, publishes a `site.standard.publication` whose `url` is `fixtures.url` with two documents, and has the fixture server answer `/.well-known/site.standard.publication` with its AT-URI (`404` until then); prints `{handle, did, uri, url}`, the same on every call after one succeeds; a call that failed part way leaves its account unused, so just call it again |
 | Clean up this run | `$V verify:down <slug>` (`--dry-run` first when unsure) |
 | List runs and whether their processes are alive | `$V verify:status`, one JSON object per run with `server_alive`, `worker_alive`, `pds_alive` and `fixtures_alive` (`yes`, `no`, `unknown`, and `restarted` for the PDS) |
 | Sweep runs left behind: a recorded process died, the PDS restarted, or the run started over three hours ago; other agents' live runs stay up | `$V verify:stale` (`--dry-run` lists them) |
@@ -99,11 +100,11 @@ Run them from `app/`; `package.json` owns the Bun scripts. Pick by what changed 
 
 ## Proof standards
 
-- Drive the real user path. `verify:foreign` and direct SQL may arrange preconditions; the behavior under test comes from a browser action, a request the frontend makes (`verify:visit`), or a webhook delivery (`verify:mail`).
+- Drive the real user path. `verify:foreign`, `verify:publication` and direct SQL may arrange preconditions; the behavior under test comes from a browser action, a request the frontend makes (`verify:visit`), or a webhook delivery (`verify:mail`).
 - Capture the action and the resulting state: the screen or response, and the `inspect` delta.
 - A step that could not run is not a pass. Proving a feature through a different entry point than the one changed does not count.
 - `fail` means the app misbehaved. When a step fails because the feature file is wrong (a renamed button, a changed flow), fix the feature file and drive again. When it fails because the product is wrong, stop driving that feature and report the bug with its evidence; never rewrite the feature file around it.
-- `blocked` names its reason: doctor exit 3 for a signed-in step, an unreachable network for a public feed, Standardfeed publication or model call, a sandbox that cannot bind ports or reach Postgres. Fixture feeds need no network, so a fixture step that misbehaves is a `fail`.
+- `blocked` names its reason: doctor exit 3 for a signed-in step, an unreachable network for a public feed, Standardfeed publication or model call, a sandbox that cannot bind ports or reach Postgres. Fixture feeds and the `verify:publication` publication need no network, so a step on them that misbehaves is a `fail`.
 
 ## Report
 

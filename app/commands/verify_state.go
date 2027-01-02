@@ -26,6 +26,7 @@ type runState struct {
 	PDS              *runPDS           `json:"pds"`
 	Fixtures         *runFixtures      `json:"fixtures"`
 	Foreign          *foreignReader    `json:"foreign,omitempty"`
+	Publication      *runPublication   `json:"publication,omitempty"`
 	LastPage         string            `json:"last_page,omitempty"`
 	Ports            []int             `json:"ports"`
 	Pids             map[string]int    `json:"pids"`
@@ -52,6 +53,13 @@ type runFixtures struct {
 type foreignReader struct {
 	DID     string `json:"did"`
 	Address string `json:"address"`
+}
+
+type runPublication struct {
+	Handle string `json:"handle"`
+	DID    string `json:"did"`
+	URI    string `json:"uri"`
+	URL    string `json:"url"`
 }
 
 type runPorts struct {

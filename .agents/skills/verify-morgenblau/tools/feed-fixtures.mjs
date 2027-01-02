@@ -19,6 +19,11 @@ let undatedLater = false
 let dateOnlyLater = false
 // While on, /feeds/held.xml answers only at release, so a fetch job stays in flight; release before safehttp's 30s client timeout.
 let holding = false
+// Feed discovery reads section pages only for a site's root, so / can turn into a feedless front page whose /writing section advertises the feed.
+let rootSectioned = false
+const sections = { journal: 'Journal', notes: 'Notes', updates: 'Updates' }
+// verify:publication (app/commands/verify_data.go) sets the AT-URI of a publication on the run's PDS; until then the site has none.
+let publication = ''
 const heldResponses = []
 
 // Entries dated a minute before the request land in today's digest whatever time the run starts, except in the first minute after midnight.
@@ -84,11 +89,34 @@ const fixtures = http.createServer((req, res) => {
     if (!holding) heldResponses.splice(0).forEach((held) => send(held, 200, 'application/rss+xml; charset=utf-8', render('held.xml')))
     return send(res, 200, 'application/json', JSON.stringify({ hold: holding ? 'on' : 'off', released }))
   }
+  if (req.method === 'POST' && /^\/control\/root\/(sectioned|feeds)$/.test(pathname)) {
+    rootSectioned = pathname.endsWith('/sectioned')
+    return send(res, 200, 'application/json', JSON.stringify({ root: rootSectioned ? 'sectioned' : 'feeds' }))
+  }
+  if (req.method === 'POST' && pathname === '/control/publication') {
+    let body = ''
+    req.setEncoding('utf8')
+    req.on('data', (chunk) => { body += chunk })
+    req.on('end', () => {
+      publication = body.trim()
+      send(res, 200, 'application/json', JSON.stringify({ publication }))
+    })
+    return
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'text/plain', 'method not allowed\n')
   if (feeds[pathname]) return send(res, 200, ...feeds[pathname]())
   switch (pathname) {
     case '/':
-      return send(res, 200, 'text/html; charset=utf-8', render('index.html'))
+      return send(res, 200, 'text/html; charset=utf-8', render(rootSectioned ? 'sectioned.html' : 'index.html'))
+    case '/.well-known/site.standard.publication':
+      return publication ? send(res, 200, 'text/plain; charset=utf-8', publication + '\n') : send(res, 404, 'text/plain', 'no publication\n')
+    case '/writing':
+      return send(res, 200, 'text/html; charset=utf-8', render('writing.html'))
+    // A feedless site whose /studio page teases three of the six posts its /journal section lists.
+    case '/studio':
+      return send(res, 200, 'text/html; charset=utf-8', render('studio.html'))
+    case '/app':
+      return send(res, 200, 'text/html; charset=utf-8', render('app.html'))
     case '/feeds/huge.xml':
       return huge(res)
     case '/feeds/unavailable.xml':
@@ -102,6 +130,16 @@ const fixtures = http.createServer((req, res) => {
       return res.end()
   }
   if (pathname.startsWith('/posts/')) return send(res, 200, 'text/html; charset=utf-8', render('post.html'))
+  if (pathname.startsWith('/plain/')) return send(res, 200, 'text/html; charset=utf-8', render('plain.html'))
+  // Each post slug is its title in lower case with hyphens, so the post page can title itself.
+  const [, section, slug] = /^\/([a-z]+)(?:\/([a-z-]+))?$/.exec(pathname) ?? []
+  if (Object.hasOwn(sections, section ?? '')) {
+    const page = (slug ? render('section-post.html') : render('section.html'))
+      .replaceAll('{{SECTION}}', section)
+      .replaceAll('{{SECTION_TITLE}}', sections[section])
+    const title = slug ? slug[0].toUpperCase() + slug.slice(1).replaceAll('-', ' ') : ''
+    return send(res, 200, 'text/html; charset=utf-8', page.replaceAll('{{TITLE}}', title))
+  }
   send(res, 404, 'text/plain', 'no such fixture\n')
 })
 
