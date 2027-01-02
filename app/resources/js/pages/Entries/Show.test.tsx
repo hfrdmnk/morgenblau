@@ -53,6 +53,80 @@ test('a post with text shows it and asks for nothing more', async () => {
     expect(visits.filter(({ method }) => method === 'post')).toEqual([]);
 });
 
+test('a link to a post of the same feed visits it in the reader, unless the click asks for a new tab', async () => {
+    const container = await show({
+        ...post,
+        links: { '/posts/second': 'second' },
+        body: '<p><a href="/posts/second"><em>The second post</em></a></p>',
+    });
+    const click = (init: MouseEventInit) => {
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+        container.querySelector('article em')!.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+
+    window.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    await act(async () => void click({ metaKey: true }));
+    expect(visits).toEqual([]);
+
+    let handled = false;
+    await act(async () => {
+        handled = click({});
+    });
+    await settle();
+    expect(handled).toBe(true);
+    expect(visits.map(({ url }) => url)).toEqual(['/entry/second?from=2026-10-14']);
+});
+
+test('followed posts go back one at a time, and the first, loaded on its own, to the digest', async () => {
+    const linking = (slug: string, next: string) => ({
+        slug,
+        entry: {
+            ...post,
+            entrySlug: slug,
+            title: slug,
+            links: { '/next': next },
+            body: '<p><a href="/next">Next</a></p>',
+        },
+    });
+    const page = await renderPage((props) => <Entry {...(props as Parameters<typeof Entry>[0])} />, {
+        url: '/entry/first?from=2026-10-14',
+        props: linking('first', 'second'),
+        answer: (current, { url }) => ({
+            ...current,
+            props: {
+                ...current.props,
+                ...(url.includes('second') ? linking('second', 'third') : linking('third', 'fourth')),
+            },
+        }),
+    });
+    cleanup = page.unmount;
+    const back = () => page.container.querySelector<HTMLAnchorElement>('a[aria-keyshortcuts="Escape"]')!;
+    const shown = () => [
+        page.container.querySelector('h1')?.textContent,
+        back().textContent,
+        back().getAttribute('aria-label'),
+        back().getAttribute('href'),
+    ];
+    const after = async (step: () => void) => {
+        await act(async () => step());
+        await settle();
+        return shown();
+    };
+    const follow = () => page.container.querySelector<HTMLAnchorElement>('[data-slot="reader-body"] a')!.click();
+    const escape = () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const first = ['first', 'Back to digest', null, '/?date=2026-10-14'];
+    const second = ['second', 'first', 'Back to first', '/entry/first?from=2026-10-14'];
+    const third = ['third', 'second', 'Back to second', '/entry/second?from=2026-10-14'];
+
+    expect(shown()).toEqual(first);
+    expect(await after(follow)).toEqual(second);
+    expect(await after(follow)).toEqual(third);
+    expect(await after(escape)).toEqual(second);
+    expect(await after(() => back().click())).toEqual(first);
+    expect(visits.map(({ url }) => url)).toEqual(['/entry/second?from=2026-10-14', '/entry/third?from=2026-10-14']);
+});
+
 const extractions = () => visits.filter(({ method }) => method === 'post').map(({ url }) => url);
 
 const answering =
@@ -233,4 +307,56 @@ test('Escape closes the footnote in focus before it leaves the reader', async ()
 
     await press(number, 'Escape');
     expect(visits.map(({ url }) => url)).toEqual(['/?date=2026-10-14']);
+});
+
+test('a feed link inside an open footnote opens in the reader, and Escape comes back to the post', async () => {
+    const citing = {
+        ...withFootnote,
+        links: { '/posts/second': 'second' },
+        body: withFootnote.body.replace('The evidence.', '<a href="/posts/second">The evidence</a>'),
+    };
+    const page = await renderPage((props) => <Entry {...(props as Parameters<typeof Entry>[0])} />, {
+        url: '/entry/first?from=2026-10-14',
+        props: { slug: 'first', entry: citing },
+        answer: (current) => ({
+            ...current,
+            props: { ...current.props, slug: 'second', entry: { ...post, entrySlug: 'second', title: 'Second post' } },
+        }),
+    });
+    cleanup = page.unmount;
+    const heading = () => page.container.querySelector('h1')?.textContent;
+
+    await act(async () => page.container.querySelector<HTMLElement>('[aria-label="Footnote 1"]')!.click());
+    await act(async () => page.container.querySelector<HTMLElement>('[role="note"] a')!.click());
+    await settle();
+    expect(heading()).toBe('Second post');
+
+    await press(document, 'Escape');
+    expect(heading()).toBe('Example post');
+    expect(visits.map(({ url }) => url)).toEqual(['/entry/second?from=2026-10-14']);
+});
+
+test('a double click on a feed link still remembers the post it came from', async () => {
+    const page = await renderPage((props) => <Entry {...(props as Parameters<typeof Entry>[0])} />, {
+        url: '/entry/first?from=2026-10-14',
+        props: {
+            slug: 'first',
+            entry: { ...post, links: { '/next': 'second' }, body: '<p><a href="/next">Next</a></p>' },
+        },
+        answer: (current) => ({
+            ...current,
+            props: { ...current.props, slug: 'second', entry: { ...post, entrySlug: 'second', title: 'Second post' } },
+        }),
+    });
+    cleanup = page.unmount;
+    const link = page.container.querySelector<HTMLAnchorElement>('[data-slot="reader-body"] a')!;
+
+    await act(async () => {
+        link.click();
+        link.click();
+    });
+    await settle();
+
+    expect(page.container.querySelector('h1')?.textContent).toBe('Second post');
+    expect(page.container.querySelector('a[aria-keyshortcuts="Escape"]')?.textContent).toBe('Example post');
 });

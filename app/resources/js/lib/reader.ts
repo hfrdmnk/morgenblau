@@ -1,5 +1,5 @@
 import { submit } from '@/lib/inertia-submit';
-import { PATHS } from '@/lib/paths';
+import { entryHref, PATHS } from '@/lib/paths';
 
 export type ReaderEntry = {
     entrySlug: string;
@@ -27,6 +27,7 @@ export type ReaderEntry = {
     };
     savedState?: { kind?: string; id?: string; rkey?: string; tags?: string[]; savedAt?: string } | null;
     article?: { body: string | null; preferred: boolean; check: boolean };
+    links?: Record<string, string>;
 };
 
 export async function allowRemoteImages(newsletter: NonNullable<ReaderEntry['newsletter']>): Promise<ReaderEntry> {
@@ -80,19 +81,25 @@ export function readerContentURL(value: string, base: string): string {
     }
 }
 
-export function readerBody(
-    entry: Pick<ReaderEntry, 'body' | 'url' | 'contentType' | 'newsletter' | 'metadata'> & { entrySlug?: string },
-): string {
-    const body = entry.body || '';
-    const base = httpURL(entry.url);
-    if (entry.newsletter || entry.contentType === 'newsletter' || (!base && !entry.entrySlug)) return body;
+type BodyEntry = Pick<ReaderEntry, 'body' | 'url' | 'contentType' | 'newsletter' | 'metadata' | 'links'> & {
+    entrySlug?: string;
+};
 
+export function readerBody(entry: BodyEntry, from = ''): string {
     const template = document.createElement('template');
-    template.innerHTML = body;
-    if (entry.entrySlug && entry.contentType !== 'video') addMetadataImages(template.content, entry.metadata);
-    lazyLoadLaterImages(template.content);
-    for (const attribute of ['href', 'src', 'cite']) {
-        for (const element of template.content.querySelectorAll(`[${attribute}]`)) {
+    template.innerHTML = entry.body || '';
+    const newsletter = entry.newsletter || entry.contentType === 'newsletter';
+    const base = newsletter ? null : httpURL(entry.url);
+    directLinks(template.content, base, entry.links, from);
+    if (!newsletter && (base || entry.entrySlug)) directMedia(template.content, entry, base);
+    return template.innerHTML;
+}
+
+function directMedia(content: DocumentFragment, entry: BodyEntry, base: string | null) {
+    if (entry.entrySlug && entry.contentType !== 'video') addMetadataImages(content, entry.metadata);
+    lazyLoadLaterImages(content);
+    for (const attribute of ['src', 'cite']) {
+        for (const element of content.querySelectorAll(`[${attribute}]`)) {
             const value = element.getAttribute(attribute)!;
             if (entry.entrySlug && attribute === 'src' && element.localName === 'img') {
                 element.setAttribute(
@@ -104,7 +111,44 @@ export function readerBody(
             }
         }
     }
-    return template.innerHTML;
+}
+
+function directLinks(content: DocumentFragment, base: string | null, links: ReaderEntry['links'], from: string) {
+    for (const link of content.querySelectorAll('[href]')) {
+        const value = link.getAttribute('href')!;
+        const slug = links && Object.hasOwn(links, value) ? links[value] : undefined;
+        const href = slug ? entryHref(slug, from) : base ? hrefFrom(content, value, base) : value;
+        link.setAttribute('href', href);
+        if (!slug && !href.trim().startsWith('#')) markExternal(link);
+        if (!httpURL(href)) continue;
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+    }
+}
+
+export const EXTERNAL_ICON_ID = 'external-link-icon';
+
+function markExternal(link: Element) {
+    const texts = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+    let last: Text | undefined;
+    while (texts.nextNode()) {
+        const text = texts.currentNode as Text;
+        if (text.data.trim()) last = text;
+    }
+    const mark = document.createElement('span');
+    mark.className = 'external-mark';
+    mark.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#${EXTERNAL_ICON_ID}"></use></svg>`;
+    last?.after(mark);
+}
+
+function hrefFrom(content: DocumentFragment, value: string, base: string): string {
+    const href = readerContentURL(value, base);
+    const fragment = href.split('#')[1];
+    return fragment && pageOf(href) === pageOf(base) && content.getElementById(fragment) ? `#${fragment}` : href;
+}
+
+function pageOf(url: string): string {
+    return url.split('#')[0].replace(/\/$/, '');
 }
 
 function addMetadataImages(content: DocumentFragment, metadata: ReaderEntry['metadata']) {

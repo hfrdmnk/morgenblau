@@ -17,7 +17,7 @@ const linkVariants = cva('', {
             quiet: 'rounded-sm transition-[color] duration-(--motion-duration-fast) hover:text-foreground',
             muted: 'rounded-sm text-muted-foreground transition-[color] duration-(--motion-duration-fast) hover:text-foreground',
             brand: 'flex min-h-10 w-fit items-center text-muted-foreground transition-[color] duration-(--motion-duration-fast) hover:text-foreground',
-            back: 'inline-flex min-h-11 w-fit items-center gap-2 rounded-sm text-sm text-muted-foreground transition-[color] duration-(--motion-duration-fast) select-none hover:text-foreground',
+            back: 'inline-flex min-h-11 w-fit max-w-full min-w-0 items-center gap-2 rounded-sm text-sm text-muted-foreground transition-[color] duration-(--motion-duration-fast) select-none hover:text-foreground',
             step: 'flex size-11 items-center justify-center text-muted-foreground transition-[color] duration-(--motion-duration-fast) hover:text-foreground',
             skip: 'sr-only rounded-md bg-popover px-4 py-2 text-sm font-medium shadow-popover select-none focus:not-sr-only focus:fixed focus:top-(--skip-link-top) focus:left-4 focus:z-50',
             plain: '',

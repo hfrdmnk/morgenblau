@@ -26,6 +26,69 @@ test('a stored entry loads its images through the proxy with the raw src, and st
     );
 });
 
+test('posts of the same feed open in the reader, every other web link in a new tab', () => {
+    const links = (entry: Partial<Parameters<typeof readerBody>[0]>) => {
+        const template = document.createElement('template');
+        template.innerHTML = readerBody(
+            {
+                entrySlug: 'abc123',
+                url: 'https://notes.example.com/posts/a',
+                contentType: 'blogpost',
+                body: '',
+                ...entry,
+            },
+            '2026-10-14',
+        );
+        return [...template.content.querySelectorAll('a')].map((link) =>
+            [link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]
+                .filter(Boolean)
+                .join(' '),
+        );
+    };
+    const newTab = '_blank noopener noreferrer';
+
+    expect(
+        links({
+            links: { 'b?x=1&y=2': 'def456' },
+            body: `<p id="fn1"><a href="b?x=1&amp;y=2">Same feed</a><a href="/about" target="_self">Same site</a>
+                <a href="https://other.example/c" rel="nofollow">Another site</a><a href="#fn1">Note</a>
+                <a href="https://notes.example.com/posts/a#fn1">Absolute note</a>
+                <a href="https://notes.example.com/posts/a/#fn1">Note with a slash</a><a href="constructor">Page</a>
+                <a href="https://notes.example.com/posts/a#more">Read more</a><a href="mailto:writer@example.com">Mail</a></p>`,
+        }),
+    ).toEqual([
+        '/entry/def456?from=2026-10-14',
+        `https://notes.example.com/about ${newTab}`,
+        `https://other.example/c ${newTab}`,
+        '#fn1',
+        '#fn1',
+        '#fn1',
+        `https://notes.example.com/posts/constructor ${newTab}`,
+        `https://notes.example.com/posts/a#more ${newTab}`,
+        'mailto:writer@example.com',
+    ]);
+    expect(links({ contentType: 'newsletter', body: '<a href="https://other.example/c">Web</a>' })).toEqual([
+        `https://other.example/c ${newTab}`,
+    ]);
+});
+
+test('a link that leaves the reader carries an icon after its last text, a link without text none', () => {
+    const template = document.createElement('template');
+    template.innerHTML = readerBody({
+        entrySlug: 'abc123',
+        url: 'https://notes.example.com/posts/a',
+        contentType: 'blogpost',
+        links: { '/b': 'def456' },
+        body: `<p id="n"><a href="/b">Post</a><a href="#n">Note</a><a href="/c">Site <em>page</em> </a>
+            <a href="mailto:writer@example.com">Mail</a><a href="/d"><img src="/d.png"></a></p>`,
+    });
+
+    const marked = [...template.content.querySelectorAll('.external-mark')].map(
+        ({ previousSibling }) => previousSibling,
+    );
+    expect(marked.map((text) => text?.textContent)).toEqual(['page', 'Mail']);
+});
+
 test('feed media images lead a stored entry only when its body shows no image of its own', () => {
     const entry = {
         entrySlug: 'abc123',

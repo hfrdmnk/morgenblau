@@ -32,7 +32,7 @@ function Banner({
 function AppHeaderBar(props: Omit<ComponentProps<'header'>, 'className' | 'style'>) {
     return (
         <header
-            className="app-header grid grid-cols-(--grid-trailing) items-start gap-y-6 px-5 select-none sm:px-8 md:grid-cols-3 md:px-14"
+            className="app-header grid grid-cols-(--grid-trailing) items-start gap-x-4 gap-y-6 px-5 select-none sm:px-8 md:grid-cols-3 md:px-14"
             {...props}
         />
     );

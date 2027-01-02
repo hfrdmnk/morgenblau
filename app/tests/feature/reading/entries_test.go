@@ -2,6 +2,7 @@ package reading_test
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -95,6 +96,56 @@ func TestTheReaderOpensASavedPostFromAFeedTheReaderDoesNotFollow(t *testing.T) {
 	}
 	if state := got["savedState"].(map[string]any); state["rkey"] != "3kept" {
 		t.Errorf("savedState = %v", state)
+	}
+}
+
+func TestTheReaderNamesTheBodyLinksThatArePostsOfTheSameFeed(t *testing.T) {
+	client, reader, user := signedIn(t)
+	sub := follow(client, user, "notes", nil)
+	linkedAs := func(url string) func(*models.FeedEntry) { return func(e *models.FeedEntry) { e.URL = url } }
+	post(client, sub, "second", testNow, linkedAs("https://notes.example.com/posts/second?utm_source=rss"))
+	post(client, sub, "third", testNow)
+	post(client, sub, "linked", testNow, linkedAs("https://elsewhere.example.net/story"))
+	post(client, sub, "change-1", testNow, linkedAs("https://notes.example.com/changelog#1"))
+	post(client, sub, "change-2", testNow, linkedAs("https://notes.example.com/changelog#2"))
+	post(client, follow(client, user, "other", nil), "foreign", testNow)
+	post(client, sub, "first", testNow, func(e *models.FeedEntry) {
+		e.ContentHTML = new(`<p><a href="second">Relative</a> <a href="http://www.notes.example.com/posts/second/?a=1&amp;utm_medium=x">Another query</a>
+			<a href="http://www.notes.example.com/posts/second/#part">Variant</a> <a href="/about">Not a post</a>
+			<a href="https://notes.example.com/posts/first">Itself</a> <a href="/changelog#2">Shared page</a>
+			<a href="https://elsewhere.example.net/story">Another site</a> <a href="https://other.example.com/posts/foreign">Another feed</a>
+			<a href="mailto:writer@example.com">Mail</a></p>`)
+		e.ExtractedBody = new(`<p><a href="https://notes.example.com/posts/third">Only in the article</a></p>`)
+	})
+
+	got := entryOf(t, reader, "first")["links"]
+
+	want := map[string]any{
+		"second": "second",
+		"http://www.notes.example.com/posts/second/#part": "second",
+		"https://notes.example.com/posts/third":           "third",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("links = %v, want %v", got, want)
+	}
+}
+
+func TestASavedPostFromAnUnfollowedFeedLinksOnlyToPostsTheReaderCanOpen(t *testing.T) {
+	client, reader, user := signedIn(t)
+	sub := follow(client, client.Create(factories.User), "stranger", nil)
+	also := post(client, sub, "also-kept", testNow)
+	post(client, sub, "closed", testNow)
+	kept := post(client, sub, "kept", testNow, func(e *models.FeedEntry) {
+		e.ContentHTML = new(`<p><a href="/posts/also-kept">Saved</a> <a href="/posts/closed">Not saved</a></p>`)
+	})
+	for rkey, itemURL := range map[string]string{"3kept": kept.URL, "3also": also.URL} {
+		client.Create(factories.Save.For(user, "user"), func(s *models.Save) { s.Rkey, s.ItemURL = rkey, itemURL })
+	}
+
+	got := entryOf(t, reader, "kept")["links"]
+
+	if want := (map[string]any{"/posts/also-kept": "also-kept"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("links = %v, want %v", got, want)
 	}
 }
 

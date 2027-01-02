@@ -84,6 +84,8 @@ A source with several entries on one day shows its latest entry in its place, wi
 
 The in-app reader is the default for articles, with an option to open the original URL. A footnote opens in place, under the line that cites it, and the list of notes at the end of the post is left out. YouTube playback and inline microblog rendering are supported. Default content-type filters and custom Views are part of v1.
 
+A link inside a post opens in the reader when it points to another post of the same feed that the reader may open; every other web link opens in a new tab, whatever the publisher set. A text link that leaves the reader carries a small icon. From a post opened through such a link, the back button and `Escape` return to the post that linked it, which the button names, one post at a time, and only the first post leads back to the digest, source or Library it was opened from. `feedLinks` in `app/actions/feed_links.go` decides which links are posts.
+
 HTML is sanitized before storage. Feed-supplied bodies are processed during ingestion; summary-only entries may lazily extract and cache sanitized article content on first open. Native Standardfeed documents use the canonical web page for the reader rather than requiring renderers for each publisher's content format. Documents without a web path may fall back to plain text.
 
 Content classification belongs to ingestion. The fetch pipelines in `app/syncengine/` own classification and entry metadata; reader extraction lives in `app/actions/entries.go`.

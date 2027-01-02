@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent, type SyntheticEvent } from 'react';
 
 import { ReaderBody } from '@/components/ui/reader-body';
 import { useReaderFont } from '@/hooks/use-reader-font';
 import { isOpen, placeFootnotes, splitFootnotes, toggleFootnote } from '@/lib/footnotes';
 
-export function PostBody({ html }: { html: string }) {
+export function PostBody({ html, onClick }: { html: string; onClick?: (event: MouseEvent) => void }) {
     const [font] = useReaderFont();
     const element = useRef<HTMLDivElement>(null);
     const { body, notes } = useMemo(() => splitFootnotes(html), [html]);
@@ -37,7 +37,10 @@ export function PostBody({ html }: { html: string }) {
         <ReaderBody
             dangerouslySetInnerHTML={content}
             data-font={font}
-            onClick={toggle}
+            onClick={(event) => {
+                toggle(event);
+                onClick?.(event);
+            }}
             onKeyDown={onKeyDown}
             ref={element}
         />

@@ -17,18 +17,19 @@ import (
 const dateLayout = "2006-01-02"
 
 type Entry struct {
-	ID          int64       `json:"id"`
-	EntrySlug   string      `json:"entrySlug"`
-	Title       *string     `json:"title"`
-	URL         string      `json:"url"`
-	ContentType string      `json:"contentType"`
-	PublishedAt string      `json:"publishedAt"`
-	Source      EntrySource `json:"source"`
-	Body        *string     `json:"body"`
-	Metadata    *string     `json:"metadata,omitempty"`
-	Image       *string     `json:"image,omitempty"`
-	SavedState  *SavedState `json:"savedState"`
-	Article     *Article    `json:"article,omitempty"`
+	ID          int64             `json:"id"`
+	EntrySlug   string            `json:"entrySlug"`
+	Title       *string           `json:"title"`
+	URL         string            `json:"url"`
+	ContentType string            `json:"contentType"`
+	PublishedAt string            `json:"publishedAt"`
+	Source      EntrySource       `json:"source"`
+	Body        *string           `json:"body"`
+	Metadata    *string           `json:"metadata,omitempty"`
+	Image       *string           `json:"image,omitempty"`
+	SavedState  *SavedState       `json:"savedState"`
+	Article     *Article          `json:"article,omitempty"`
+	Links       map[string]string `json:"links,omitempty"`
 }
 
 type EntrySource struct {
@@ -179,6 +180,10 @@ func ReaderEntry(ctx context.Context, userID int64, slug string) (*Entry, error)
 	if entry.Article == nil {
 		entry.Body = shownBody(row.ContentHTML, row.ExtractedBody, nil)
 	}
+	entry.Links, err = feedLinks(ctx, userID, *row)
+	if err != nil {
+		return nil, err
+	}
 	entry.SavedState, err = savedState(ctx, userID, row.URL)
 	return &entry, err
 }
@@ -206,13 +211,7 @@ func StoreExtractedBody(ctx context.Context, postID int64, body string) error {
 }
 
 func readableRow(ctx context.Context, userID int64, slug string) (*postRow, error) {
-	saved := db.Table("saves as v").WhereEq("v.user_id", userID).WhereColumn("v.item_url", "=", "e.url")
-	row, err := posts(userID).
-		WhereEq("e.slug", slug).
-		WhereGroup(func(q *db.Query) *db.Query {
-			return q.WhereNotNull("s.id").OrWhereGroup(func(q *db.Query) *db.Query { return q.WhereExists(saved) })
-		}).
-		First[postRow](ctx)
+	row, err := readablePosts(userID).WhereEq("e.slug", slug).First[postRow](ctx)
 	if db.IsNotFound(err) {
 		return nil, nil
 	}
@@ -220,6 +219,13 @@ func readableRow(ctx context.Context, userID int64, slug string) (*postRow, erro
 		return nil, err
 	}
 	return &row, nil
+}
+
+func readablePosts(userID int64) *db.Query {
+	saved := db.Table("saves as v").WhereEq("v.user_id", userID).WhereColumn("v.item_url", "=", "e.url")
+	return posts(userID).WhereGroup(func(q *db.Query) *db.Query {
+		return q.WhereNotNull("s.id").OrWhereGroup(func(q *db.Query) *db.Query { return q.WhereExists(saved) })
+	})
 }
 
 func followedPosts(userID int64) *db.Query {

@@ -53,6 +53,21 @@
     text-underline-offset: 0.2em;
 }
 
+.reader-body .external-mark {
+    white-space: nowrap;
+}
+.reader-body .external-mark::before {
+    content: '\2060';
+}
+.reader-body .external-mark svg {
+    display: inline-block;
+    width: 0.75em;
+    height: 0.75em;
+    margin-left: 0.15em;
+    vertical-align: -0.05em;
+    color: var(--muted-foreground);
+}
+
 .reader-body ul {
     list-style: disc;
     padding-left: 1.5em;

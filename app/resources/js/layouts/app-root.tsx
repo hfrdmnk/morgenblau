@@ -3,7 +3,10 @@ import { useEffect, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { CommandMenu } from '@/components/command-menu';
+import { ExternalLinkIcon } from '@/components/icons';
 import { Toaster, ToastAction } from '@/components/ui/sonner';
+import { Frame } from '@/design/frame';
+import { EXTERNAL_ICON_ID } from '@/lib/reader';
 
 const UNREACHABLE = 'unreachable';
 
@@ -49,6 +52,9 @@ export function AppRoot({ children }: { children: ReactNode }) {
             {children}
             <CommandMenu />
             <Toaster />
+            <Frame hidden>
+                <ExternalLinkIcon id={EXTERNAL_ICON_ID} mode="raw" />
+            </Frame>
         </>
     );
 }

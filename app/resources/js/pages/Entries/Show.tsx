@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BackLink } from '@/components/back-link';
@@ -14,7 +14,7 @@ import { Link } from '@/components/ui/link';
 import { VideoEmbed, VideoPlayer } from '@/components/ui/video';
 import { Frame } from '@/design/frame';
 import { Text } from '@/design/text';
-import { useAppLocation, useSearch } from '@/hooks/use-app-location';
+import { useAppLocation, useNavigationState, useSearch } from '@/hooks/use-app-location';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useCommands } from '@/hooks/use-commands';
 import { copyLink } from '@/hooks/use-copy';
@@ -23,7 +23,7 @@ import { useEntryOpen } from '@/hooks/use-entry-open';
 import { useEntrySteps } from '@/hooks/use-entry-steps';
 import { useModeShortcuts, useShortcuts } from '@/hooks/use-shortcuts';
 import { ACTIONS, CommandProblem, copied, openInTab, type Command } from '@/lib/commands';
-import { PATHS, readerBack, readerSourceHref } from '@/lib/paths';
+import { entryHref, pageAt, PATHS, readerBack, readerSourceHref } from '@/lib/paths';
 import type { EntrySave } from '@/lib/entry-save';
 import {
     allowRemoteImages,
@@ -42,15 +42,14 @@ type EntryProps = { slug: string; entry?: ReaderEntry | null };
 
 export default function Entry({ slug, entry }: EntryProps) {
     const from = new URLSearchParams(useSearch()).get('from');
-    const { href: back, label: backLabel } = readerBack(from);
-    const [, navigate] = useAppLocation();
+    const back = useReaderBack(slug, from);
     useModeShortcuts();
     const steps = useEntrySteps(slug, from);
-    useShortcuts({ Escape: () => navigate(back) });
+    useShortcuts({ Escape: back.go });
     const navigation: Command[] = [
         { id: 'entry:previous', group: ACTIONS, label: 'Previous post', shortcut: 'ArrowLeft', run: steps.previous },
         { id: 'entry:next', group: ACTIONS, label: 'Next post', shortcut: 'ArrowRight', run: steps.next },
-        { id: 'entry:back', group: ACTIONS, label: backLabel, shortcut: 'Escape', run: () => navigate(back) },
+        { id: 'entry:back', group: ACTIONS, label: back.label, shortcut: 'Escape', run: back.go },
     ];
 
     const [articleView, setArticleView] = useState<HTMLElement | null>(null);
@@ -60,7 +59,13 @@ export default function Entry({ slug, entry }: EntryProps) {
     return (
         <Frame background="background" minHeight="screen">
             <AppHeaderBar data-fade="long" data-tucked={tucked || undefined} ref={header}>
-                <BackLink href={back} keyShortcut="Escape" label={backLabel} />
+                <BackLink
+                    href={back.href}
+                    keyShortcut="Escape"
+                    label={back.label}
+                    title={back.title}
+                    onClick={(event) => inThisTab(event, back.go)}
+                />
                 <Frame
                     align="center"
                     colStart={2}
@@ -85,6 +90,28 @@ export default function Entry({ slug, entry }: EntryProps) {
             </Frame>
         </Frame>
     );
+}
+
+type ReaderBack = { href: string; label: string; title?: string; go: () => void };
+
+function useReaderBack(slug: string, from: string | null): ReaderBack {
+    const [, navigate] = useAppLocation();
+    const followed = useNavigationState()?.followed;
+    if (followed?.to === slug)
+        return {
+            href: entryHref(followed.from, from ?? ''),
+            label: `Back to ${followed.title || 'post'}`,
+            title: followed.title || undefined,
+            go: () => window.history.back(),
+        };
+    const back = readerBack(from);
+    return { ...back, go: () => navigate(back.href) };
+}
+
+function inThisTab(event: MouseEvent, go: () => void) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    go();
 }
 
 const TUCK_TOLERANCE = 8;
@@ -416,8 +443,20 @@ function ReaderYouTube({ videoID, title }: { videoID: string; title: string }) {
 }
 
 function ReaderBody({ entry }: { entry: ReaderEntry }) {
-    const body = readerBody(entry);
-    if (body.trim()) return <PostBody html={body} />;
+    const [, navigate] = useAppLocation();
+    const from = new URLSearchParams(useSearch()).get('from') ?? '';
+    const body = readerBody(entry, from);
+
+    function openInReader(event: MouseEvent) {
+        const href = (event.target as Element).closest('a')?.getAttribute('href') ?? '';
+        const to = pageAt(href.split('?')[0])?.params.slug;
+        if (!to) return;
+        inThisTab(event, () =>
+            navigate(href, { state: { followed: { from: entry.entrySlug, title: entry.title, to } } }),
+        );
+    }
+
+    if (body.trim()) return <PostBody html={body} onClick={openInReader} />;
     if (entry.contentType === 'video') return null;
     return (
         <Text tone="muted">

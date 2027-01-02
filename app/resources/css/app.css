@@ -550,7 +550,7 @@
 :root {
     --grid-sidebar: 11rem minmax(0, 1fr);
     --grid-specimen: 3rem minmax(0, 1fr);
-    --grid-trailing: 1fr auto;
+    --grid-trailing: minmax(0, 1fr) auto;
     --grid-stepper: 2.75rem 1fr 2.75rem;
     --grid-feature-rows: auto auto 1fr;
     --grid-usage: 1fr repeat(3, 5.5rem);

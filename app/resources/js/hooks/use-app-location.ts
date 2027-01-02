@@ -8,6 +8,7 @@ export type AppNavigationState = {
     settingsReturn?: { href: string; scrollY: number };
     scrollY?: number;
     openSearch?: boolean;
+    followed?: { from: string; title: string | null; to: string };
 };
 
 type NavigateOptions = { replace?: boolean; state?: AppNavigationState };
@@ -44,8 +45,8 @@ export function navigationCallbacks(
         onSuccess: () => {
             if (pending) router.remember(pending.state, STATE_KEY);
         },
-        onFinish: () => {
-            pending = null;
+        onFinish: ({ interrupted }) => {
+            if (!interrupted) pending = null;
         },
     };
 }
